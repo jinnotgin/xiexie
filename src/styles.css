@@ -401,14 +401,19 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 }
 /* No room beside the text, so the button takes its own line. */
 @media (max-width:385px){
+  /* Leaves the name clear of a three- or four-digit streak. */
+  .scene .mark{font-size:1.3rem;gap:8px}
+  .mark img{width:32px;height:32px}
+  .pill{padding:0 10px;gap:5px}
   .sync-card > .btn{grid-column:1/-1;margin-top:10px}
 }
 @media (max-width:350px){
   .next-up{padding-inline:11px}
   .stats dt{font-size:.8rem}
-  .scene .mark{font-size:1.2rem;gap:7px}
-  .mark img{width:30px;height:30px}
-  .pill{padding:0 9px}
+  .scene .mark{font-size:1.1rem;gap:6px}
+  .mark img{width:28px;height:28px}
+  .me{gap:6px}
+  .pill{padding:0 8px;gap:4px;font-size:.98rem}
   .btn.big{font-size:1.15rem}
 }
 @media (orientation:landscape) and (max-height:500px){
