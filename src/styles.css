@@ -167,15 +167,14 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .level-picker{display:grid;gap:10px}
 .level-picker .seg{flex-wrap:wrap;border-radius:28px}
 .modal.bottom .note{margin:0 0 8px}
-.stats{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;margin:0}
+.stats{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:8px;margin:0}
 .stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
-.stats dt{color:var(--soft);font-size:.86rem;line-height:1.3}
+.stats dt{white-space:nowrap;color:var(--soft);font-size:.86rem;line-height:1.3}
 .stats dd{font:700 1.9rem/1.2 Gabarito,sans-serif;font-variant-numeric:tabular-nums}
 /* How far the view has come: one dot of colour per part. */
 .next-up{display:grid;gap:8px;margin-top:6px;padding:14px 16px;border-radius:20px;background:var(--tint);line-height:1.4}
 .modal.bottom .next-up header{align-items:baseline;flex-wrap:wrap;gap:0 10px;margin:0}
 .next-up h3{margin:0;font:700 1.12rem/1.3 Gabarito,Figtree,sans-serif}
-#due-note{text-wrap:balance}
 /* Sized to stay on one line on narrow phones. */
 .next-up p{font-size:clamp(.84rem,4.2vw,1.0625rem)}
 .next-up header span{color:var(--soft);font-size:.92rem}
@@ -406,6 +405,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 }
 @media (max-width:350px){
   .next-up{padding-inline:11px}
+  .stats dt{font-size:.8rem}
   .scene .mark{font-size:1.2rem;gap:7px}
   .mark img{width:30px;height:30px}
   .pill{padding:0 9px}
