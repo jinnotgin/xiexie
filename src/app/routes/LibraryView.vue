@@ -87,7 +87,7 @@ function openWord(word: Word) {
     <div class="tiles" id="tiles">
       <button v-for="w in words" :key="w.id" :class="['tile', learner.statusOf(w.id), { tagged: searching }]" @click="openWord(w)">
         <span v-if="searching" class="tile-level">{{ LEVEL_NAME[w.l] }}</span>
-        <span class="w han">{{ w.w }}</span><small>{{ w.p }}</small><small v-if="searching" class="en">{{ w.e }}</small>
+        <span class="w han">{{ w.w }}</span><small>{{ w.p }}</small><small class="en">{{ w.e }}</small>
       </button>
     </div>
     <p class="source-note" id="source-note">

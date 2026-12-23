@@ -83,8 +83,8 @@ const strictCount = computed(() => strictAt.value === total ? `${total} strokes`
 const looseCount = computed(() => looseAt.value === pen.length ? `${pen.length} pen strokes` : looseAt.value ? `Pen stroke ${looseAt.value}` : "");
 
 const NOTES = {
-  strict: "Write stroke by stroke, in textbook order. It's the best way to learn.",
-  relaxed: "Write the way you want, with joined-up strokes and all.",
+  strict: "Follow the textbook stroke order.",
+  relaxed: "Join strokes and write in any order.",
 };
 
 const seconds = () => Math.round((Date.now() - shownAt) / 1000);

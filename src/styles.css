@@ -1,26 +1,26 @@
-/* One quiet view, one accent. Day is morning light on paper; night is its own palette, not day inverted. */
+/* One view, one accent. Day is morning light on paper; night is its own palette, not day inverted. */
 :root{
   --paper:#f8f1e4; --card:#fffdf8; --ink:#25253f; --soft:#58566c; --hair:#25253f1f;
   --accent:#cf3f2b; --on-accent:#fff; --good:#166864; --miss:#a33524;
   --square:#fffdf8; --grid:#e9cfc0; --trace:#e39c85; --marker:#f3b04a; --seal:#c62f2a; --scrim:#25253f66;
-  --sky:#f8f1e4; --sky-top:#fbe9cb; --sky-low:#fbc9a4; --sun:#e8604a; --water:#f1e8d8; --water-on:#cfe6dc;
-  --ink-hill:#25253f; --peaks:#e8a08a; --hills:#7db5a2; --near:#2f8580; --momo:#25253f; --momo-rim:#25253f; --hull:#c07f48;
+  --sky:#f8f1e4; --sky-top:#fbe9cb; --sky-low:#fbc9a4; --sun:#e8604a; --water:#f1e8d8; --water-on:#cfe6dc; --tint:#f6eedf;
+  --peaks:#e8a08a; --hills:#7db5a2; --near:#2f8580; --momo:#25253f; --momo-rim:#25253f; --hull:#c07f48; --cloud:#fffaf0; --tree:#1d5f5b; --petal:#ef8f86; --roofwall:#fff4e2;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --paper:#15163a; --card:#23255a; --ink:#f7efdf; --soft:#aeadd2; --hair:#f7efdf1f;
   --accent:#f6b545; --on-accent:#2b1c06; --good:#74d9bf; --miss:#ff9d8c;
   --square:#2a2c69; --grid:#4a4c93; --trace:#8f8ddb; --marker:#f6b545; --seal:#e2503f; --scrim:#07081fb3;
-  --sky:#15163a; --sky-top:#14153c; --sky-low:#48408c; --sun:#f8ebc4; --water:#111231; --water-on:#1b2a5c;
-  --ink-hill:#8f91cc; --peaks:#6a5fb4; --hills:#3f6c9e; --near:#1f4a70; --momo:#0b0c24; --momo-rim:#a9a8e6; --hull:#c98f45;
+  --sky:#15163a; --sky-top:#14153c; --sky-low:#48408c; --sun:#f8ebc4; --water:#111231; --water-on:#1b2a5c; --tint:#2f3172;
+  --peaks:#6a5fb4; --hills:#3f6c9e; --near:#1f4a70; --momo:#0b0c24; --momo-rim:#a9a8e6; --hull:#c98f45; --cloud:#2c2e6e; --tree:#123350; --petal:#f0a3b4; --roofwall:#f6d58e;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
   --paper:#15163a; --card:#23255a; --ink:#f7efdf; --soft:#aeadd2; --hair:#f7efdf1f;
   --accent:#f6b545; --on-accent:#2b1c06; --good:#74d9bf; --miss:#ff9d8c;
   --square:#2a2c69; --grid:#4a4c93; --trace:#8f8ddb; --marker:#f6b545; --seal:#e2503f; --scrim:#07081fb3;
-  --sky:#15163a; --sky-top:#14153c; --sky-low:#48408c; --sun:#f8ebc4; --water:#111231; --water-on:#1b2a5c;
-  --ink-hill:#8f91cc; --peaks:#6a5fb4; --hills:#3f6c9e; --near:#1f4a70; --momo:#0b0c24; --momo-rim:#a9a8e6; --hull:#c98f45;
+  --sky:#15163a; --sky-top:#14153c; --sky-low:#48408c; --sun:#f8ebc4; --water:#111231; --water-on:#1b2a5c; --tint:#2f3172;
+  --peaks:#6a5fb4; --hills:#3f6c9e; --near:#1f4a70; --momo:#0b0c24; --momo-rim:#a9a8e6; --hull:#c98f45; --cloud:#2c2e6e; --tree:#123350; --petal:#f0a3b4; --roofwall:#f6d58e;
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -49,8 +49,8 @@ a{color:inherit;text-underline-offset:3px}
 .quiet,.linkish{display:inline-flex;align-items:center;justify-content:center;gap:.3em;min-height:44px;min-width:44px;padding:0 10px;border:none;background:none;font-weight:600;white-space:nowrap}
 .quiet:disabled{opacity:.4}
 /* Beside or under the main button, quiet ones get a soft fill so they still look like buttons. */
-:is(.actions,.links,.dock) .quiet{padding:0 18px;border-radius:99px;background:var(--hair);transition:transform .12s ease-out}
-:is(.actions,.links,.dock) .quiet:active:not(:disabled){transform:scale(.97)}
+:is(.actions,.dock) .quiet{padding:0 18px;border-radius:99px;background:var(--hair);transition:transform .12s ease-out}
+:is(.actions,.dock) .quiet:active:not(:disabled){transform:scale(.97)}
 .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 
 /* ---------- The view ---------- */
@@ -58,40 +58,73 @@ a{color:inherit;text-underline-offset:3px}
 .view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw) calc(-24px - env(safe-area-inset-bottom,0px));overflow:hidden}
 .view i{position:absolute;inset:0;opacity:0;transition:opacity 1.8s ease}
 .view i.on{opacity:1}
-.view .sky{position:relative;height:var(--horizon);background:var(--sky)}
+.view .sky{position:relative;height:var(--horizon);background:linear-gradient(var(--sky) 20%,color-mix(in srgb,var(--sky-low) 42%,var(--sky)))}
 .view .sky i{background:linear-gradient(var(--sky-top) 25%,var(--sky-low))}
 .view svg{position:absolute;inset:0;width:100%;height:100%}
+.view .sun .halo{opacity:.13}
 .view .sun{fill:var(--sun);transition:transform 2.4s cubic-bezier(.3,0,.2,1)}
 .view .base{fill:var(--sky)}
-.view .ink{fill:var(--ink-hill);opacity:.16}
-.view .ink.hills{opacity:.26}
-.view .ink.near{opacity:.42}
+/* A part that hasn't got its colour back is a pale wash of it. */
+.view .ink{opacity:.36}
+.view .ink.peaks{fill:var(--peaks)}
+.view .ink.hills{fill:var(--hills);opacity:.42}
+.view .ink.near{fill:var(--near);opacity:.42}
 .view .tint{opacity:0;transition:opacity 1.8s ease}
 .view .tint.on{opacity:1}
 .view .peaks.tint{fill:var(--peaks)}
 .view .hills.tint{fill:var(--hills)}
 .view .near.tint{fill:var(--near)}
-.view .water{position:absolute;inset:calc(var(--horizon) - 1px) 0 0;background:var(--water)}
+.view .water{position:absolute;inset:calc(var(--horizon) - 1px) 0 0;background:linear-gradient(color-mix(in srgb,var(--water-on) 48%,var(--water)),var(--water) 70%)}
+.view .water svg{height:220px}
+.view .ripple{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;opacity:.1}
+.view .cloud{fill:var(--cloud);animation:sail 26s ease-in-out infinite alternate}
+.view .cloud.slow{animation-duration:38s;animation-direction:alternate-reverse}
+.view .birds{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round;opacity:.5;animation:sail 17s ease-in-out infinite alternate}
+@keyframes sail{from{transform:translateX(-22px)}to{transform:translateX(26px)}}
+.view .extra{opacity:0;transform:translateY(8px);transition:opacity 1.2s .9s ease,transform 1.2s .9s ease}
+.view .extra.on{opacity:1;transform:none}
+.view .roof{fill:var(--seal)}
+.view .wall{fill:var(--roofwall)}
+.view .trees{fill:var(--tree)}
+.view .lanterns{fill:var(--seal)}
+.view .pad{fill:var(--near)}
+.view .petal{fill:var(--petal)}
 .view .water i{background:linear-gradient(var(--water-on),color-mix(in srgb,var(--water-on) 55%,var(--water)))}
 .scene header{display:flex;align-items:center;justify-content:space-between}
 .scene h1{font-size:2.5rem;line-height:1.1;font-weight:400}
 .scene .mark{display:flex;align-items:center;gap:10px;font:700 1.45rem/1 Gabarito,Figtree,sans-serif;letter-spacing:-.01em}
 .mark img{display:block}
-.scene header .quiet{margin-right:-10px;font-size:1.05rem}
+.me{display:flex;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:none;border-radius:99px;background:var(--card);box-shadow:0 1px 5px var(--hair);font-weight:700;white-space:nowrap}
+#you .icon:first-child{color:var(--accent)}
+.pill .cloud{color:var(--good);margin-left:4px}
 /* Momo's boat rides just below the horizon. */
 .boat{position:absolute;top:calc(var(--horizon) - 16px - env(safe-area-inset-top,0px) - 84px);left:50%;width:124px;translate:-50% 0;display:grid;justify-items:center;animation:drift 5s ease-in-out infinite}
 .boat svg{width:78px;height:78px;overflow:visible;margin-bottom:-17px}
 .boat i{width:124px;height:30px;background:var(--hull);border-radius:8px 8px 62px 62px/6px 6px 30px 30px;position:relative}
 .boat i::after{content:"";position:absolute;left:8%;right:8%;bottom:-9px;height:5px;border-radius:50%;background:var(--ink);opacity:.12}
 @keyframes drift{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(4px) rotate(1.2deg)}}
+.poke{display:block;padding:0;border:none;background:none;margin-bottom:-17px;transition:transform .15s ease-out}
+.poke svg{display:block;margin:0!important}
+.poke:active{transform:scale(1.08,.92)}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 5.2s infinite}
+@keyframes blink{0%,95%,100%{transform:none}97.5%{transform:scaleY(.08)}}
 .boat svg.cheer{animation:hop .6s ease-out}
 @keyframes hop{30%{transform:translateY(-14px)}60%{transform:none}80%{transform:translateY(-4px)}}
 .announcement{display:contents}
+.speech::after{content:"";position:absolute;left:50%;bottom:-6px;width:14px;height:14px;margin-left:-7px;border-radius:0 0 4px;background:inherit;transform:rotate(45deg)}
 .speech{position:absolute;bottom:calc(100% + 10px);width:max-content;max-width:min(270px,80vw);padding:9px 16px;border-radius:18px;background:var(--card);font-weight:600;line-height:1.35;text-align:center;text-wrap:balance}
 .deck{margin-top:auto;display:grid;gap:8px;justify-items:center;text-align:center}
-.links{display:flex;gap:8px;width:100%}
-.links .quiet{padding:0 12px}
-.links #open-level{flex:1}
+#home{--horizon:56svh}
+#home .deck{gap:14px}
+#home #start{margin-top:4px}
+/* The two choices behind a round, always readable from home. */
+.setup{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.setup button{position:relative;min-width:0;padding:13px 12px 13px 16px;border:none;border-radius:22px;background:var(--card);box-shadow:0 2px 10px var(--hair);text-align:left;line-height:1.3;transition:transform .12s ease-out}
+.setup button:active{transform:scale(.98)}
+.setup small,.setup .more{display:block;color:var(--soft);font-size:.84rem}
+.setup strong{display:block;margin:1px 0;font:700 1.12rem/1.3 Gabarito,Figtree,sans-serif}
+.setup .icon{position:absolute;right:12px;top:14px;color:var(--accent)}
 .notice{color:var(--miss);white-space:normal}
 #splash .deck{gap:16px;padding-bottom:28px}
 .loadbar{width:200px;height:6px;border-radius:9px;background:var(--hair);overflow:hidden}
@@ -125,15 +158,22 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .seg{display:flex;padding:4px;border-radius:99px;background:var(--hair)}
 .seg button{flex:1;min-width:0;min-height:44px;padding:0 6px;border:none;border-radius:99px;background:none;font-weight:600}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-.modal.bottom .note{margin:-4px 0 12px 12px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:8px}
-.stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.modal.bottom h3{margin:10px 0 0;font:700 1.02rem/1.2 Gabarito,Figtree,sans-serif}
+.modal.bottom .note{margin:0 0 8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}
+.stats div{padding:12px;border-radius:18px;background:var(--tint);display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .stats dt{color:var(--soft);font-size:.86rem;line-height:1.3}
 .stats dd{font:700 1.9rem/1.2 Gabarito,sans-serif;font-variant-numeric:tabular-nums}
 .stats small{font-size:1rem;color:var(--soft)}
-#due-note{margin-left:0}
-.sync-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;padding:16px 0;border-top:1px solid var(--hair)}
-.sync-card > button{grid-column:2;justify-self:start;margin-top:6px}
+/* How far the view has come: one dot of colour per part. */
+.next-up{display:grid;gap:10px;margin:12px 0;padding:0 2px;line-height:1.4}
+.parts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 4px;padding:0;list-style:none}
+.parts li{height:10px;border-radius:9px;background:var(--part);opacity:.25}
+.parts li.on{opacity:1}
+.parts .water{--part:#6fb7a6}.parts .near{--part:#2f8580}.parts .hills{--part:#7db5a2}.parts .peaks{--part:#e8a08a}.parts .sky{--part:#f3b04a}
+.sync-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;padding:16px;border-radius:18px;background:var(--tint)}
+.sync-card > button{grid-column:2;justify-self:start;margin-top:10px}
+.btn.google{gap:10px;background:#fff;color:#25253f;box-shadow:inset 0 0 0 1px #25253f33}
 .sync-card > .linkish{padding:0;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
 .sync-icon{color:var(--soft);margin-top:2px}
 .sync-card.synced .sync-icon{color:var(--good)}
@@ -153,10 +193,11 @@ html:has(.modal:not([hidden])){overflow:hidden}
 #practice{display:flex;flex-direction:column;min-height:calc(100svh - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 .topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:44px}
 .topbar > .quiet{justify-self:start;margin-left:-14px}
+.round{display:grid;justify-items:center;gap:5px;color:var(--soft);font-size:.88rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .bar{width:140px;height:6px;border-radius:9px;background:var(--hair);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:9px;background:var(--good);transition:width .4s ease}
 .topbar:has(.mode-switch){grid-template-columns:1fr auto}
-.topbar:has(.mode-switch) .bar{grid-row:2;grid-column:1/-1;justify-self:center}
+.topbar:has(.mode-switch) .round{grid-row:2;grid-column:1/-1;justify-self:center}
 .mode-switch{grid-column:2;justify-self:end;padding:3px}
 .mode-switch button{flex:auto;min-height:44px;white-space:nowrap;padding:0 11px;font-size:.86rem}
 #practice .sheet{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center}
@@ -179,14 +220,10 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .final-word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 /* Room is always kept for Momo's line, so nothing below it moves. */
 .says{min-height:124px;padding:16px 0;display:grid;place-items:center}
-.momo-line{display:flex;align-items:center;gap:14px;font-weight:600;line-height:1.35}
-.momo-line svg{width:44px;height:44px;flex:none}
+.momo-line{display:flex;align-items:center;gap:14px;font-size:1.08rem;font-weight:600;line-height:1.4}
+.momo-line svg{width:52px;height:52px;flex:none}
 #momo-say{text-align:left;max-width:25ch}
-.verdict{color:var(--good)}
-.momo-line.nudge{animation:pop .3s ease-out}
-.verdict.ok,.wall .ok .grade{color:var(--soft)}
-.verdict.again{color:var(--miss)}
-.verdict .momo-line{font:700 1.3rem/1.25 Gabarito,Figtree,sans-serif;animation:pop .3s ease-out}
+.verdict .momo-line,.momo-line.nudge{animation:pop .3s ease-out}
 @keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:none;opacity:1}}
 .momo-glyph{font-size:1.3rem;line-height:1;margin:0 3px;color:var(--accent)}
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
@@ -207,7 +244,8 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .rival-enter-active,.rival-leave-active{transition:opacity .22s}
 .rival-enter-from,.rival-leave-to{opacity:0}
 /* The seal: pressed onto the corner of the square. Only a perfect word gets solid ink. */
-.stamp{position:absolute;right:-16px;top:-20px;width:80px;height:80px;display:grid;place-items:center;border-radius:20px;border:3px solid var(--seal);background:var(--paper);color:var(--seal);font-size:3.1rem;line-height:1;transform:rotate(-8deg);pointer-events:none;transition:opacity .2s;animation:press .42s cubic-bezier(.3,1.4,.5,1) backwards}
+.stamp{position:absolute;right:-16px;top:-20px;width:84px;height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:20px;border:3px solid var(--seal);background:var(--paper);color:var(--seal);font-size:44px;line-height:1;transform:rotate(-8deg);pointer-events:none;transition:opacity .2s;animation:press .42s cubic-bezier(.3,1.4,.5,1) backwards}
+.stamp small{font-size:12px;font-weight:700}
 .stamp.perfect{background:var(--seal);color:#fff}
 .stamp.perfect::after{content:"";position:absolute;inset:-3px;border-radius:inherit;border:3px solid var(--seal);opacity:0;animation:ring .6s .2s ease-out}
 .stamp.ok{border-color:var(--soft);color:var(--soft)}
@@ -228,6 +266,7 @@ html:has(.modal:not([hidden])){overflow:hidden}
 
 /* ---------- Summary ---------- */
 #summary{--horizon:38svh}
+#summary .water svg{display:none}   /* the words written sit here */
 #summary .deck{margin-top:0;padding-top:calc(var(--horizon) + 4px)}
 #summary header{position:absolute;inset:0 0 auto;justify-content:center}
 #summary h1.partial{font:700 1.6rem Gabarito,sans-serif}
@@ -237,6 +276,7 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .wall .han{display:block;font-size:2rem;line-height:1.15}
 .wall small{display:block;max-width:120px;color:var(--soft);font-size:.86rem;line-height:1.3}
 .wall .grade{color:var(--good);font-weight:700}
+.wall .ok .grade{color:var(--soft)}
 .wall .again .grade{color:var(--miss)}
 .dock{width:100%;display:flex;flex-direction:row-reverse;align-items:center;gap:8px;margin-top:auto}
 .dock .big{flex:1}
@@ -288,28 +328,32 @@ html:has(.modal:not([hidden])){overflow:hidden}
 /* ---------- Warm-up: 起 written two ways, pick the one that looks like you ---------- */
 .warmup h2{padding:8px 32px 0}
 .wu-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
-.wu-card{padding:0 0 12px;border:3px solid transparent;border-radius:24px;background:var(--square);line-height:1.3}
-.wu-card[aria-pressed="true"]{border-color:var(--accent)}
+.wu-card{padding:0 0 12px;border:2px solid color-mix(in srgb,var(--ink) 24%,transparent);border-radius:24px;background:var(--square);line-height:1.3}
+.wu-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .wu-card svg{display:block;width:100%;aspect-ratio:1}
 .wu-count{display:block;color:var(--soft);font-size:.86rem;min-height:1.3em}
 .wu-sweep{fill:none;stroke:var(--accent);stroke-width:210;stroke-linecap:round;stroke-linejoin:round}
 .wu-fill{fill:var(--ink)}
 .wu-ink{fill:none;stroke:var(--ink);stroke-width:44;stroke-linecap:round;stroke-linejoin:round}
 .wu-nib{fill:var(--accent)}
-.wu-go p{min-height:3em;margin:18px 0 14px;color:var(--soft);text-wrap:balance}
+.wu-go p{margin:22px auto;font-size:.9375rem;line-height:1.45;color:var(--soft);text-wrap:balance}
 
 @media (max-height:700px){
   .prompt-en{margin-bottom:14px}
   #practice .slots{margin-bottom:12px}
   .says{min-height:100px}
+  #home{--horizon:50svh}
   #summary{--horizon:31svh}
+  #summary .speech{display:none}
   .wall{gap:10px 20px;margin:10px 0}
 }
 @media (max-width:400px), (max-height:500px){
   #practice .actions .quiet{padding:0 10px}
-  .btn-set{gap:4px}
-  .actions,.links{flex-wrap:wrap}
-  .links .quiet{white-space:normal}
+  .actions{flex-wrap:wrap}
+  .setup button{padding:11px 8px 11px 13px}
+  .setup .icon{right:8px}
+  .setup strong{font-size:1rem}
+  .pill{padding:0 11px}
   .prompt-py > span{font-size:2rem}
   .says{padding:10px 0}
 }
@@ -321,8 +365,10 @@ html:has(.modal:not([hidden])){overflow:hidden}
   #practice .prompt-en,#practice .slots{margin:0}
   #practice .says{min-height:72px}
   #practice .practice-note{margin:0}
-  .stamp{width:60px;height:60px;font-size:2.3rem}
+  .stamp{width:66px;height:66px;font-size:32px;gap:1px}
+  .stamp small{font-size:10.5px}
   #summary{--horizon:150px}
+  #home{--horizon:230px;min-height:500px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}

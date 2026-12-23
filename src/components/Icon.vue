@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Small line icons drawn in the current text colour, with the same rounded weight as the app's borders. */
-defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "undo" | "clear" }>();
+defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "undo" | "clear" | "down" | "words" }>();
 </script>
 
 <template>
@@ -28,6 +28,10 @@ defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "insta
     <template v-else-if="name === 'share'">
       <path d="M8.5 9.5H7a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17 9.5h-1.5" />
       <path d="M12 14V3m-3.5 3.5L12 3l3.5 3.5" />
+    </template>
+    <template v-else-if="name === 'down'"><path d="m6 9.500 6 6 6-6" /></template>
+    <template v-else-if="name === 'words'">
+      <path d="M4 5.500h6.500A1.500 1.500 0 0 1 12 7v13a2 2 0 0 0-2-1.500H4Zm16 0h-6.500A1.500 1.500 0 0 0 12 7v13a2 2 0 0 1 2-1.500h6Z" />
     </template>
     <template v-else-if="name === 'undo'">
       <path d="M9 14 4 9l5-5" />

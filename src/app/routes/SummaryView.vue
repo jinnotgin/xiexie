@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import type { Grade, Result } from "../../types";
 import { STAMPS, noteKind } from "../../lib/srs";
 import { confetti } from "../../lib/dom";
+import { LINES, pick } from "../../lib/momo";
 import { PARTS, nextPart, partsFor } from "../../lib/world";
 import Landscape from "../../components/Landscape.vue";
 import Momo from "../../components/Momo.vue";
@@ -67,6 +68,8 @@ const news = computed(() => {
 const finished = session.counts && complete.value && session.results.some(r => r && !r.skipped);
 const bannerDelay = 2400;
 
+const line = pick(allPerfect.value ? LINES.roundPerfect : perfect.value >= list.value.length / 2 ? LINES.roundGood : LINES.roundHard);
+
 let burst: HTMLElement | undefined;
 onMounted(() => { if (allPerfect.value) burst = confetti(document.querySelector("#summary .boat")); });
 onBeforeUnmount(() => burst?.remove());
@@ -76,7 +79,7 @@ onBeforeUnmount(() => burst?.remove());
   <section id="summary" class="scene">
     <Landscape :growth="now" :from="session.before" />
     <header><h1 :class="complete ? 'han' : 'partial'" id="sum-title">{{ title }}</h1></header>
-    <div class="boat"><Momo :mood="gained.length || allPerfect ? 'wow' : 'happy'" /><i></i></div>
+    <div class="boat"><p class="speech">{{ line }}</p><Momo :mood="gained.length || allPerfect ? 'wow' : 'happy'" /><i></i></div>
     <div class="deck">
       <p v-if="news" class="news" id="sum-news">{{ news }}</p>
       <p class="note" id="sum-sub">{{ tally }}{{ session.counts ? "" : ". Practice only, so your progress stays as it was." }}</p>

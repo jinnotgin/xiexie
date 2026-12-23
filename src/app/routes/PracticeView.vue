@@ -148,7 +148,7 @@ function renderCard() {
   phase.value = "writing";
   verdict.value = false;
   resetReplay();
-  setMomo("happy", again ? "You've seen this one. Now from memory." : "");
+  setMomo("happy", again ? "This one again. You've seen it, now from memory." : pick(LINES.start));
   mountWriter();
 }
 
@@ -184,7 +184,7 @@ function onWriterReady(w: Writer) {
       if (d.mistakesOnStroke >= 3) setMomo("hmm", "Watch the stroke light up, then draw it the same way.", { tone: "nudge" });
       else setMomo("hmm", pick(LINES.mistake));
     },
-    onCorrectStroke: () => { if (momo.text) setMomo("happy", ""); },
+    onCorrectStroke: () => { if (momo.mood === "hmm") setMomo("happy", pick(LINES.back)); },
     onComplete: d => {
       const b = d.backwards?.length ?? 0;
       // Misplaced strokes are accepted quietly: no note, no effect on the grade
@@ -212,7 +212,7 @@ function setMode(v: boolean) {
   track("practice_mode_switched", { mode: v ? "relaxed" : "strict" });
   safely(() => writer?.cancelQuiz());
   cancelPeek();
-  setMomo("happy", "");
+  setMomo("happy", pick(LINES.start));
   mountWriter();
 }
 
@@ -230,6 +230,7 @@ async function finishWord(skipped = false) {
   const c = session.cur!;
   safely(() => writer?.cancelQuiz());
   cancelPeek();
+  const secondGo = session.requeued.has(c.word.id);
   const g = session.finishCard(skipped);
   track("practice_word_completed", {
     grade: g,
@@ -260,7 +261,7 @@ async function finishWord(skipped = false) {
     order: `Correct! Only the stroke order in ${chars} was different.`,
     backwards: `Correct! A stroke in ${chars} went the other way.`,
   }[kind];
-  setMomo(g === "perfect" ? "wow" : g === "again" ? "hmm" : "happy", noteLine || STAMPS[g].label);
+  setMomo(g === "perfect" ? "wow" : g === "again" && !skipped ? "hmm" : "happy", noteLine || pick(skipped ? LINES.skipped : secondGo && g !== "again" ? LINES.recovered : LINES[g]));
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !relaxed.value;
   await nextTick();
@@ -371,7 +372,7 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
   <section id="practice">
     <div class="topbar">
       <button class="quiet" id="quit" aria-label="End session" @click="quit">✕</button>
-      <div class="bar" id="dots" :hidden="session.total < 2" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div>
+      <div class="round" :hidden="session.total < 2"><span>{{ Math.min(session.idx + 1, session.queue.length) }} / {{ session.queue.length }}</span><div class="bar" id="dots" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div></div>
       <div v-if="!session.counts" class="seg mode-switch" id="mode-switch" role="group" aria-label="Writing mode for this round">
         <button id="round-strict" :aria-pressed="!session.relaxed" @click="setMode(false)">Stroke by stroke</button>
         <button id="round-relaxed" :aria-pressed="session.relaxed" @click="setMode(true)">Relaxed</button>
@@ -395,7 +396,7 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
               <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
                 :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
             </div>
-            <span ref="stampEl" :class="['stamp', 'han', grade]" aria-hidden="true">{{ STAMPS[grade].ch }}</span>
+            <span ref="stampEl" :class="['stamp', grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ STAMPS[grade].label }}</small></span>
           </template>
           <Transition name="rival">
             <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">
