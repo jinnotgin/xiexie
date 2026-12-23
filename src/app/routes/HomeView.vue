@@ -68,7 +68,6 @@ function pickLevel(id: string) {
 const MODE_NOTES = { strict: "Every stroke, in the right order.", relaxed: "Any order, joined-up strokes and all." };
 const strict = computed(() => learner.meta.relaxed === false);
 const levels = computed(() => LEVELS.filter(L => learner.meta.levels.includes(L.id)));
-const levelLabel = computed(() => levels.value.map(L => L.name).join(" + "));
 const LEVEL_KIND: Record<string, string> = { pri: "Primary", sec: "Secondary" };
 const levelTitle = computed(() => levels.value.map(L => LEVEL_KIND[stage.value.id] ? `${LEVEL_KIND[stage.value.id]} ${L.name.replace(/\D/g, "")}` : L.name).join(" + "));
 const levelNote = computed(() => `${levels.value.map(L => L.sub).join(" + ")} · ${learner.meta.levels.flatMap(wordsIn).length} words`);
@@ -261,14 +260,15 @@ async function signOut() {
         <dl class="stats" id="stats">
           <div><dt>Day streak</dt><dd>{{ streak }}</dd></div>
           <div><dt>Words this week</dt><dd>{{ writtenThisWeek(learner.meta) }}</dd></div>
-          <div><dt>{{ levelLabel }} mastered</dt><dd>{{ growth.mastered }}<small>/{{ growth.total }}</small></dd></div>
+          <div><dt>Mastered</dt><dd>{{ learner.mastered() }}</dd></div>
         </dl>
-        <div class="next-up">
+        <p v-if="dueCount" id="due-note"><strong>{{ dueCount }} word{{ dueCount > 1 ? "s" : "" }}</strong> to review. {{ dueCount > 1 ? "They come" : "It comes" }} up first.</p>
+        <section class="next-up" aria-labelledby="level-name">
+          <header><h3 id="level-name">{{ levelTitle }}</h3><span id="level-mastered">{{ growth.mastered }} of {{ growth.total }} mastered</span></header>
           <ol class="parts" aria-hidden="true"><li v-for="(p, i) in PARTS" :key="p.id" :class="[p.id, { on: i < partsFor(growth) }]"></li></ol>
           <p v-if="coming"><strong>{{ coming.words }} more new word{{ coming.words === 1 ? "" : "s" }}</strong> to colour {{ coming.name }}.</p>
           <p v-else>The whole view is in colour!</p>
-          <p v-if="dueCount" id="due-note"><strong>{{ dueCount }} word{{ dueCount > 1 ? "s" : "" }}</strong> to review. {{ dueCount > 1 ? "They come" : "It comes" }} up first.</p>
-        </div>
+        </section>
         <div class="rows">
           <div class="row sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn }">
             <Icon :name="account.signedIn ? 'cloud' : 'device'" class="sync-icon" />

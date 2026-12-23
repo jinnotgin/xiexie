@@ -33,6 +33,8 @@ export const useProgressStore = defineStore("progress", () => {
     }
     return { level, total: words.length, written, mastered };
   }
+  /** Words mastered across every level. */
+  const mastered = () => WORDS.filter(w => statusOf(progress, w.id) === "mastered").length;
   const sync = () => meta.sync!;
   const isEmpty = () => !progress.size && !meta.written;
   /** A brand-new learner who hasn't picked a writing mode yet: their first round starts with the warm-up. */
@@ -119,7 +121,7 @@ export const useProgressStore = defineStore("progress", () => {
   }
 
   return {
-    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, sync, isEmpty, needsWarmup,
+    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty, needsWarmup,
     init, load, setLevel, setStrict, record, wipe, applyPull, setLink,
   };
 });
