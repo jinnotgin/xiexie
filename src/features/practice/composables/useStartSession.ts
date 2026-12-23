@@ -16,7 +16,14 @@ export function useStartSession() {
   const learner = useProgressStore();
   const session = useSessionStore();
   return (words?: Word[]) => {
-    const list = words ?? buildSession(WORDS, learner.progress, learner.meta.levels);
+    const skipped = new Set<string>();
+    if (session.counts) {
+      for (const result of session.results) {
+        if (result?.skipped) skipped.add(result.word.id);
+        else if (result) skipped.delete(result.word.id);
+      }
+    }
+    const list = words ?? buildSession(WORDS, learner.progress, learner.meta.levels, 10, Math.random, Date.now(), skipped);
     if (!list.length) return;
     const here = router.currentRoute.value;
     const fromSummary = here.name === "summary";

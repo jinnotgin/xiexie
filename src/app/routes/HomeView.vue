@@ -12,6 +12,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS } from "../../data/levels";
 import { wordsIn } from "../../data/words";
+import { nextPart } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
 import { useProgressStore } from "../../stores/progress";
@@ -45,7 +46,7 @@ async function warmupChose(strict: boolean) {
 }
 
 // Momo only speaks when there is something to say: hello to a new learner, or what just happened.
-const HELLO = "Hi, I'm Momo. Shall we write a few?";
+const HELLO = "Hi, I’m Momo. Write new words to colour the valley.";
 const said = ref("");
 const speech = computed(() => said.value || (learner.isEmpty() ? HELLO : ""));
 const ready = computed(() => learner.status === "ready" && !splashHeld.value);
@@ -70,6 +71,7 @@ const levels = computed(() => LEVELS.filter(L => learner.meta.levels.includes(L.
 const levelLabel = computed(() => levels.value.map(L => L.name).join(" + "));
 const levelNote = computed(() => `${levels.value.map(L => L.sub).join(" + ")} · ${learner.meta.levels.flatMap(wordsIn).length} words`);
 const growth = computed(() => learner.growth());
+const coming = computed(() => nextPart(growth.value));
 const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0);
 const dueCount = computed(() => learner.due().length);
 
@@ -94,7 +96,7 @@ async function reset() {
   if (account.signedIn) {
     if (!(await ask({
       title: "Reset all your progress?",
-      message: "This clears your progress and streak in your Google account and on all your devices. It can't be undone.",
+      message: "This clears your progress, streak, level and writing mode settings in your Google account and on all your devices. It can't be undone.",
       confirm: "Reset everywhere", danger: true,
     }))) return;
     try { await account.resetAll(); }
@@ -102,7 +104,7 @@ async function reset() {
   } else {
     if (!(await ask({
       title: "Reset your progress?",
-      message: "This clears your progress and streak on this device. It can't be undone.",
+      message: "This clears your progress, streak, level and writing mode settings on this device. It can't be undone.",
       confirm: "Reset", danger: true,
     }))) return;
     await learner.wipe();
@@ -121,7 +123,7 @@ const storageNote = computed(() => {
       idle: "Signed in", busy: "Saving…", synced: "Progress saved",
       offline: "Offline, will try again later", error: "Couldn't save, will try again",
     }[account.state];
-    return { title, detail: who };
+    return { title, detail: who, warn: account.state === "error" };
   }
   if (account.state === "busy") return { title: "Signing in…", detail: "" };
   if (account.lapsed) return { title: "You've been signed out", detail: "Sign in again to keep your progress." };
@@ -129,7 +131,7 @@ const storageNote = computed(() => {
     ? { title: "Sign-in doesn't work in this browser", detail: "Your progress is still saved here." }
     : { title: "Sign-in doesn't work in this browser", detail: "Try opening 写写 in another browser to keep your progress.", warn: true };
   if (!learner.persistent) {
-    if (!account.enabled) return { title: "This browser won't save your progress", detail: "Progress lasts until you close this page." };
+    if (!account.enabled) return { title: "This browser won't save your progress", detail: "Progress lasts until you close this page.", warn: true };
     const n = learner.progress.size;
     if (!n) return { title: "Sign in to keep your progress", detail: "This browser forgets it when you close the page." };
     return { title: `Don't lose your ${n === 1 ? "1 word" : `${n} words`}`, detail: `This browser forgets ${n === 1 ? "it" : "them"} when closed. Sign in to keep ${n === 1 ? "it" : "them"}.`, warn: true };
@@ -210,7 +212,7 @@ async function signOut() {
       </button>
     </header>
     <div class="boat">
-      <Transition name="line"><p v-if="speech" :key="speech" class="speech" id="home-bubble" role="status">{{ speech }}</p></Transition>
+      <div role="status" class="announcement"><Transition name="line"><p v-if="speech" :key="speech" class="speech" id="home-bubble">{{ speech }}</p></Transition></div>
       <Momo :class="{ cheer: celebrating }" :key="'momo' + fresh" id="momo-big" :mood="celebrating ? 'wow' : 'happy'" /><i></i>
     </div>
     <div class="deck">
@@ -245,6 +247,7 @@ async function signOut() {
           <div><dt>Written this week</dt><dd>{{ writtenThisWeek(learner.meta) }}</dd></div>
           <div><dt>{{ levelLabel }} mastered</dt><dd>{{ growth.mastered }}<small>/{{ growth.total }}</small></dd></div>
         </dl>
+        <p class="note" v-if="coming">{{ coming.words }} more new word{{ coming.words === 1 ? "" : "s" }} to colour {{ coming.name }}.</p>
         <p v-if="dueCount" class="note" id="due-note">{{ dueCount }} word{{ dueCount > 1 ? "s" : "" }} due for review. They come up first.</p>
         <div class="sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn, 'has-link': account.enabled && account.signedIn }">
           <Icon :name="account.signedIn ? 'cloud' : 'device'" class="sync-icon" />

@@ -13,7 +13,7 @@ import type { Grade } from "../../types";
 import type { Pt } from "../../features/practice/lib/relaxed";
 import { LINES, pick } from "../../lib/momo";
 import { STAMPS, noteKind } from "../../lib/srs";
-import { cssVar, confetti, reduceMotion, writerColors } from "../../lib/dom";
+import { confetti, reduceMotion } from "../../lib/dom";
 import { speak, speechOk } from "../../lib/speech";
 import { track } from "../../lib/analytics";
 import { useProgressStore } from "../../stores/progress";
@@ -41,13 +41,10 @@ const momoLine = ref<InstanceType<typeof MomoLine>>();
 const timers = useTimers();
 const { later, cancel } = timers;
 
-// Re-measure whenever the card changes width (window resize, rotation, text size), not just on resize events.
-// Only width matters; fitting Momo's line can change the card's height, which must not trigger another pass.
-const sheet = ref<HTMLElement>();
-let sheetW = 0;
-const sheetObserver = new ResizeObserver(([e]) => {
-  const w = e.contentRect.width;
-  if (w !== sheetW) { sheetW = w; momoLine.value?.fit(); scheduleRefit(); }
+const padArea = ref<HTMLElement>();
+const padObserver = new ResizeObserver(() => {
+  momoLine.value?.fit();
+  scheduleRefit();
 });
 
 const cur = computed(() => session.cur);
@@ -70,7 +67,7 @@ const ink = useRelaxedInk({ inkPad, writerSize, relaxed, charPassed, mountId, ti
 const { rivalChar } = ink;
 const rivalOpts = computed(() => ({
   width: writerSize.value, height: writerSize.value, padding: Math.round(writerSize.value * 0.07),
-  showCharacter: true, showOutline: false, strokeColor: cssVar("--marker"),
+  showCharacter: true, showOutline: false,
 }));
 
 // Result phase: the whole word, the verdict and an optional stroke-order replay.
@@ -79,6 +76,12 @@ const finalOpts = shallowRef<Record<string, unknown>>({});
 const replayHidden = ref(true);
 const replayBusy = ref(false);
 let finalWriters: Writer[] = [];
+let burst: HTMLElement | undefined;
+function resetReplay() {
+  // A pending animation belongs to the previous array of writers.
+  finalWriters = [];
+  replayBusy.value = false;
+}
 
 let peekTimer: Timer | undefined;
 function cancelPeek() { cancel(peekTimer); peekTimer = undefined; }
@@ -90,11 +93,8 @@ const slotClass = (i: number) => {
   return "slot han" + (i < f ? " done" : i === f ? " now" : "");
 };
 
-// The square fills the card up to 320px. The floor is only a guard against nonsense widths:
-// a floor bigger than the card is what pushed the square out of it on narrow screens.
 function stageSize() {
-  const avail = stageEl.value!.parentElement!.clientWidth - 36;
-  return Math.max(160, Math.min(320, avail));
+  return padArea.value!.clientWidth - 4; // allow for the square's border
 }
 
 /** Shakes the writing box: that stroke or attempt was wrong. Restarts the animation if it's still running. */
@@ -118,7 +118,7 @@ function refit() {
   if (phase.value === "done") {
     if (size === finalSize.value) return;
     // The finished word is just a drawing: lay it out again. A replay in progress is dropped.
-    finalWriters = [];
+    resetReplay();
     layoutFinal(size);
     mountId.value++;
     return;
@@ -143,10 +143,11 @@ function refit() {
 }
 
 function renderCard() {
+  cancelPeek();
   const again = session.beginCard();
   phase.value = "writing";
   verdict.value = false;
-  finalWriters = [];
+  resetReplay();
   setMomo("happy", again ? "You've seen this one. Now from memory." : "");
   mountWriter();
 }
@@ -164,8 +165,7 @@ function mountWriter({ keepStall = false } = {}) {
     width: size, height: size, padding: Math.round(size * 0.07),
     showCharacter: false, showOutline: false,
     drawingWidth: inkWidth.value,
-    strokeAnimationSpeed: 1.1, delayBetweenStrokes: 140,
-    ...writerColors(),
+    strokeHighlightSpeed: 0.5, strokeAnimationSpeed: 1.1, delayBetweenStrokes: 140,
   };
   writer = null;
   mountId.value++;
@@ -189,6 +189,7 @@ function onWriterReady(w: Writer) {
       const b = d.backwards?.length ?? 0;
       // Misplaced strokes are accepted quietly: no note, no effect on the grade
       if (!c.revealed && b) c.notes.push({ ch, order: 0, backwards: b });
+      charPassed.value = true;
       later(charDone, 380);
     },
   });
@@ -228,6 +229,7 @@ function charDone() {
 async function finishWord(skipped = false) {
   const c = session.cur!;
   safely(() => writer?.cancelQuiz());
+  cancelPeek();
   const g = session.finishCard(skipped);
   track("practice_word_completed", {
     grade: g,
@@ -262,34 +264,46 @@ async function finishWord(skipped = false) {
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !relaxed.value;
   await nextTick();
-  if (g === "perfect") confetti(stampEl.value);
+  if (g === "perfect") burst = confetti(stampEl.value);
   nextBtn.value?.focus({ preventScroll: true });
 }
 
 function layoutFinal(size: number) {
   const n = session.cur!.word.w.length;
   const cell = n === 1 ? size : Math.floor(Math.min(size * 0.92 / n, size * 0.5));
+  stageBox.value = size + 4;
   finalSize.value = size;
   finalOpts.value = {
     width: cell, height: cell, padding: Math.round(cell * 0.07), showOutline: true,
-    strokeAnimationSpeed: 1, delayBetweenStrokes: 220, ...writerColors(), outlineColor: cssVar("--grid"),
+    strokeAnimationSpeed: 1, delayBetweenStrokes: 220,
   };
 }
 
 async function replay() {
   const c = session.cur;
-  if (!c || !finalWriters.length) return;
+  const writers = finalWriters;
+  if (!c || !writers.length || replayBusy.value) return;
   replayBusy.value = true;
   // Replay the characters that had notes first; if none had notes, replay them all.
   const withNotes = new Set(c.notes.map(n => n.ch));
-  const targets = finalWriters.filter((_, i) => !withNotes.size || withNotes.has(c.word.w[i]));
+  const targets = writers.filter((_, i) => !withNotes.size || withNotes.has(c.word.w[i]));
   for (const w of targets) safely(() => w.hideCharacter());
-  for (const w of targets) await animate(w);
-  if (!timers.alive()) return;
+  for (const w of targets) {
+    await animate(w);
+    if (!timers.alive() || writers !== finalWriters) return;
+  }
   replayBusy.value = false;
 }
 
+// A second tap on Next can land on Show me or Skip in the new card.
+let ignoreTapUntil = 0;
+function guardTap(e: MouseEvent) {
+  if (e.detail && performance.now() < ignoreTapUntil) e.stopPropagation();
+}
+
 function next() {
+  burst?.remove();
+  ignoreTapUntil = performance.now() + 400;
   if (session.advance()) return renderCard();
   track("practice_session_completed", {
     initial_word_count: session.total,
@@ -301,7 +315,7 @@ function next() {
 
 function hint() {
   const c = session.cur;
-  if (!writer || !c || c.done) return;
+  if (!writer || !c || c.done || charPassed.value) return;
   // Hint: trace just the next stroke to write, once, then it fades.
   const q = quizProgress(writer);
   if (!q?.active || q.next >= q.strokes) return;
@@ -313,7 +327,7 @@ function hint() {
 
 function showMe() {
   const c = session.cur;
-  if (!writer || !c || c.done) return;
+  if (!writer || !c || c.done || charPassed.value) return;
   if (!c.revealed) track("practice_word_revealed");
   c.revealed = true;
   // Show me: flash the whole character, keep the strokes already written.
@@ -329,7 +343,7 @@ function showMe() {
 }
 
 function skip() {
-  if (!session.cur || session.cur.done) return;
+  if (!session.cur || session.cur.done || charPassed.value) return;
   track("practice_word_skipped");
   finishWord(true);
 }
@@ -345,11 +359,12 @@ function quit() {
 }
 
 useKeydown(e => {
+  if (e.defaultPrevented || e.target instanceof HTMLButtonElement) return;
   if (e.key === "Enter" && phase.value === "done") { e.preventDefault(); next(); }
 });
 
-onMounted(() => { renderCard(); if (sheet.value) sheetObserver.observe(sheet.value); });
-onBeforeUnmount(() => sheetObserver.disconnect());
+onMounted(() => { renderCard(); padObserver.observe(padArea.value!); });
+onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
 </script>
 
 <template>
@@ -358,37 +373,39 @@ onBeforeUnmount(() => sheetObserver.disconnect());
       <button class="quiet" id="quit" aria-label="End session" @click="quit">✕</button>
       <div class="bar" id="dots" :hidden="session.total < 2" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div>
       <div v-if="!session.counts" class="seg mode-switch" id="mode-switch" role="group" aria-label="Writing mode for this round">
-        <button id="round-strict" :aria-pressed="!session.relaxed" @click="setMode(false)">Strict</button>
+        <button id="round-strict" :aria-pressed="!session.relaxed" @click="setMode(false)">Stroke by stroke</button>
         <button id="round-relaxed" :aria-pressed="session.relaxed" @click="setMode(true)">Relaxed</button>
       </div>
     </div>
-    <div class="sheet" ref="sheet">
+    <div class="sheet">
       <div class="prompt-py"><span id="p-py">{{ cur?.word.p }}</span><button class="speak" id="p-speak" aria-label="Hear it" :hidden="!speechOk" @click="cur && speak(cur.word.w)"><Icon name="speaker" /></button></div>
       <p class="prompt-en" id="p-en">{{ cur?.word.e }}</p>
       <div class="slots" id="slots" :hidden="!cur || cur.word.w.length === 1">
         <template v-if="cur"><span v-for="(ch, i) in [...cur.word.w]" :key="i" :class="slotClass(i)">{{ i < cur.filled ? ch : "" }}</span></template>
       </div>
-      <div :class="['stage', { finished: phase === 'done', replaying: replayBusy }]" id="stage" ref="stageEl" :style="stageBox ? { width: stageBox + 'px', height: stageBox + 'px' } : undefined">
-        <HanziStage v-if="cur && phase === 'writing' && writerSize" :key="mountId" :char="cur.word.w[cur.ci] ?? ''"
-          :size="writerSize" :options="writerOpts" @ready="onWriterReady" />
-        <InkPad v-if="cur && phase === 'writing' && writerSize && relaxed" :key="'ink' + mountId" ref="inkPad" :locked="charPassed"
-          :size="writerSize" :width="Math.max(6, Math.round(inkWidth * 0.75))" @start="ink.onInkStart" @end="ink.onInkEnd" />
-        <template v-else-if="cur && phase === 'done'">
-          <GridSvg :size="finalSize" />
-          <div class="final-word">
-            <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
-              :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
-          </div>
-          <span ref="stampEl" :class="['stamp', 'han', grade]" aria-hidden="true">{{ STAMPS[grade].ch }}</span>
-        </template>
-        <Transition name="rival">
-          <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">
-            <HanziStage :grid="false" :char="rivalChar" :options="rivalOpts" />
-          </div>
-        </Transition>
+      <div ref="padArea" class="pad-area">
+        <div :class="['stage', { replaying: replayBusy }]" id="stage" ref="stageEl" :style="stageBox ? { width: stageBox + 'px', height: stageBox + 'px' } : undefined">
+          <HanziStage v-if="cur && phase === 'writing' && writerSize" :key="mountId" :char="cur.word.w[cur.ci] ?? ''"
+            :size="writerSize" :options="writerOpts" @ready="onWriterReady" />
+          <InkPad v-if="cur && phase === 'writing' && writerSize && relaxed" :key="'ink' + mountId" ref="inkPad" :locked="charPassed"
+            :size="writerSize" :width="Math.max(6, Math.round(inkWidth * 0.75))" @start="ink.onInkStart" @end="ink.onInkEnd" />
+          <template v-else-if="cur && phase === 'done'">
+            <GridSvg :size="finalSize" />
+            <div class="final-word">
+              <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
+                :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
+            </div>
+            <span ref="stampEl" :class="['stamp', 'han', grade]" aria-hidden="true">{{ STAMPS[grade].ch }}</span>
+          </template>
+          <Transition name="rival">
+            <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">
+              <HanziStage marker :grid="false" :char="rivalChar" :options="rivalOpts" />
+            </div>
+          </Transition>
+        </div>
       </div>
       <div :class="['says', verdict && ['verdict', grade]]"><MomoLine v-if="momo.text" ref="momoLine" :key="momo.seq" :line="momo" /></div>
-      <div class="actions" id="actions" :class="{ split: relaxed }" :hidden="phase === 'done'">
+      <div class="actions" id="actions" @click.capture="guardTap" :class="{ split: relaxed }" :hidden="phase === 'done'">
         <div v-if="relaxed" class="btn-set" id="ink-actions">
           <button class="quiet icon-btn" id="undo" aria-label="Undo" title="Undo" @click="ink.undo"><Icon name="undo" /></button>
           <button class="quiet icon-btn" id="clear" aria-label="Clear" title="Clear" @click="ink.clear"><Icon name="clear" /></button>
@@ -404,6 +421,6 @@ onBeforeUnmount(() => sheetObserver.disconnect());
         <button class="quiet" id="replay" :hidden="replayHidden" :disabled="replayBusy" @click="replay">Watch it written</button>
       </div>
     </div>
-    <p v-if="!session.counts" class="tip practice-note" id="practice-note">Practice round: this won't change your progress.</p>
+    <p v-if="!session.counts" class="tip practice-note" id="practice-note">Practice only. Progress stays the same.</p>
   </section>
 </template>

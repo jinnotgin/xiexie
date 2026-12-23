@@ -30,9 +30,8 @@ async function add() {
     <aside v-if="due && install.mode" class="install-banner" id="install-banner" aria-label="Install the app">
       <img src="/icon-192.png" alt="" width="44" height="44">
       <div>
-        <strong>Keep 写写 on your phone</strong>
-        <p v-if="install.mode === 'prompt'">One tap to your next round.</p>
-        <p v-else>Tap <span class="key" role="img" aria-label="Share"><Icon name="share" /></span> then <b>Add to Home Screen</b></p>
+        <strong>{{ install.mode === 'prompt' ? 'Add 写写 to your home screen' : 'Keep 写写 on your phone' }}</strong>
+        <p v-if="install.mode === 'ios'">Tap <span class="key" role="img" aria-label="Share"><Icon name="share" /></span> then <b>Add to Home Screen</b></p>
       </div>
       <button v-if="install.mode === 'prompt'" class="btn" id="install-banner-add" @click="add">Install</button>
       <button class="close" aria-label="Dismiss" @click="close">✕</button>

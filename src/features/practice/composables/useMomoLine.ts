@@ -3,7 +3,7 @@ import type { Mood } from "../../../types";
 
 /**
  * What Momo is saying under the practice card. Most lines are ambient; a "nudge" (you need to
- * change what you're doing) gets the pill and a pop-in. `glyph` is highlighted wherever it appears
+ * change what you're doing) pops in. `glyph` is highlighted wherever it appears
  * in the text. `seq` re-keys the line so each nudge pops in again.
  */
 export interface MomoLineState { mood: Mood; text: string; tone: "" | "nudge"; glyph: string; seq: number }

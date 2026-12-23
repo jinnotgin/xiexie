@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from "vue";
+import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import type { Grade, Result } from "../../types";
 import { STAMPS, noteKind } from "../../lib/srs";
@@ -24,8 +24,13 @@ const list = computed(() => {
   return [...last.values()];
 });
 const perfect = computed(() => list.value.filter(r => r.grade === "perfect").length);
-const allPerfect = computed(() => perfect.value === list.value.length && list.value.length > 0);
-const title = computed(() => allPerfect.value ? "全对！" : perfect.value >= list.value.length / 2 ? "不错！" : "加油！");
+const complete = computed(() => session.completedCount === session.queue.length);
+const allPerfect = computed(() => complete.value && perfect.value === list.value.length && list.value.length > 0);
+const title = computed(() => {
+  if (!complete.value) return "Round ended";
+  if (allPerfect.value) return "全对！";
+  return perfect.value >= list.value.length / 2 ? "不错！" : "加油！";
+});
 // Headline tally: every grade reached, best first
 const ORDER: Grade[] = ["perfect", "good", "ok", "again"];
 const NAMES: Record<Grade, string> = { perfect: "perfect", good: "good", ok: "improving", again: "to retry" };
@@ -54,20 +59,23 @@ const coming = nextPart(now);
 const news = computed(() => {
   if (!session.counts) return "";
   if (gained.length) return gained[gained.length - 1].back;
+  if (now.written === session.before?.written) return "";
   return coming ? `${coming.words} more new word${coming.words > 1 ? "s" : ""} to colour ${coming.name}.` : "";
 });
 
 // A real round played to the end is the moment to offer the home screen, after the new colour has washed in.
-const finished = session.counts && session.completedCount === session.queue.length;
+const finished = session.counts && complete.value && session.results.some(r => r && !r.skipped);
 const bannerDelay = 2400;
 
-onMounted(() => { if (allPerfect.value) confetti(document.querySelector("#summary .boat")); });
+let burst: HTMLElement | undefined;
+onMounted(() => { if (allPerfect.value) burst = confetti(document.querySelector("#summary .boat")); });
+onBeforeUnmount(() => burst?.remove());
 </script>
 
 <template>
   <section id="summary" class="scene">
     <Landscape :growth="now" :from="session.before" />
-    <header><h1 class="han" id="sum-title">{{ title }}</h1></header>
+    <header><h1 :class="complete ? 'han' : 'partial'" id="sum-title">{{ title }}</h1></header>
     <div class="boat"><Momo :mood="gained.length || allPerfect ? 'wow' : 'happy'" /><i></i></div>
     <div class="deck">
       <p v-if="news" class="news" id="sum-news">{{ news }}</p>
@@ -78,11 +86,11 @@ onMounted(() => { if (allPerfect.value) confetti(document.querySelector("#summar
         </li>
       </ul>
       <div class="dock">
-        <InstallBanner v-if="finished" :delay="bannerDelay" />
         <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : "Another round" }}</button>
         <button v-if="fromLibrary" class="quiet" id="back-btn" @click="router.push(session.returnTo)">Back to words</button>
         <button v-else class="quiet" id="home-btn" @click="router.push({ name: 'home' })">Done</button>
       </div>
+      <InstallBanner v-if="finished" :delay="bannerDelay" />
     </div>
   </section>
 </template>

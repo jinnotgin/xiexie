@@ -9,10 +9,6 @@ export function trackKeyboard() {
   addEventListener("pointerdown", () => root.removeAttribute("data-keys"), true);
 }
 
-export function writerColors() {
-  return { strokeColor: cssVar("--ink"), drawingColor: cssVar("--ink"), outlineColor: cssVar("--trace"), highlightColor: cssVar("--good"), radicalColor: null };
-}
-
 const GLYPHS = "好棒优赞福乐";
 const COLOURS = ["--seal", "--good", "--marker"];
 
@@ -33,4 +29,5 @@ export function confetti(el?: Element | null, count = 22) {
     box.appendChild(s);
   }
   document.body.appendChild(box); setTimeout(() => box.remove(), 2600);
+  return box;
 }

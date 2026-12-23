@@ -28,6 +28,7 @@ export interface Writer {
   showCharacter(opts?: { duration?: number }): void;
   hideCharacter(opts?: { duration?: number }): void;
   animateCharacter(opts?: Done): void;
+  updateColor(name: string, value: string, options: { duration: number }): void;
   highlightStroke(n: number): void;
   showOutline(): void;
   hideOutline(): void;

@@ -11,7 +11,7 @@ import { DEMO, joinedUp, lengthOf, progressAt, smoothPath, timeline } from "../l
 import { charData } from "../../../lib/chardata";
 import { reduceMotion } from "../../../lib/dom";
 import { track } from "../../../lib/analytics";
-import { useKeydown } from "../../../composables/useKeydown";
+import { useModal } from "../../../composables/useModal";
 
 const emit = defineEmits<{ choose: [strict: boolean]; close: [] }>();
 
@@ -75,7 +75,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => cancelAnimationFrame(raf));
 
-useKeydown(e => { if (e.key === "Escape") { e.preventDefault(); emit("close"); } });
+const sheet = useModal(() => emit("close"));
 
 const picked = ref<"strict" | "relaxed" | null>(null);
 const total = data.medians.length;
@@ -97,7 +97,7 @@ function start() {
 
 <template>
   <div class="modal warmup" role="dialog" aria-modal="true" aria-labelledby="warmup-title">
-    <div class="sheet">
+    <div ref="sheet" tabindex="-1" class="sheet">
       <button class="close corner" aria-label="Close" @click="emit('close')">✕</button>
       <h2 id="warmup-title">How do you like to write?</h2>
 

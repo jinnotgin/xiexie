@@ -110,6 +110,26 @@ describe("buildSession", () => {
     // The 10 most overdue are p1[19]..p1[10].
     for (const w of p1.slice(10, 20)) expect(ids.has(w.id)).toBe(true);
   });
+  it("offers other new words after a skip without changing the saved record", () => {
+    const words = [word("一"), word("二"), word("三")];
+    const progress = new Map<string, ProgressRec>();
+    const skipped = new Set(["一", "二"]);
+    expect(buildSession(words, progress, ["p1"], 1, seeded(), NOW, skipped)).toEqual([words[2]]);
+    expect(buildSession(words, progress, ["p1"], 1, seeded(), NOW)).toEqual([words[0]]);
+  });
+  it("defers skipped reviews behind other due words and preserves a full review round", () => {
+    const words = [word("一"), word("二"), word("三"), word("四")];
+    const progress = dueRecs(words.slice(0, 3));
+    const skipped = new Set(["三"]);
+    const list = buildSession(words, progress, ["p1"], 2, seeded(), NOW, skipped);
+    expect(list.map(w => w.id).sort()).toEqual(["一", "二"]);
+    expect(buildSession(words, progress, ["p1"], 3, seeded(), NOW, skipped)).toContainEqual(words[2]);
+  });
+  it("keeps the older review when two levels share a spelling", () => {
+    const words = [word("一"), { ...word("一", "biz"), id: "biz:一" }, word("二")];
+    const list = buildSession(words, dueRecs(words.slice(0, 2)), ["p1"], 2, seeded(), NOW);
+    expect(list.map(w => w.id)).toEqual(["biz:一", "二"]);
+  });
   it("fills from already-seen words when nothing is new", () => {
     const words = [word("一"), word("二")];
     const progress = new Map<string, ProgressRec>(words.map(w => [w.id, { id: w.id, box: 2, due: NOW + DAY, seen: 1, perfect: 1 }]));

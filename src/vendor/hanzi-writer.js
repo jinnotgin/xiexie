@@ -879,6 +879,9 @@ var HanziWriter = (function () {
   const SECTION_ANGLE = 40 * Math.PI / 180; // how far a piece may lean from its section; bigger = more lenient
   const SECTION_MIN_SHARE = 0.25; // a piece may be this small a share of its section's length; smaller = more lenient
   const SECTION_POINTS = 48; // resolution of the split
+  // On short strokes (白, 的), the brush entry can take up a fifth of the
+  // median. Allow a small entry in the font's 1024-unit coordinate system.
+  const TICK_ALLOWANCE = 80;
   const TICK_MAX_SHARE = 0.16; // an opening section up to this share of the stroke may be left out
   const HOOK_MAX_SHARE = 0.4; // a last section up to this share of the stroke counts as a hook
   const HOOK_STRETCHES = [1, 1.7, 2.5]; // hook lengths tried, relative to the reference
@@ -935,9 +938,15 @@ var HanziWriter = (function () {
 
   const shapeFit = (curve1, curve2, leniency) => {
     const sections = getSections(curve2);
-    const withoutTick = magnitude(sections[0]) < TICK_MAX_SHARE * length(curve2) ? sections.slice(1) : sections;
-    const hasTurn = withoutTick.length > 1;
-    if (hasTurn && !sectionsMatch(curve1, curve2, sections) && !sectionsMatch(curve1, curve2, withoutTick)) return false;
+    const withoutTick = magnitude(sections[0]) < Math.max(TICK_ALLOWANCE, TICK_MAX_SHARE * length(curve2)) ? sections.slice(1) : sections;
+    // A tiny forward flick at the end of a straight line (耳's 竖) is
+    // brushwork too. Keep sharp and reversing hooks compulsory.
+    const endFlick = withoutTick.length === 2 && magnitude(withoutTick[1]) < 45 &&
+      angleBetween(withoutTick[0], withoutTick[1]) < Math.PI / 3;
+    const hasTurn = withoutTick.length > 1 && !endFlick;
+    if (hasTurn && !sectionsMatch(curve1, curve2, sections)) {
+      if (withoutTick === sections || !sectionsMatch(curve1, curve2, withoutTick)) return false;
+    }
     const hook = arrLast(sections);
     const tip = arrLast(curve2);
     const hasHook = hasTurn && magnitude(hook) < HOOK_MAX_SHARE * length(curve2);

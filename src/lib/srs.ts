@@ -55,18 +55,31 @@ export function shuffle<T>(a: T[], rand: () => number = Math.random) {
  * Due reviews first (longest overdue first, from every level), then new words from the chosen levels, then anything
  * else in them. Reviews fill up to 60% of a round, or all of it once a whole round's worth is waiting.
  */
-export function buildSession(words: Word[], progress: ProgressMap, levels: string[], n = 10, rand: () => number = Math.random, now = Date.now()) {
+export function buildSession(
+  words: Word[], progress: ProgressMap, levels: string[], n = 10,
+  rand: () => number = Math.random, now = Date.now(), skipped: ReadonlySet<string> = new Set(),
+) {
   const pool = words.filter(w => levels.includes(w.l));
   const due = dueWords(words, progress, now).sort((a, b) => progress.get(a.id)!.due - progress.get(b.id)!.due);
-  const reviews = due.slice(0, due.length >= n ? n : Math.ceil(n * 0.6));
-  const picked = [...reviews];
-  const fresh = pool.filter(w => statusOf(progress, w.id) === "new");
-  for (const w of fresh) { if (picked.length >= n) break; picked.push(w); }
-  if (picked.length < n) {
-    const rest = shuffle(pool.filter(w => !picked.includes(w)), rand);
-    for (const w of rest) { if (picked.length >= n) break; picked.push(w); }
+  // The same word can have separate school and business records. Keep the oldest due one.
+  const picked = new Map<string, Word>();
+  function take(candidates: Word[], limit = n) {
+    for (const w of candidates) {
+      if (picked.size >= limit) break;
+      if (!picked.has(w.w)) picked.set(w.w, w);
+    }
   }
-  return [...shuffle(reviews, rand), ...shuffle(picked.slice(reviews.length), rand)];
+  // Defer a skip within its group, preserving review priority even with a full backlog.
+  const dueCount = new Set(due.map(w => w.w)).size;
+  const quota = dueCount >= n ? n : Math.ceil(n * 0.6);
+  take(due.filter(w => !skipped.has(w.id)), quota);
+  take(due, quota);
+  const reviewCount = picked.size;
+  take(pool.filter(w => !skipped.has(w.id) && statusOf(progress, w.id) === "new"));
+  if (picked.size < n) take(pool.filter(w => statusOf(progress, w.id) === "new"));
+  if (picked.size < n) take(shuffle(pool, rand));
+  const cards = [...picked.values()];
+  return [...shuffle(cards.slice(0, reviewCount), rand), ...shuffle(cards.slice(reviewCount), rand)];
 }
 
 /** The progress record after writing a word with the given grade. */
@@ -128,7 +141,7 @@ export function noteKind(notes: StrokeNote[]): "both" | "order" | "backwards" | 
 }
 
 export const STAMPS: Record<Grade, { ch: string; label: string }> = {
-  perfect: { ch: "优", label: "Excellent" },
+  perfect: { ch: "优", label: "Perfect" },
   good:    { ch: "好", label: "Good" },
   ok:      { ch: "进", label: "Improving" },
   again:   { ch: "再", label: "Once more" },

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /** Popup with a looping stroke-order animation that writes a word one character at a time. Emits `practise` with the word. */
-import { computed, nextTick, ref, watch } from "vue";
-import { reduceMotion, writerColors } from "../../../lib/dom";
+import { computed, ref, watch } from "vue";
+import { reduceMotion } from "../../../lib/dom";
 import { speak, speechOk } from "../../../lib/speech";
 import { useProgressStore } from "../../../stores/progress";
 import { useLibraryStore } from "../stores/library";
 import type { Word } from "../../../types";
-import { useKeydown } from "../../../composables/useKeydown";
+import { useModal } from "../../../composables/useModal";
 import { animate, type Writer } from "../../../lib/writer";
 import HanziStage from "../../../components/HanziStage.vue";
 import Icon from "../../../components/Icon.vue";
@@ -14,7 +14,6 @@ import Icon from "../../../components/Icon.vue";
 const learner = useProgressStore();
 const library = useLibraryStore();
 const emit = defineEmits<{ practise: [word: Word] }>();
-const sheet = ref<HTMLElement>();
 
 const word = computed(() => library.modalWord);
 const size = ref(0);
@@ -23,16 +22,14 @@ const opts = ref<Record<string, unknown>>({});
 let writers: Writer[] = [];
 let run = 0;   // bumped to cancel the running animation loop
 
-watch(word, async w => {
+watch(word, w => {
   writers = [];
   run++;
   if (!w) return;
   const n = w.w.length;
   const s = Math.max(90, Math.min(170, Math.floor((Math.min(window.innerWidth, 420) - 100) / Math.min(n, 2)) - 10));
   size.value = s;
-  opts.value = { width: s, height: s, padding: Math.round(s * .07), showOutline: true, strokeAnimationSpeed: 1, delayBetweenStrokes: 180, ...writerColors() };
-  await nextTick();
-  sheet.value?.focus({ preventScroll: true });
+  opts.value = { width: s, height: s, padding: Math.round(s * .07), showOutline: true, strokeAnimationSpeed: 1, delayBetweenStrokes: 180 };
 });
 
 const status = computed(() => {
@@ -70,11 +67,11 @@ async function loop(id: number) {
 const close = () => { library.modalWord = null; };
 function practise() { const w = word.value!; close(); emit("practise", w); }
 
-useKeydown(e => { if (e.key === "Escape" && word.value) close(); });
+const sheet = useModal(close);
 </script>
 
 <template>
-  <div class="modal" id="modal" :hidden="!word" @click.self="close">
+  <div class="modal" id="modal" v-if="word" @click.self="close">
     <div ref="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-en" tabindex="-1">
       <button class="close corner" id="m-close" aria-label="Close" @click="close">✕</button>
       <div class="prompt-py"><span id="m-py">{{ word?.p }}</span><button class="speak" id="m-speak" aria-label="Hear it" :hidden="!speechOk" @click="word && speak(word.w)"><Icon name="speaker" /></button></div>

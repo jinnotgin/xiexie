@@ -1,20 +1,17 @@
 <script setup lang="ts">
 /** Asked on first sign-in when both this device and the Google account already have progress. */
-import { nextTick, ref, watch } from "vue";
 import { useAccountStore } from "../stores/account";
-import { useKeydown } from "../../../composables/useKeydown";
+import { useModal } from "../../../composables/useModal";
 
 const account = useAccountStore();
-const mergeBtn = ref<HTMLButtonElement>();
+const sheet = useModal(() => account.choose("cancel"));
 const words = (n: number) => `${n} word${n === 1 ? "" : "s"}`;
 
-watch(() => account.conflict, async c => { if (c) { await nextTick(); mergeBtn.value?.focus(); } });
-useKeydown(e => { if (e.key === "Escape" && account.conflict) account.choose("cancel"); });
 </script>
 
 <template>
   <div class="modal" :hidden="!account.conflict">
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sc-title" v-if="account.conflict">
+    <div ref="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sc-title" v-if="account.conflict">
       <h2 id="sc-title">You have progress in two places</h2>
       <div class="sync-compare">
         <div><small>This device</small>{{ words(account.conflict.device.words) }}</div>
@@ -22,7 +19,7 @@ useKeydown(e => { if (e.key === "Escape" && account.conflict) account.choose("ca
       </div>
       <p class="answer">Combining keeps your latest result for each word.</p>
       <div class="row sheet-actions">
-        <button class="btn primary" ref="mergeBtn" @click="account.choose('merge')">Combine both</button>
+        <button class="btn primary" data-initial-focus @click="account.choose('merge')">Combine both</button>
         <button class="btn" @click="account.choose('account')">Use account's only</button>
       </div>
       <p class="sheet-cancel"><button class="linkish" @click="account.choose('cancel')">Cancel and stay signed out</button></p>

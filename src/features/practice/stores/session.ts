@@ -44,7 +44,7 @@ export const useSessionStore = defineStore("session", () => {
     const secondTry = requeued.value.has(c.word.id);
     let grade = gradeOf(c);
     if (grade === "again" && secondTry && !skipped) grade = "ok";
-    results.value[idx.value] = { word: c.word, grade, notes: c.notes };
+    results.value[idx.value] = { word: c.word, skipped, grade, notes: c.notes };
     if (grade === "again" && !secondTry) { requeued.value.add(c.word.id); queue.value.push(c.word); }
     return grade;
   }

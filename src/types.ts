@@ -60,4 +60,4 @@ export interface CardState {
   shaky: number;     // relaxed mode: passes that only just made it (or needed Google), and full attempts wiped to start over
 }
 
-export interface Result { word: Word; grade: Grade; notes: StrokeNote[] }
+export interface Result { skipped: boolean; word: Word; grade: Grade; notes: StrokeNote[] }

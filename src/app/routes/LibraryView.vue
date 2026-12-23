@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { track } from "../../lib/analytics";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { LEVELS, LIB_INTRO } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
@@ -52,6 +52,7 @@ const showTab = () => {
   if (box && tab) box.scrollLeft = tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
 };
 onMounted(showTab);
+onBeforeUnmount(() => { library.modalWord = null; });
 watch(level, showTab, { flush: "post" });
 function pickLevel(id: string) { if (id === level.value) query.value = ""; else router.replace({ query: { level: id } }); }
 function openWord(word: Word) {
