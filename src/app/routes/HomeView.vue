@@ -171,7 +171,13 @@ watch(() => account.state, s => {
 async function signIn() {
   signingIn = true;
   try { await account.signIn(); }
-  catch (e) { signingIn = false; const msg = cloudError(e); if (msg) await tell("Couldn't sign in", msg); }
+  catch (e) {
+    signingIn = false;
+    // The button goes away after this, so say why.
+    if (account.unsupported) return tell("Sign-in doesn't work in this browser", "Open 写写 in Safari or Chrome to sign in." + (learner.persistent ? " Your progress is still saved here." : ""));
+    const msg = cloudError(e);
+    if (msg) await tell("Couldn't sign in", msg);
+  }
 }
 
 async function signOut() {
@@ -221,6 +227,7 @@ async function signOut() {
         <button v-if="canSignIn" class="pill" id="sign-in-top" :disabled="account.state === 'busy'" @click="signIn"><GoogleMark />Sign in</button>
       </div>
     </header>
+    <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
     <div class="boat">
       <div role="status" class="announcement"><Transition name="line" mode="out-in"><p :key="speech" class="speech" id="home-bubble">{{ speech }}</p></Transition></div>
       <button class="poke" aria-label="Say hi to Momo" @click="react(LINES.poke)">
@@ -228,7 +235,6 @@ async function signOut() {
       </button><i></i>
     </div>
     <div class="deck">
-      <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
       <div class="setup">
         <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
           <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />

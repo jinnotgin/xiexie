@@ -16,13 +16,15 @@ const config = {
 
 /** False when the build has no Firebase config, in which case sign-in is hidden entirely. */
 export const cloudEnabled = !!(config.apiKey && config.projectId);
+if (import.meta.env.DEV && !cloudEnabled) console.warn("Sign-in is hidden: no VITE_FIREBASE_* config in .env.local.");
 
 export interface CloudUser { uid: string; email: string | null; name: string | null }
 
 export type Cloud = Awaited<ReturnType<typeof init>>;
 
 let loading: ReturnType<typeof init> | null = null;
-export const loadCloud = () => (loading ??= init());
+/** Loads Firebase once. A failed download is forgotten, so the next try can succeed without a reload. */
+export const loadCloud = () => (loading ??= init().catch(e => { loading = null; throw e; }));
 
 async function init() {
   const [{ initializeApp }, auth, fs] = await Promise.all([

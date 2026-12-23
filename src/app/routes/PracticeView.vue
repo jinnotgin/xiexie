@@ -50,6 +50,7 @@ const padObserver = new ResizeObserver(() => {
 const cur = computed(() => session.cur);
 const phase = ref<"writing" | "done">("writing");
 const grade = ref<Grade>("perfect");
+const skippedWord = ref(false);
 
 // Writing phase: one HanziStage, re-keyed for every character / restart.
 const mountId = ref(0);
@@ -88,6 +89,11 @@ function cancelPeek() { cancel(peekTimer); peekTimer = undefined; }
 
 const verdict = ref(false);   // the line under the square is the word's result
 const doneShare = computed(() => session.completedCount / session.queue.length);
+// Words that come round again are counted on their own, so the goal doesn't move.
+const counter = computed(() => {
+  const n = Math.min(session.idx + 1, session.queue.length), extra = session.queue.length - session.total;
+  return n <= session.total ? `${n} / ${session.total}` : `Once more: ${n - session.total} / ${extra}`;
+});
 const slotClass = (i: number) => {
   const f = cur.value!.filled;
   return "slot han" + (i < f ? " done" : i === f ? " now" : "");
@@ -250,6 +256,7 @@ async function finishWord(skipped = false) {
   // Show the whole word in the box, with the verdict under it.
   layoutFinal(stageSize());
   grade.value = g;
+  skippedWord.value = skipped;
   phase.value = "done";
 
   // The verdict, or what was different about it.
@@ -322,7 +329,7 @@ function hint() {
   if (!q?.active || q.next >= q.strokes) return;
   c.hints++;
   track("practice_hint_requested", { hint_count: c.hints });
-  setMomo("happy", "");
+  setMomo("happy", "Here's the next stroke.");
   safely(() => writer?.highlightStroke(q.next));
 }
 
@@ -372,7 +379,7 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
   <section id="practice">
     <div class="topbar">
       <button class="quiet" id="quit" aria-label="End session" @click="quit">✕</button>
-      <div class="round" :hidden="session.total < 2"><span>{{ Math.min(session.idx + 1, session.queue.length) }} / {{ session.queue.length }}</span><div class="bar" id="dots" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div></div>
+      <div class="round" :hidden="session.total < 2"><span>{{ counter }}</span><div class="bar" id="dots" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div></div>
       <div v-if="!session.counts" class="seg mode-switch" id="mode-switch" role="group" aria-label="Writing mode for this round">
         <button id="round-strict" :aria-pressed="!session.relaxed" @click="setMode(false)">Stroke by stroke</button>
         <button id="round-relaxed" :aria-pressed="session.relaxed" @click="setMode(true)">Relaxed</button>
@@ -396,7 +403,7 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
               <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
                 :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
             </div>
-            <span ref="stampEl" :class="['stamp', grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ STAMPS[grade].label }}</small></span>
+            <span ref="stampEl" :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Later" : STAMPS[grade].label }}</small></span>
           </template>
           <Transition name="rival">
             <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">

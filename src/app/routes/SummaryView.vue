@@ -26,7 +26,8 @@ const list = computed(() => {
 });
 const perfect = computed(() => list.value.filter(r => r.grade === "perfect").length);
 const complete = computed(() => session.completedCount === session.queue.length);
-const allPerfect = computed(() => complete.value && perfect.value === list.value.length && list.value.length > 0);
+// Every go, so a word that needed a second try doesn't count as a clean round.
+const allPerfect = computed(() => complete.value && list.value.length > 0 && session.results.every(r => !r || r.grade === "perfect"));
 const title = computed(() => {
   if (!complete.value) return "Round ended";
   if (allPerfect.value) return "全对！";
@@ -44,8 +45,8 @@ const tally = computed(() => {
 function reason(r: Result): string | null {
   const kind = noteKind(r.notes);
   if (!kind) return null;
-  const chars = r.word.w.length > 1 ? " in " + [...new Set(r.notes.map(n => n.ch))].join(" ") : "";
-  return { both: "strokes differed", order: "stroke order differed", backwards: "a stroke went backwards" }[kind] + chars;
+  const chars = "\u00a0" + [...new Set(r.notes.map(n => n.ch))].join(" ");
+  return { both: "check strokes in", order: "check order in", backwards: "check direction in" }[kind] + chars;
 }
 
 // A round picked from the library offers the same words again and a way back to them.
@@ -84,16 +85,18 @@ onBeforeUnmount(() => burst?.remove());
       <p v-if="news" class="news" id="sum-news">{{ news }}</p>
       <p class="note" id="sum-sub">{{ tally }}{{ session.counts ? "" : ". Practice only, so your progress stays as it was." }}</p>
       <ul class="wall" id="wall">
-        <li v-for="r in list" :key="r.word.id" :class="r.grade">
+        <li v-for="r in list" :key="r.word.id" :class="[r.grade, { long: r.word.w.length > 2 }]">
           <span class="han">{{ r.word.w }}</span><small>{{ r.word.p }}</small><small v-if="r.grade !== 'perfect'" class="grade">{{ STAMPS[r.grade].label }}</small><small v-if="reason(r)">{{ reason(r) }}</small>
         </li>
       </ul>
+      <div class="foot">
+      <InstallBanner v-if="finished" :delay="bannerDelay" />
       <div class="dock">
         <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : "Another round" }}</button>
         <button v-if="fromLibrary" class="quiet" id="back-btn" @click="router.push(session.returnTo)">Back to words</button>
         <button v-else class="quiet" id="home-btn" @click="router.push({ name: 'home' })">Done</button>
       </div>
-      <InstallBanner v-if="finished" :delay="bannerDelay" />
+      </div>
     </div>
   </section>
 </template>

@@ -10,21 +10,20 @@ export function trackKeyboard() {
 }
 
 const GLYPHS = "好棒优赞福乐";
-const COLOURS = ["--seal", "--good", "--marker"];
 
-/** 好棒优赞福乐 and ink drops, thrown up from `el` as the stamp lands, then falling away. Removes itself. */
-export function confetti(el?: Element | null, count = 22) {
+/** 好棒优赞福乐 in jade, thrown up from `el` as the stamp lands, then falling away. Removes itself. */
+export function confetti(el?: Element | null, count = Math.min(14, Math.round(innerWidth / 40))) {
   if (reduceMotion) return;
   const r = el?.getBoundingClientRect();
   const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 3;
   const box = document.createElement("div"); box.className = "confetti"; box.setAttribute("aria-hidden", "true");
   for (let i = 0; i < count; i++) {
-    const s = document.createElement("span"), glyph = i % 2 === 0;
-    if (glyph) s.textContent = GLYPHS[(i / 2) % GLYPHS.length]; else s.className = "drop";
+    const s = document.createElement("span");
+    s.textContent = GLYPHS[i % GLYPHS.length];
     // Spread across the screen from wherever the stamp is, so a corner stamp doesn't throw half of it off the edge.
-    const dx = ((i + Math.random()) / count) * innerWidth - x, up = Math.min(60 + Math.random() * 170, Math.max(0, y - 24));
-    s.style.cssText = `left:${x}px;top:${y}px;--x:${dx}px;--up:${-up}px;--fall:${innerHeight * (0.35 + Math.random() * 0.35)}px;` +
-      `--r:${Math.random() * 320 - 160}deg;font-size:${20 + Math.random() * 20}px;color:var(${COLOURS[i % COLOURS.length]});` +
+    const dx = ((i + Math.random()) / count) * innerWidth - x, up = (0.25 + Math.random() * 0.75) * Math.min(230, Math.max(50, y - 90));
+    s.style.cssText = `left:${x}px;top:${y}px;--x:${dx}px;--up:${-up}px;--fall:${innerHeight * (0.15 + Math.random() * 0.2)}px;` +
+      `--r:${Math.random() * 320 - 160}deg;font-size:${22 + Math.random() * 16}px;` +
       `animation-delay:${0.2 + Math.random() * 0.12}s;animation-duration:${1.5 + Math.random() * 0.6}s`;
     box.appendChild(s);
   }
