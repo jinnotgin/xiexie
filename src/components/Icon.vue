@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Small line icons drawn in the current text colour, with the same rounded weight as the app's borders. */
-defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "undo" | "clear" | "down" | "words" }>();
+defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "undo" | "reset" | "clear" | "down" | "words" | "close" | "back" | "search" }>();
 </script>
 
 <template>
@@ -18,24 +18,31 @@ defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "insta
       <path d="m9.5 13.8 1.8 1.8 3.4-3.6" />
     </template>
     <template v-else-if="name === 'device'">
-      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <rect x="5.5" y="2.5" width="13" height="19" rx="3" />
       <path d="M11 18h2" />
     </template>
     <template v-else-if="name === 'install'">
-      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
-      <path d="M12 7v7m-3-3 3 3 3-3" />
+      <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+      <path d="M12 8.2v7.6M8.2 12h7.6" />
     </template>
     <template v-else-if="name === 'share'">
       <path d="M8.5 9.5H7a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17 9.5h-1.5" />
       <path d="M12 14V3m-3.5 3.5L12 3l3.5 3.5" />
     </template>
     <template v-else-if="name === 'down'"><path d="m6 9.500 6 6 6-6" /></template>
+    <template v-else-if="name === 'close'"><path d="M6 6l12 12M18 6 6 18" /></template>
+    <template v-else-if="name === 'search'"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.500 4.500" /></template>
+    <template v-else-if="name === 'back'"><path d="M19 12H5m6-6-6 6 6 6" /></template>
     <template v-else-if="name === 'words'">
       <path d="M4 5.500h6.500A1.500 1.500 0 0 1 12 7v13a2 2 0 0 0-2-1.500H4Zm16 0h-6.500A1.500 1.500 0 0 0 12 7v13a2 2 0 0 1 2-1.500h6Z" />
     </template>
     <template v-else-if="name === 'undo'">
       <path d="M9 14 4 9l5-5" />
       <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </template>
+    <template v-else-if="name === 'reset'">
+      <path d="M4.2 13.5a8 8 0 1 0 1.900-6.700L4 9" />
+      <path d="M4 4v5h5" />
     </template>
     <template v-else-if="name === 'clear'">
       <path d="m7.5 20.5-4-4a1.8 1.8 0 0 1 0-2.5L13.8 3.7a1.8 1.8 0 0 1 2.5 0l4 4a1.8 1.8 0 0 1 0 2.5L10.5 20" />

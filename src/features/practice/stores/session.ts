@@ -29,7 +29,7 @@ export const useSessionStore = defineStore("session", () => {
   /** Puts the current word on a fresh card. True when it's a requeued word's second go. */
   function beginCard(): boolean {
     const word = queue.value[idx.value];
-    cur.value = { word, ci: 0, filled: 0, mistakes: 0, hints: 0, revealed: false, done: false, notes: [], shaky: 0 };
+    cur.value = { word, ci: 0, filled: [...word.w].map(() => false), mistakes: 0, hints: 0, revealed: false, done: false, notes: [], shaky: 0 };
     return requeued.value.has(word.id) && idx.value >= total.value;
   }
 
@@ -40,7 +40,7 @@ export const useSessionStore = defineStore("session", () => {
   function finishCard(skipped = false): Grade {
     const c = cur.value!;
     c.done = true;
-    if (skipped) { c.revealed = true; c.filled = [...c.word.w].length; }
+    if (skipped) { c.revealed = true; c.filled = c.filled.map(() => true); }
     const secondTry = requeued.value.has(c.word.id);
     let grade = gradeOf(c);
     if (grade === "again" && secondTry && !skipped) grade = "ok";

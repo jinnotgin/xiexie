@@ -8,9 +8,9 @@ setTimeout(() => { splashHeld.value = false; }, SPLASH_MIN_MS);
 
 <script setup lang="ts">
 import { track } from "../../lib/analytics";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { LEVELS } from "../../data/levels";
+import { LEVELS, STAGES } from "../../data/levels";
 import { wordsIn } from "../../data/words";
 import { PARTS, nextPart, partsFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
@@ -24,9 +24,11 @@ import { useTimers } from "../../composables/useTimers";
 import Momo from "../../components/Momo.vue";
 import Landscape from "../../components/Landscape.vue";
 import BottomSheet from "../../components/BottomSheet.vue";
+import LevelPicker from "../../components/LevelPicker.vue";
 import GoogleMark from "../../components/GoogleMark.vue";
 import Icon from "../../components/Icon.vue";
 import InstallButton from "../../components/InstallButton.vue";
+import StylePicker from "../../features/practice/components/StylePicker.vue";
 import WarmupSheet from "../../features/practice/components/WarmupSheet.vue";
 
 const learner = useProgressStore();
@@ -50,21 +52,18 @@ async function warmupChose(strict: boolean) {
 const said = ref("");
 const greeting = computed(() => pick(learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
 const speech = computed(() => said.value || greeting.value);
+// Momo's loading lines take turns while the splash is up.
+const loadingLine = ref(pick(LINES.loading));
+const loadingTurn = setInterval(() => { if (ready.value) clearInterval(loadingTurn); else loadingLine.value = pick(LINES.loading); }, 2200);
+onBeforeUnmount(() => clearInterval(loadingTurn));
 const ready = computed(() => learner.status === "ready" && !splashHeld.value);
 const failed = computed(() => learner.status === "error");
 const pct = computed(() => learner.loaded === null ? null : Math.round(learner.loaded * 100));
 const unpacking = computed(() => pct.value === null || pct.value >= 100);
 
-// Levels grouped by stage: pick a stage, then a number within it.
-const STAGES = [
-  { id: "pri", name: "Primary", levels: LEVELS.filter(L => /^p\d/.test(L.id)) },
-  { id: "sec", name: "Secondary", levels: LEVELS.filter(L => L.id.startsWith("sec")) },
-  { id: "biz", name: "Business", levels: LEVELS.filter(L => L.id === "biz") },
-];
 const stage = computed(() => STAGES.find(S => S.levels.some(L => learner.meta.levels.includes(L.id))) ?? STAGES[0]);
-// Switching stage starts at its first level; tapping the current stage keeps the choice.
-function pickStage(S: typeof STAGES[number]) {
-  if (S !== stage.value) learner.setLevel(S.levels[0].id);
+function pickLevel(id: string) {
+  if (!learner.meta.levels.includes(id)) learner.setLevel(id);
 }
 const MODE_NOTES = { strict: "Every stroke, in the right order.", relaxed: "Any order, joined-up strokes and all." };
 const strict = computed(() => learner.meta.relaxed === false);
@@ -78,8 +77,8 @@ const coming = computed(() => nextPart(growth.value));
 const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0);
 const dueCount = computed(() => learner.due().length);
 
-// Everything that isn't "write" lives in one of two sheets.
-const sheet = ref<"level" | "you" | null>(null);
+// Everything that isn't "write" lives in a sheet: one for the level, one for the writing style, one for progress.
+const sheet = ref<"level" | "mode" | "you" | null>(null);
 
 // After a reset, sign-in or sign-out, show Momo, who says what just happened.
 const timers = useTimers();
@@ -142,7 +141,7 @@ const storageNote = computed(() => {
     if (!n) return { title: "Sign in to keep your progress", detail: "This browser forgets it when you close the page." };
     return { title: `Don't lose your ${n === 1 ? "1 word" : `${n} words`}`, detail: `This browser forgets ${n === 1 ? "it" : "them"} when closed. Sign in to keep ${n === 1 ? "it" : "them"}.`, warn: true };
   }
-  return { title: "Saved on this browser", detail: account.enabled ? "Sign in to keep it on all your devices." : "" };
+  return { title: account.enabled ? "Progress saved here" : "Saved on this browser", detail: account.enabled ? "Sign in to back it up." : "" };
 });
 
 // Where sign-in can't work and nothing is saved, the way out is this page in another browser.
@@ -203,7 +202,7 @@ async function signOut() {
   <section v-if="!ready" id="splash" class="scene" :aria-busy="!failed">
     <Landscape :growth="null" />
     <header><h1 class="mark"><img src="/icon.svg" alt="" width="36" height="36">Xiě Xiě</h1></header>
-    <div class="boat"><Momo :mood="failed ? 'hmm' : 'happy'" /><i></i></div>
+    <div class="boat"><p v-if="!failed" class="speech">{{ loadingLine }}</p><Momo :mood="failed ? 'hmm' : 'happy'" /><i></i></div>
     <div class="deck">
       <p v-if="failed" role="alert">This browser can't unpack the stroke data. Try an up-to-date Chrome, Safari or Firefox.</p>
       <template v-else>
@@ -239,7 +238,7 @@ async function signOut() {
         <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
           <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />
         </button>
-        <button id="open-mode" aria-haspopup="dialog" @click="sheet = 'level'">
+        <button id="open-mode" aria-haspopup="dialog" @click="sheet = 'mode'">
           <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Relaxed" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
         </button>
       </div>
@@ -248,28 +247,20 @@ async function signOut() {
     </div>
 
     <Transition name="sheet">
-      <BottomSheet v-if="sheet === 'level'" title="Set up your round" @close="sheet = null">
-        <h3>Level</h3>
-        <div class="seg" role="group" aria-label="Stage">
-          <button v-for="S in STAGES" :key="S.id" :aria-pressed="S === stage" @click="pickStage(S)">{{ S.name }}</button>
-        </div>
-        <div v-if="stage.levels.length > 1" class="seg" role="group" :aria-label="`${stage.name} level`">
-          <button v-for="L in stage.levels" :key="L.id" :aria-label="L.name" :aria-pressed="learner.meta.levels.includes(L.id)"
-            @click="learner.setLevel(L.id)">{{ L.name.replace(/\D/g, "") }}</button>
-        </div>
+      <BottomSheet v-if="sheet === 'level'" title="Level" @close="sheet = null">
+        <LevelPicker :level="learner.meta.levels[0]" @pick="pickLevel" />
         <p class="note">{{ levelNote }}</p>
-        <h3>How to write</h3>
-        <div class="seg" id="modes" role="group" aria-label="Writing mode">
-          <button id="mode-strict" :aria-pressed="strict" @click="learner.setStrict(true)">Stroke by stroke</button>
-          <button id="mode-relaxed" :aria-pressed="!strict" @click="learner.setStrict(false)">Relaxed</button>
-        </div>
+      </BottomSheet>
+
+      <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
+        <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
         <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}</p>
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">
         <dl class="stats" id="stats">
           <div><dt>Day streak</dt><dd>{{ streak }}</dd></div>
-          <div><dt>Written this week</dt><dd>{{ writtenThisWeek(learner.meta) }}</dd></div>
+          <div><dt>Words this week</dt><dd>{{ writtenThisWeek(learner.meta) }}</dd></div>
           <div><dt>{{ levelLabel }} mastered</dt><dd>{{ growth.mastered }}<small>/{{ growth.total }}</small></dd></div>
         </dl>
         <div class="next-up">
@@ -278,22 +269,24 @@ async function signOut() {
           <p v-else>The whole view is in colour!</p>
           <p v-if="dueCount" id="due-note"><strong>{{ dueCount }} word{{ dueCount > 1 ? "s" : "" }}</strong> to review. {{ dueCount > 1 ? "They come" : "It comes" }} up first.</p>
         </div>
-        <div class="sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn }">
-          <Icon :name="account.signedIn ? 'cloud' : 'device'" class="sync-icon" />
-          <p class="sync-text">
-            <strong id="storage-note">{{ storageNote.title }}</strong>
-            <small v-if="storageNote.detail" :class="{ 'sync-who': account.signedIn }" :title="storageNote.detail">{{ storageNote.detail }}</small>
-          </p>
-          <template v-if="account.enabled">
-            <button v-if="account.signedIn" class="linkish" id="sign-out" @click="signOut">Sign out</button>
-            <template v-else-if="account.unsupported">
-              <button v-if="!learner.persistent" class="btn" id="copy-link" @click="copyLink">{{ copied ? "Copied" : "Copy link" }}</button>
+        <div class="rows">
+          <div class="row sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn }">
+            <Icon :name="account.signedIn ? 'cloud' : 'device'" class="sync-icon" />
+            <p class="sync-text">
+              <strong id="storage-note">{{ storageNote.title }}</strong>
+              <small v-if="storageNote.detail" :class="{ 'sync-who': account.signedIn }" :title="storageNote.detail">{{ storageNote.detail }}</small>
+            </p>
+            <template v-if="account.enabled">
+              <button v-if="account.signedIn" class="linkish" id="sign-out" @click="signOut">Sign out</button>
+              <template v-else-if="account.unsupported">
+                <button v-if="!learner.persistent" class="btn small" id="copy-link" @click="copyLink">{{ copied ? "Copied" : "Copy link" }}</button>
+              </template>
+              <button v-else class="btn google small" id="sign-in" aria-label="Sign in with Google" :disabled="account.state === 'busy'" @click="signIn"><GoogleMark />Sign in</button>
             </template>
-            <button v-else class="btn google" id="sign-in" :disabled="account.state === 'busy'" @click="signIn"><GoogleMark />Sign in with Google</button>
-          </template>
+          </div>
+          <InstallButton />
+          <button class="row" id="reset" @click="reset"><Icon name="reset" />Reset progress</button>
         </div>
-        <InstallButton />
-        <button class="quiet" id="reset" @click="reset">Reset progress</button>
         <footer class="credit">
           <span>© {{ new Date().getFullYear() }} · Created by <a href="https://itsjin.com" target="_blank" rel="noopener">Jin</a></span>
           <a v-if="buildCommit" href="https://github.com/jinnotgin/xiexie" target="_blank" rel="noopener" title="Build commit · source on GitHub">{{ buildCommit }}</a>

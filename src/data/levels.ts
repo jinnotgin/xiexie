@@ -13,6 +13,14 @@ export const LEVELS: Level[] = [
   { id: "biz", name: "Business", sub: "商务华文" },
 ];
 
+/** Levels grouped by stage: pick a stage, then a level within it. */
+export const STAGES = [
+  { id: "pri", name: "Primary", levels: LEVELS.filter(L => /^p\d/.test(L.id)) },
+  { id: "sec", name: "Secondary", levels: LEVELS.filter(L => L.id.startsWith("sec")) },
+  { id: "biz", name: "Business", levels: LEVELS.filter(L => L.id === "biz") },
+];
+export type Stage = typeof STAGES[number];
+
 // Old level ids from the first version, mapped to the new ones.
 export const LEVEL_MIGRATION: Record<string, string[]> = {
   p12: ["p1", "p2"], p34: ["p3", "p4"], p56: ["p5", "p6"], sec: ["sec1", "sec2", "sec3", "sec4"], jc: ["biz"],

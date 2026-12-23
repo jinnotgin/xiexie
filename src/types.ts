@@ -51,7 +51,7 @@ export interface StrokeNote { ch: string; order: number; backwards: number }
 export interface CardState {
   word: Word;
   ci: number;        // index of the character being written
-  filled: number;    // how many answer slots are filled in
+  filled: boolean[]; // which characters are written; they can be done in any order
   mistakes: number;
   hints: number;
   revealed: boolean;

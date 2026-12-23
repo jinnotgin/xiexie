@@ -35,19 +35,32 @@ export const LINES = {
     "Bye for now. Sign in again and your words come back.",
     "See you soon! Every word you've learnt is kept in your account."
   ],
+  // While the stroke data loads.
+  loading: [
+    "Grinding the ink…",
+    "Getting ready for you, ok?",
+    "Steady, steady, almost there…",
+    "Preparing your brushes…",
+    "Sharpening pencils, one moment…",
+  ],
   // Home: one of these each visit, so the page never opens in silence.
-  hello: ["Hi, I'm Momo! Write with me and this place gets its colour back."],
+  hello: [
+    "Hi, I'm Momo 墨墨! No 听写 marks here. Just you, me and some strokes.",
+  ],
   home: [
+    "Your primary-school self could read about 1,600 characters. We're just waking them up.",
+    "No 听写 today. Nobody's collecting your book.",
+    "Let's dig a few characters out of memory.",
+    "Let's write a few. Won't take long one.",
     "Back again! Shall we?",
-    "Ink's ready when you are.",
     "Ten words, one cup of kopi. Easy.",
-    "Calm water today. Good for writing.",
     "I kept your seat warm. Well, damp.",
   ],
   due: [
     "Some words miss you. Let's say hello again.",
     "Let's see which ones you still remember.",
     "Old friends first today, then new ones.",
+    "Like revision, but nobody's marking.",
   ],
   // Tapping Momo.
   poke: [
@@ -58,22 +71,77 @@ export const LINES = {
     "Psst. The sun rises a little with every new word.",
     "My handwriting? Very runny.",
   ],
-  // Practice: a word of company while the square is empty.
-  start: ["Picture it first, then write.", "Take your time. I'm not going anywhere.", "You know this one, I think.", "What does it look like again?", "Your hand may remember before you do."],
-  mistake: ["Not that stroke. Have another go.", "Hmm, a different one comes next.", "Almost! One more try.", "Close. Which stroke comes first?"],
+  // Practice: a word of company while the square is empty. Strict and relaxed differ where the advice does.
+  start: [
+    "Write it from memory. You can do it.",
+    "What's the character? Take your time.",
+    "Strokes in order: top to bottom, left to right.",
+    "Picture it first, then write.",
+    "Your hand may remember before you do.",
+  ],
+  relaxedStart: [
+    "Write it from memory. You can do it.",
+    "What's the character? Take your time.",
+    "Write it your way. Just get the shape right.",
+    "Picture it first, then write.",
+    "Your hand may remember before you do.",
+  ],
+  mistake: [
+    "Eh, not that stroke. Try again.",
+    "Hmm, check the stroke order.",
+    "Almost! Mind the direction.",
+    "Close. Which stroke comes first?",
+  ],
   back: ["There, that's the one.", "Yes, like that.", "Found it. Keep going."],
-  relaxedMiss: ["Hmm, that's not it yet. Start again?", "Not quite. Picture it first, then write.", "Close, but not this one. Try again."],
+  relaxedMiss: [
+    "Hmm, that's not it yet. Start again?",
+    "Not quite leh. Picture it first, then write.",
+    "Close, but not this one. Try again.",
+  ],
   // Results: the stamp gives the grade, Momo gives the reaction.
-  perfect: ["Wah, steady!", "Like you never forgot.", "Your 老师 would give you a star.", "Look at that. Beautiful.", "Every stroke, just like that!"],
-  good: ["Nice one! Just a small wobble.", "You've got this one.", "Good. Next time even smoother.", "Not bad at all!"],
-  ok: ["It's coming back to you.", "Getting there. We'll meet this one again soon.", "Hints are for learning. No shame.", "Slowly remembering. That counts."],
-  again: ["No rush. We'll come back to this one.", "Tricky one. I'll bring it back later.", "Have a look, then we'll try again.", "That's what practice is for."],
+  perfect: [
+    "Wah, steady lah!",
+    "Solid. Like you never forgot.",
+    "Your 老师 would give you a star.",
+    "Look at that. Beautiful.",
+    "Your hand remembers more than you think.",
+  ],
+  good: [
+    "Not bad leh, a few wobbles only.",
+    "Nice one!",
+    "Got it. Next time smoother.",
+    "You've got this one.",
+  ],
+  ok: [
+    "Can, can. Hints are for learning.",
+    "Getting there. It'll come back again soon.",
+    "Slowly remembering. That counts.",
+    "It's coming back to you.",
+  ],
+  again: [
+    "Never mind, you'll see this one again later.",
+    "No stress. Watch, then we try again.",
+    "That's what practice is for.",
+    "Tricky one. I'll bring it back later.",
+  ],
   recovered: ["There you go! You remembered.", "See? It was in there all along.", "Second time's the charm!"],
   skipped: ["Okay, we'll save that one for later.", "Skipped. It'll drift back to us."],
   // The end of a round.
-  roundPerfect: ["All of them! I'm speechless. Almost.", "Not one slip. I'm so proud!"],
-  roundGood: ["That was a good round!", "Nice writing today. My ink thanks you.", "Look how much came back to you."],
-  roundHard: ["Tough round, and you stayed. Respect.", "The tricky ones stick the longest."],
+  roundPerfect: [
+    "All of them! I'm speechless. Almost.",
+    "Not one slip. Your 老师 would frame this.",
+    "All perfect. Your hand remembers more than you think.",
+  ],
+  roundGood: [
+    "Nicely done. The tricky ones will come back for review.",
+    "That was a good round!",
+    "Look how much came back to you.",
+  ],
+  roundHard: [
+    "Tough round, and you stayed. Respect.",
+    "Every stroke counts. Those words will come round again.",
+    "The tricky ones stick the longest.",
+  ],
 };
 
 /** One of the lines, never the same one twice in a row. */

@@ -24,6 +24,7 @@
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
+html,body,button,a{touch-action:manipulation}
 html{background:var(--paper);scroll-padding-top:80px;-webkit-text-size-adjust:100%}
 body{margin:0;color:var(--ink);font:500 1.0625rem/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 .han{font-family:"Ma Shan Zheng","KaiTi","STKaiti","Kaiti SC",serif;font-weight:400}
@@ -48,9 +49,9 @@ a{color:inherit;text-underline-offset:3px}
 .btn:disabled{background:var(--hair);color:var(--soft);cursor:default}
 .quiet,.linkish{display:inline-flex;align-items:center;justify-content:center;gap:.3em;min-height:44px;min-width:44px;padding:0 10px;border:none;background:none;font-weight:600;white-space:nowrap}
 .quiet:disabled{opacity:.4}
-/* Beside or under the main button, quiet ones get a soft fill so they still look like buttons. */
-:is(.actions,.dock) .quiet{padding:0 18px;border-radius:99px;background:var(--hair);transition:transform .12s ease-out}
-:is(.actions,.dock) .quiet:active:not(:disabled){transform:scale(.97)}
+/* Anything you can press looks pressable: quiet buttons get a soft fill. */
+:is(.actions,.dock,.topbar,.sheet) .quiet{padding:0 18px;border-radius:99px;background:var(--hair);transition:transform .12s ease-out}
+:is(.actions,.dock,.topbar,.sheet) .quiet:active:not(:disabled){transform:scale(.97)}
 .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 
 /* ---------- The view ---------- */
@@ -117,7 +118,7 @@ a{color:inherit;text-underline-offset:3px}
 @keyframes hop{30%{transform:translateY(-14px)}60%{transform:none}80%{transform:translateY(-4px)}}
 .announcement{display:contents}
 .speech::after{content:"";position:absolute;left:50%;bottom:-6px;width:14px;height:14px;margin-left:-7px;border-radius:0 0 4px;background:inherit;transform:rotate(45deg)}
-.speech{position:absolute;bottom:calc(100% + 10px);width:max-content;max-width:min(270px,80vw);padding:9px 16px;border-radius:18px;background:var(--card);font-weight:600;line-height:1.35;text-align:center;text-wrap:balance}
+.speech{word-break:keep-all;position:absolute;bottom:calc(100% + 10px);width:max-content;max-width:min(270px,80vw);padding:9px 16px;border-radius:18px;background:var(--card);font-weight:600;line-height:1.35;text-align:center;text-wrap:balance}
 .deck{margin-top:auto;display:grid;gap:8px;justify-items:center;text-align:center}
 #home{--horizon:56svh}
 #home .deck{gap:14px}
@@ -146,10 +147,11 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:var(--scrim)}
 .modal .sheet{position:relative;width:100%;max-width:420px;max-height:90svh;overflow:auto;overscroll-behavior:contain;background:var(--card);border-radius:28px;padding:26px 24px;text-align:center}
 .modal.bottom .sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;text-align:left}
-.modal.bottom header{display:flex;align-items:center;justify-content:space-between;margin:-8px -10px 4px 0}
+.modal.bottom header{display:flex;align-items:center;justify-content:space-between;margin:-4px -4px 4px 0}
 @media (max-width:560px){.modal.bottom{padding:0;place-items:end stretch}.modal.bottom .sheet{max-width:none;border-radius:28px 28px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}}
 .close.corner{position:absolute;top:8px;right:8px}
-.close{flex:none;width:44px;height:44px;border:none;border-radius:50%;background:none;color:var(--soft)}
+.close,.speak{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:none;border-radius:50%;background:var(--hair);color:var(--ink);font-size:1.15rem;transition:transform .12s ease-out}
+:is(.close,.speak):active{transform:scale(.94)}
 .sheet-enter-active,.sheet-leave-active{transition:opacity .2s ease}
 .sheet-enter-active .sheet,.sheet-leave-active .sheet{transition:transform .28s cubic-bezier(.25,1,.5,1)}
 .sheet-enter-from,.sheet-leave-to{opacity:0}
@@ -162,76 +164,92 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .seg{display:flex;padding:4px;border-radius:99px;background:var(--hair)}
 .seg button{flex:1 1 auto;min-width:0;min-height:44px;padding:0 6px;border:none;border-radius:99px;background:none;font-weight:600}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-.modal .seg{flex-wrap:wrap;border-radius:28px}
-.modal.bottom h3{margin:10px 0 0;font:700 1.02rem/1.2 Gabarito,Figtree,sans-serif}
+.level-picker{display:grid;gap:10px}
+.level-picker .seg{flex-wrap:wrap;border-radius:28px}
 .modal.bottom .note{margin:0 0 8px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}
-.stats div{padding:12px;border-radius:18px;background:var(--tint);display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.stats{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;margin:0}
+.stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .stats dt{color:var(--soft);font-size:.86rem;line-height:1.3}
 .stats dd{font:700 1.9rem/1.2 Gabarito,sans-serif;font-variant-numeric:tabular-nums}
 .stats small{font-size:1rem;color:var(--soft)}
 /* How far the view has come: one dot of colour per part. */
-.next-up{display:grid;gap:10px;margin:12px 0;padding:0 2px;line-height:1.4}
+.next-up{display:grid;gap:8px;margin:8px 0 12px;line-height:1.4}
 .parts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 4px;padding:0;list-style:none}
 .parts li{height:10px;border-radius:9px;background:var(--part);opacity:.25}
 .parts li.on{opacity:1}
 .parts .water{--part:#6fb7a6}.parts .near{--part:#2f8580}.parts .hills{--part:#7db5a2}.parts .peaks{--part:#a7b7d1}.parts .sky{--part:#f6c863}
-.sync-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;padding:16px;border-radius:18px;background:var(--tint)}
-.sync-card > button{grid-column:2;justify-self:start;margin-top:10px}
+/* Saving, installing and starting over: one list. */
+.rows{border-radius:20px;background:var(--tint)}
+.rows > :not(:first-child){border-top:1px solid var(--hair)}
+.row{width:100%;min-height:54px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:8px 16px;border:none;background:none;text-align:left;font-weight:600}
+.row > .icon{width:24px;height:24px;justify-self:center;color:var(--soft)}
+button.row:active{opacity:.6}
+.btn.small{min-height:44px;padding:0 16px;font-size:1rem}
+.sync-card{padding-block:12px}
 .btn.google{gap:10px;background:#fff;color:#25253f;box-shadow:inset 0 0 0 1px #25253f33}
-.sync-card > .linkish{padding:0;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
-.sync-icon{color:var(--soft);margin-top:2px}
-.sync-card.synced .sync-icon{color:var(--good)}
-.sync-card.warn .sync-icon{color:var(--miss)}
+.sync-card > .linkish{min-height:44px;padding:0;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
+.sync-card.synced > .icon{color:var(--good)}
+.sync-card.warn > .icon{color:var(--miss)}
 .sync-text strong{display:block;font-weight:700}
-.sync-text small{display:block;color:var(--soft);font-size:.92rem;overflow-wrap:anywhere}
+.sync-text small{display:block;color:var(--soft);font-size:.92rem;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
 .sync-text .sync-who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.install-btn{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0;border:none;background:none;font-weight:600}
-.install-tip{color:var(--soft);font-size:.95rem}
+.install-tip{padding:0 16px 14px 52px;color:var(--soft);font-size:.95rem}
 .install-tip .icon{vertical-align:-.25em}
-#reset{justify-self:start;padding:0;color:var(--soft)}
-.credit{display:flex;justify-content:space-between;color:var(--soft);font-size:.82rem}
+#reset{color:var(--soft)}
+#open-library{padding:0 20px;border-radius:99px;background:var(--card);box-shadow:0 1px 5px var(--hair)}
+.credit{display:flex;justify-content:space-between;margin-top:4px;color:var(--soft);font-size:.82rem}
 .sync-compare{display:grid;grid-template-columns:1fr 1fr;margin:18px 0;font:700 1.3rem/1.4 Gabarito,sans-serif}
 .sync-compare small{display:block;color:var(--soft);font:500 .9rem Figtree,sans-serif}
 
 /* ---------- Writing ---------- */
-#practice{display:flex;flex-direction:column;min-height:calc(100svh - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
-.topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:44px}
-.topbar > .quiet{justify-self:start;margin-left:-14px}
-.round{display:grid;justify-items:center;gap:5px;color:var(--soft);font-size:.88rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
-.bar{width:140px;height:6px;border-radius:9px;background:var(--hair);overflow:hidden}
+#practice{display:flex;flex-direction:column;min-height:calc(100svh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+#practice .topbar{margin-bottom:16px}
+/* One row: the way out, how far along the round is, and the count. */
+.topbar{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;min-height:44px}
+.topbar > :is(.quiet,.close){justify-self:start}
+.round{display:flex;flex-direction:row-reverse;align-items:center;gap:14px;color:var(--ink);font-size:1rem;font-weight:700;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{flex:1;height:10px;border-radius:9px;background:var(--hair);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:9px;background:var(--good);transition:width .4s ease}
-.topbar:has(.mode-switch){grid-template-columns:1fr auto}
-.topbar:has(.mode-switch) .round{grid-row:2;grid-column:1/-1;justify-self:center}
+.topbar:has(.mode-switch) .round{grid-row:2;grid-column:1/-1}
 .mode-switch{grid-column:2;justify-self:end;padding:3px}
 .mode-switch button{flex:auto;min-height:44px;white-space:nowrap;padding:0 11px;font-size:.86rem}
 /* The square takes all the height it can. What is left goes above the prompt and around Momo's line, and the buttons stay at the bottom. */
-main:has(#practice){max-width:640px}
+main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px) + 8px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 16px)}
 #practice .sheet{flex:1;display:flex;flex-direction:column;text-align:center}
 #practice .sheet::before{content:"";flex:.7 0 0}
+.prompt{display:flex;flex-direction:column;justify-content:flex-end;height:calc(46px + 1.3rem + 12px)}
 .prompt-py{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
-.prompt-py > span{grid-column:2;font:700 2.4rem/1.2 Gabarito,Figtree,sans-serif}
-.speak{grid-column:3;justify-self:start;display:grid;place-items:center;width:44px;height:44px;border:none;border-radius:50%;background:none;color:var(--soft);font-size:1.2rem}
-.prompt-en{color:var(--soft);font-size:1.05rem;line-height:1.35;text-wrap:balance;margin-bottom:24px}
+.prompt-py > span{grid-column:2;white-space:nowrap;font:700 2.4rem/1.2 Gabarito,Figtree,sans-serif}
+/* Four-character idioms */
+.prompt-py.long > span{font-size:clamp(1.4rem,7.4vw,2.4rem)}
+.speak{grid-column:3;justify-self:start;margin-left:12px}
+.prompt-en{color:var(--soft);font-size:1rem;line-height:1.3;text-wrap:balance;margin-bottom:12px}
 .modal .prompt-en{margin-bottom:16px}
-.slots{display:flex;justify-content:center;gap:10px;margin:-8px 0 18px}
-.slot{width:34px;height:40px;border-bottom:3px solid var(--hair);font-size:1.8rem;line-height:38px}
-.slot.now{border-color:var(--ink)}
-.slot.done{border-color:transparent}
-.pad-area{width:clamp(164px,min(100%,100svh - 362px),580px);align-self:center}
-#practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,100svh - 414px),580px)}
+/* One box per character: tap an empty one to write it first. */
+.slots{display:flex;justify-content:center;gap:10px;margin:0 0 12px}
+.slot{width:48px;height:48px;padding:0;display:grid;place-items:center;border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);border-radius:14px;background:none;color:var(--ink);font-size:2rem;line-height:1;transition:transform .12s ease-out}
+.slot:active:not(:disabled){transform:scale(.94)}
+.slot.now{border:2.5px solid var(--accent);background:var(--square)}
+.slot.done{border:2px solid transparent;background:var(--square);cursor:default}
+/* The same size and place for every word: the box row always shows, and a rare second line of meaning grows up into the gap under the progress bar. */
+.pad-area{width:clamp(164px,min(100%,100svh - 360px),580px);align-self:center}
+#practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,100svh - 400px),580px)}
+/* A practice-only round of several words has a second row at the top. */
+@media (min-height:501px){#practice:has(.mode-switch):has(.round:not([hidden])) .pad-area{width:clamp(164px,min(100%,100svh - 426px),580px)}}
 .stage{position:relative;margin:0 auto;border:2px solid transparent;border-radius:28px;background:var(--square);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.stage *{touch-action:none}
 .stage svg{display:block}
 .stage .grid line,.wu-grid line{stroke:var(--grid);stroke-width:1.5;stroke-dasharray:4 8;vector-effect:non-scaling-stroke}
 .stage.shake{animation:shake .32s}
 @keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
 .final-word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 /* Room is always kept for Momo's line, so nothing below it moves. */
-.says{flex:1 0 auto;min-height:124px;padding:16px 0;display:grid;place-items:center}
-.momo-line{display:flex;align-items:center;gap:14px;font-size:1.08rem;font-weight:600;line-height:1.4}
+.says{flex:1 0 auto;min-height:84px;padding:8px 0;display:grid;place-items:center}
+.momo-line{width:calc(66px + 25ch);max-width:100%;display:flex;align-items:center;gap:14px;font-size:1.08rem;font-weight:600;line-height:1.4}
 .momo-line svg{width:52px;height:52px;flex:none}
-#momo-say{text-align:left;max-width:25ch}
-.verdict .momo-line,.momo-line.nudge{animation:pop .3s ease-out}
+#momo-say{flex:1;min-width:0;text-align:left;text-wrap:balance;transition:opacity .15s ease}
+#momo-say[data-fading]{opacity:0}
+.momo-line.pop{animation:pop .3s ease-out}
 @keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:none;opacity:1}}
 .momo-glyph{font-size:1.3rem;line-height:1;margin:0 3px;color:var(--accent)}
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
@@ -262,14 +280,8 @@ main:has(#practice){max-width:640px}
 @keyframes press{0%{transform:rotate(-20deg) scale(2);opacity:0}100%{transform:rotate(-10deg) scale(1);opacity:1}}
 @keyframes ring{0%{opacity:.7;transform:none}100%{opacity:0;transform:scale(1.35)}}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
-.confetti span{position:absolute;translate:-50% -50%;line-height:1;font-family:"Ma Shan Zheng",KaiTi,serif;color:var(--jade);opacity:0;animation:toss 1.8s both}
-@keyframes toss{
-  0%{transform:scale(.2);opacity:0;animation-timing-function:cubic-bezier(.1,.7,.4,1)}
-  8%{opacity:1}
-  35%{transform:translate(calc(var(--x)*.75),var(--up)) rotate(calc(var(--r)*.4));opacity:1;animation-timing-function:cubic-bezier(.5,0,.8,.6)}
-  75%{opacity:1}
-  100%{transform:translate(var(--x),var(--fall)) rotate(var(--r));opacity:0}
-}
+.confetti span{position:absolute;top:-30px;font-family:"Ma Shan Zheng",KaiTi,serif;color:var(--jade);animation:fall 1.6s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg);opacity:.2}}
 
 /* ---------- Summary ---------- */
 #summary{--horizon:36svh}
@@ -278,13 +290,14 @@ main:has(#practice){max-width:640px}
 #summary .boat{z-index:31}
 #summary .deck{flex:1;display:flex;flex-direction:column;align-items:center;margin-top:0;padding-top:calc(var(--horizon) + 4px)}
 #summary header{position:absolute;inset:0 0 auto;justify-content:center}
-#summary h1.partial{font:700 1.6rem Gabarito,sans-serif}
+#summary h1.partial{text-indent:0;font:700 1.6rem Gabarito,sans-serif}
 #summary h1{font-size:clamp(2rem,6svh,3rem);text-indent:.45em}
 .news{font:700 1.3rem/1.3 Gabarito,Figtree,sans-serif;text-wrap:balance}
 /* An even grid, so every word has its own space: five to a row, three on phones. */
-.wall{--per:5;list-style:none;width:100%;display:flex;flex-wrap:wrap;justify-content:center;row-gap:clamp(18px,3.6svh,40px);margin:auto 0;padding:18px 0 14px}
-.wall li{flex:0 0 calc(100%/var(--per));min-width:0;padding:0 4px}
-.wall .long{flex-basis:calc(200%/var(--per))}
+.wall{--per:5;list-style:none;width:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:auto 0;padding:18px 0 14px}
+/* A faint tile each, like a lighter patch of water, so one word is clearly not part of the next. */
+.wall li{--cell:calc((100% - (var(--per) - 1)*10px)/var(--per));flex:0 0 var(--cell);min-width:0;padding:clamp(8px,1.5svh,14px) 4px;border-radius:18px;background:color-mix(in srgb,var(--card) 60%,transparent)}
+.wall .long{flex-basis:calc(var(--cell)*2 + 10px)}
 @media (max-width:560px){.wall{--per:3}}
 .wall .han{display:block;font-size:2.1rem;line-height:1.2;white-space:nowrap}
 .wall small{display:block;color:var(--soft);font-size:.86rem;line-height:1.3}
@@ -315,19 +328,26 @@ main:has(#practice){max-width:640px}
 #library .topbar{position:sticky;top:0;z-index:5;margin:calc(-16px - env(safe-area-inset-top,0px)) -24px 0;padding:calc(env(safe-area-inset-top,0px) + 8px) 24px 8px;background:var(--paper)}
 .lib-title{font-size:2rem;margin:8px 0 16px}
 .search{position:relative}
-.search input{width:100%;min-height:52px;padding:0 52px 0 20px;border:none;border-radius:99px;background:var(--hair);color:var(--ink);font:inherit;appearance:none}
+.search input{width:100%;min-height:52px;padding:0 52px 0 50px;border:none;border-radius:99px;background:var(--card);box-shadow:0 1px 6px var(--hair);color:var(--ink);font:inherit;appearance:none}
+.search-icon{position:absolute;left:18px;top:16px;color:var(--soft);pointer-events:none}
 .search input::placeholder{color:var(--soft);opacity:1}
 .search input::-webkit-search-cancel-button{display:none}
-.search-clear{position:absolute;right:4px;top:4px;width:44px;height:44px;border:none;background:none;color:var(--soft)}
-.tabs-wrap{margin:14px -24px 14px}
-.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px;padding:0 12px}
-.tab{min-width:44px;min-height:44px;padding:0 6px;border:none;border-bottom:3px solid transparent;background:none;color:var(--soft);font-weight:600;white-space:nowrap}
-.tab[aria-selected="true"]{color:var(--ink);border-color:var(--accent)}
+.search-clear{display:grid;place-items:center;position:absolute;right:4px;top:4px;width:44px;height:44px;border:none;background:none;color:var(--soft)}
+/* Here the picker is the page's tabs: stages sit on a line, and the years under them are chips. */
+#library .level-picker{gap:14px;margin:18px 0}
+#library .seg{padding:0;border-radius:0;background:none;flex-wrap:nowrap}
+#library .seg:first-child{margin:0 -24px;padding:0 24px;border-bottom:2px solid var(--hair)}
+#library .seg:first-child button{margin-bottom:-2px;min-height:48px;border-radius:0;border-bottom:4px solid transparent;color:var(--soft);font:700 1.12rem/1 Gabarito,Figtree,sans-serif}
+#library .seg:first-child button[aria-pressed="true"]{background:none;border-color:var(--accent);color:var(--ink)}
+#library .seg + .seg{gap:8px}
+#library .seg + .seg button{flex:0 1 46px;border-radius:14px;box-shadow:inset 0 0 0 1.5px var(--hair);font-weight:700}
+#library .seg + .seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);box-shadow:none}
 .lib-intro{color:var(--soft);font-size:.95rem;text-wrap:pretty}
 .legend{display:flex;gap:20px;margin:10px 0 20px;font-size:.9rem;color:var(--soft)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px 6px}
-.tile{padding:8px 2px;border:none;background:none;text-align:center;border-radius:16px}
-.tile:hover{background:var(--hair)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;align-items:center;min-width:0;padding:12px 6px;border:none;border-radius:18px;background:var(--card);box-shadow:0 1px 6px var(--hair);text-align:center;transition:transform .12s ease-out}
+.tile:active{transform:scale(.97)}
+@media (hover:hover){.tile:hover{background:var(--tint)}}
 .tile .w{display:block;font-size:2.1rem;line-height:1.2;white-space:nowrap}
 .tile small{display:block;color:var(--soft);font-size:.88rem;line-height:1.3}
 .tile .en{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
@@ -341,7 +361,10 @@ main:has(#practice){max-width:640px}
 
 /* ---------- Warm-up: 起 written two ways, pick the one that looks like you ---------- */
 .warmup h2{padding:8px 32px 0}
-.wu-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+.wu-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.warmup .wu-cards{margin-top:22px}
+.wu-card strong{padding:0 6px}
+.modal.bottom .wu-cards{text-align:center}
 .wu-card{align-content:start;padding:0 0 12px;border:2px solid color-mix(in srgb,var(--ink) 24%,transparent);border-radius:24px;background:var(--square);line-height:1.3}
 .wu-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .wu-card svg{display:block;width:100%;aspect-ratio:1}
@@ -353,9 +376,9 @@ main:has(#practice){max-width:640px}
 .wu-go p{margin:22px auto;font-size:.9375rem;line-height:1.45;color:var(--soft);text-wrap:balance}
 
 @media (max-height:700px){
-  .prompt-en{margin-bottom:14px}
-  #practice .slots{margin-bottom:12px}
-  .says{min-height:100px}
+  .slot{width:46px;height:46px}
+  .pad-area{width:clamp(164px,min(100%,100svh - 358px),580px)}
+  #practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,100svh - 396px),580px)}
   #home{--horizon:50svh}
   #summary{--horizon:31svh}
   #summary .speech{display:none}
@@ -368,7 +391,7 @@ main:has(#practice){max-width:640px}
   .setup .icon{right:8px}
   .setup strong{font-size:1rem}
   .pill{padding:0 11px}
-  .prompt-py > span{font-size:2rem}
+  .prompt-py:not(.long) > span{font-size:2rem}
   .says{padding:10px 0}
 }
 @media (max-width:350px){
@@ -382,10 +405,17 @@ main:has(#practice){max-width:640px}
   #practice .sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:16px;align-content:center}
   #practice .sheet::before{content:none}
   #practice .sheet > :not(.pad-area){grid-column:2}
-  #practice .sheet .pad-area{grid-column:1;grid-row:1 / span 6;justify-self:center;width:clamp(164px,min(100% - 24px,100svh - 108px),324px)}
-  #practice .prompt-en,#practice .slots{margin:0}
-  #practice .says{min-height:72px}
-  #practice .practice-note{margin:0}
+  #practice:has(.sheet) .sheet .pad-area{grid-column:1;grid-row:1 / span 4;justify-self:center;width:clamp(164px,min(100% - 24px,100svh - 108px),324px)}
+  #practice .topbar{margin-bottom:0}
+  .topbar:has(.mode-switch){grid-template-columns:auto 1fr auto}
+  .topbar:has(.mode-switch) .round{grid-area:1/2}
+  .topbar .mode-switch{grid-area:1/3}
+  .prompt{height:auto}
+  .prompt-py.long > span{font-size:1.75rem}
+  #practice .prompt-en{margin:0 0 6px}
+  #practice .slots{margin:0}
+  #practice .says{min-height:62px;padding:4px 0}
+  #practice .practice-note{margin:-12px 0 0;width:46.5%}
   .stamp{width:66px;height:66px;font-size:32px;gap:1px}
   .stamp small{font-size:10.5px}
   #summary{--horizon:150px}
@@ -394,12 +424,15 @@ main:has(#practice){max-width:640px}
   #summary :is(.birds,.lanterns){display:none}
   /* Everything on one screen: Momo talks to the side, and the choices share a row with Start. */
   main:has(#home){max-width:760px}
-  #home{--horizon:186px}
-  #home .speech{bottom:auto;top:14px;left:calc(100% - 8px);max-width:min(270px,calc(50vw - 80px))}
+  #home{--horizon:min(186px,100svh - 180px)}
+  #home .speech{bottom:auto;top:4px;left:calc(100% - 8px);max-width:min(280px,calc(50vw - 62px));padding-inline:14px}
   #home .speech::after{left:-6px;bottom:auto;top:calc(50% - 7px);margin:0}
-  #home .deck{grid-template-columns:2fr 1fr;gap:6px 10px}
+  #home .deck{grid-template-columns:2fr 1fr;gap:16px 10px}
   #home #start{height:100%;margin:0;border-radius:22px}
   .notice{position:absolute;top:0;margin:0}
+  .wu-card svg{height:112px;aspect-ratio:auto}
+  .warmup .wu-cards{margin-top:12px}
+  .wu-go p{margin:10px auto}
   #open-library{grid-column:1/-1}
   .aloft{display:none}
 }

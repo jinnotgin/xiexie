@@ -34,7 +34,7 @@ async function add() {
         <p v-if="install.mode === 'ios'">Tap <span class="key" role="img" aria-label="Share"><Icon name="share" /></span> then <b>Add to Home Screen</b></p>
       </div>
       <button v-if="install.mode === 'prompt'" class="btn" id="install-banner-add" @click="add">Install</button>
-      <button class="close" aria-label="Dismiss" @click="close">✕</button>
+      <button class="close" aria-label="Dismiss" @click="close"><Icon name="close" /></button>
     </aside>
   </Transition>
 </template>

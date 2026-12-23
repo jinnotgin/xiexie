@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import Icon from "../../components/Icon.vue";
+import LevelPicker from "../../components/LevelPicker.vue";
 import { track } from "../../lib/analytics";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { LEVELS, LIB_INTRO } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
@@ -45,15 +47,7 @@ const mastered = computed(() => Object.fromEntries(LEVELS.map(L => {
 const intro = computed(() => level.value.startsWith("p")
   ? LIB_INTRO.p.replace("{level}", LEVELS.find(L => L.id === level.value)?.name ?? "")
   : LIB_INTRO[level.value]);
-// Keep the chosen tab in view: Sec 4 and Business start off the edge of a phone.
-const tabs = ref<HTMLElement>();
-const showTab = () => {
-  const box = tabs.value, tab = box?.querySelector<HTMLElement>('[aria-selected="true"]');
-  if (box && tab) box.scrollLeft = tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
-};
-onMounted(showTab);
 onBeforeUnmount(() => { library.modalWord = null; });
-watch(level, showTab, { flush: "post" });
 function pickLevel(id: string) { if (id === level.value) query.value = ""; else router.replace({ query: { level: id } }); }
 function openWord(word: Word) {
   track("library_word_opened", {
@@ -68,20 +62,16 @@ function openWord(word: Word) {
 <template>
   <section id="library">
     <div class="topbar">
-      <button class="quiet" id="lib-back" @click="router.push({ name: 'home' })">← Home</button>
+      <button class="quiet" id="lib-back" @click="router.push({ name: 'home' })"><Icon name="back" />Home</button>
     </div>
     <h2 class="lib-title">All words</h2>
     <div class="search">
+      <Icon name="search" class="search-icon" />
       <input type="search" id="lib-search" v-model="query" placeholder="Search 字, pinyin or English"
         aria-label="Search words" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-      <button v-if="searching" class="search-clear" aria-label="Clear search" @click="query = ''">✕</button>
+      <button v-if="searching" class="search-clear" aria-label="Clear search" @click="query = ''"><Icon name="close" /></button>
     </div>
-    <div class="tabs-wrap">
-      <div class="tabs" id="tabs" ref="tabs" role="tablist">
-        <button v-for="L in LEVELS" :key="L.id" class="tab" role="tab" :aria-selected="!searching && L.id === level"
-          @click="pickLevel(L.id)">{{ L.name }}</button>
-      </div>
-    </div>
+    <LevelPicker id="tabs" :level="level" :muted="searching" @pick="pickLevel" />
     <p class="lib-intro" id="lib-intro" aria-live="polite">{{ searching ? resultNote : `${mastered[level]} ${intro}` }}</p>
     <div class="legend"><span class="learning">Learning</span><span class="mastered">Mastered</span></div>
     <div class="tiles" id="tiles">

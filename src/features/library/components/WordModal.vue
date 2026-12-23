@@ -73,7 +73,7 @@ const sheet = useModal(close);
 <template>
   <div class="modal" id="modal" v-if="word" @click.self="close">
     <div ref="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-en" tabindex="-1">
-      <button class="close corner" id="m-close" aria-label="Close" @click="close">✕</button>
+      <button class="close corner" id="m-close" aria-label="Close" @click="close"><Icon name="close" /></button>
       <div class="prompt-py"><span id="m-py">{{ word?.p }}</span><button class="speak" id="m-speak" aria-label="Hear it" :hidden="!speechOk" @click="word && speak(word.w)"><Icon name="speaker" /></button></div>
       <p class="prompt-en" id="m-en">{{ word?.e }}</p>
       <div class="anim-row" id="m-anim">

@@ -17,7 +17,7 @@ export interface QuizOptions {
   highlightOnComplete?: boolean;
   leniency?: number;
   onMistake?: (d: QuizMistake) => void;
-  onCorrectStroke?: () => void;
+  onCorrectStroke?: (d: { mistakesOnStroke: number }) => void;
   onComplete?: (d: QuizComplete) => void;
 }
 

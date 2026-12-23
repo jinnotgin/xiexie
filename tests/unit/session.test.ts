@@ -49,7 +49,7 @@ describe("session store", () => {
     const s = round("大小");
     s.beginCard();
     expect(s.finishCard(true)).toBe("again");
-    expect(s.cur).toMatchObject({ done: true, revealed: true, filled: 2 });
+    expect(s.cur).toMatchObject({ done: true, revealed: true, filled: [true, true] });
     s.advance(); s.beginCard();
     expect(s.finishCard(true)).toBe("again");
     expect(s.queue).toHaveLength(2);

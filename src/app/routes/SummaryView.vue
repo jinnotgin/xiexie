@@ -72,7 +72,7 @@ const bannerDelay = 2400;
 const line = pick(allPerfect.value ? LINES.roundPerfect : perfect.value >= list.value.length / 2 ? LINES.roundGood : LINES.roundHard);
 
 let burst: HTMLElement | undefined;
-onMounted(() => { if (allPerfect.value) burst = confetti(document.querySelector("#summary .boat")); });
+onMounted(() => { if (allPerfect.value) burst = confetti(); });
 onBeforeUnmount(() => burst?.remove());
 </script>
 

@@ -34,18 +34,13 @@ const session = useSessionStore();
 const router = useRouter();
 
 const stageEl = ref<HTMLDivElement>();
-const stampEl = ref<HTMLElement>();
 const nextBtn = ref<HTMLButtonElement>();
 const { line: momo, say: setMomo } = useMomoLine();
-const momoLine = ref<InstanceType<typeof MomoLine>>();
 const timers = useTimers();
 const { later, cancel } = timers;
 
 const padArea = ref<HTMLElement>();
-const padObserver = new ResizeObserver(() => {
-  momoLine.value?.fit();
-  scheduleRefit();
-});
+const padObserver = new ResizeObserver(() => scheduleRefit());
 
 const cur = computed(() => session.cur);
 const phase = ref<"writing" | "done">("writing");
@@ -95,8 +90,8 @@ const counter = computed(() => {
   return n <= session.total ? `${n} / ${session.total}` : `Once more: ${n - session.total} / ${extra}`;
 });
 const slotClass = (i: number) => {
-  const f = cur.value!.filled;
-  return "slot han" + (i < f ? " done" : i === f ? " now" : "");
+  const c = cur.value!;
+  return "slot han" + (c.filled[i] ? " done" : i === c.ci ? " now" : "");
 };
 
 function stageSize() {
@@ -148,13 +143,15 @@ function refit() {
   if (started) setMomo("hmm", "The screen changed size. Start this one again.", { tone: "nudge" });
 }
 
+const startLine = () => pick(session.relaxed ? LINES.relaxedStart : LINES.start);
+
 function renderCard() {
   cancelPeek();
   const again = session.beginCard();
   phase.value = "writing";
   verdict.value = false;
   resetReplay();
-  setMomo("happy", again ? "This one again. You've seen it, now from memory." : pick(LINES.start));
+  setMomo("happy", again ? "This one again. You've seen it, now from memory." : startLine());
   mountWriter();
 }
 
@@ -190,7 +187,12 @@ function onWriterReady(w: Writer) {
       if (d.mistakesOnStroke >= 3) setMomo("hmm", "Watch the stroke light up, then draw it the same way.", { tone: "nudge" });
       else setMomo("hmm", pick(LINES.mistake));
     },
-    onCorrectStroke: () => { if (momo.mood === "hmm") setMomo("happy", pick(LINES.back)); },
+    // One slip put right only gets Momo's smile back; a word of cheer is for a stroke that took a few tries.
+    onCorrectStroke: d => {
+      if (momo.mood !== "hmm") return;
+      if (d.mistakesOnStroke >= 2) setMomo("happy", pick(LINES.back));
+      else momo.mood = "happy";
+    },
     onComplete: d => {
       const b = d.backwards?.length ?? 0;
       // Misplaced strokes are accepted quietly: no note, no effect on the grade
@@ -218,16 +220,31 @@ function setMode(v: boolean) {
   track("practice_mode_switched", { mode: v ? "relaxed" : "strict" });
   safely(() => writer?.cancelQuiz());
   cancelPeek();
-  setMomo("happy", pick(LINES.start));
+  setMomo("happy", startLine());
+  mountWriter();
+}
+
+/** Tapping an empty box writes that character first. Strokes on the one in progress are dropped; it waits its turn. */
+function pickChar(i: number) {
+  const c = session.cur;
+  if (!c || c.done || c.filled[i] || i === c.ci || phase.value !== "writing" || charPassed.value) return;
+  if (relaxed.value) ink.clear();   // dropping a failed attempt still counts as starting it over
+  safely(() => writer?.cancelQuiz());
+  cancelPeek();
+  c.ci = i;
+  setMomo("happy", "Okay, this one first.");
   mountWriter();
 }
 
 function charDone() {
   const c = session.cur!;
   if (c.done) return;
-  c.filled = c.ci + 1;
-  c.ci++;
-  if (c.ci < c.word.w.length) {
+  c.filled[c.ci] = true;
+  // On to the next empty box, or back to one that was passed over.
+  const after = c.filled.indexOf(false, c.ci + 1), next = after < 0 ? c.filled.indexOf(false) : after;
+  if (next >= 0) {
+    c.ci = next;
+    setMomo("happy", "Good. Now the next one.");
     mountWriter();
   } else finishWord();
 }
@@ -268,11 +285,11 @@ async function finishWord(skipped = false) {
     order: `Correct! Only the stroke order in ${chars} was different.`,
     backwards: `Correct! A stroke in ${chars} went the other way.`,
   }[kind];
-  setMomo(g === "perfect" ? "wow" : g === "again" && !skipped ? "hmm" : "happy", noteLine || pick(skipped ? LINES.skipped : secondGo && g !== "again" ? LINES.recovered : LINES[g]));
+  setMomo(g === "perfect" ? "wow" : g === "again" && !skipped ? "hmm" : "happy", noteLine || pick(skipped ? LINES.skipped : secondGo && g !== "again" ? LINES.recovered : LINES[g]), { tone: "nudge" });
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !relaxed.value;
   await nextTick();
-  if (g === "perfect") burst = confetti(stampEl.value);
+  if (g === "perfect") burst = confetti();
   nextBtn.value?.focus({ preventScroll: true });
 }
 
@@ -329,7 +346,7 @@ function hint() {
   if (!q?.active || q.next >= q.strokes) return;
   c.hints++;
   track("practice_hint_requested", { hint_count: c.hints });
-  setMomo("happy", "Here's the next stroke.");
+  setMomo("happy", "Watch where it starts, and which way it goes.");
   safely(() => writer?.highlightStroke(q.next));
 }
 
@@ -378,7 +395,7 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
 <template>
   <section id="practice">
     <div class="topbar">
-      <button class="quiet" id="quit" aria-label="End session" @click="quit">✕</button>
+      <button class="close" id="quit" aria-label="End session" @click="quit"><Icon name="close" /></button>
       <div class="round" :hidden="session.total < 2"><span>{{ counter }}</span><div class="bar" id="dots" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div></div>
       <div v-if="!session.counts" class="seg mode-switch" id="mode-switch" role="group" aria-label="Writing mode for this round">
         <button id="round-strict" :aria-pressed="!session.relaxed" @click="setMode(false)">Stroke by stroke</button>
@@ -386,10 +403,13 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
       </div>
     </div>
     <div class="sheet">
-      <div class="prompt-py"><span id="p-py">{{ cur?.word.p }}</span><button class="speak" id="p-speak" aria-label="Hear it" :hidden="!speechOk" @click="cur && speak(cur.word.w)"><Icon name="speaker" /></button></div>
-      <p class="prompt-en" id="p-en">{{ cur?.word.e }}</p>
-      <div class="slots" id="slots" :hidden="!cur || cur.word.w.length === 1">
-        <template v-if="cur"><span v-for="(ch, i) in [...cur.word.w]" :key="i" :class="slotClass(i)">{{ i < cur.filled ? ch : "" }}</span></template>
+      <div class="prompt">
+        <div :class="['prompt-py', { long: (cur?.word.p.length ?? 0) > 11 }]"><span id="p-py">{{ cur?.word.p }}</span><button class="speak" id="p-speak" aria-label="Hear it" :hidden="!speechOk" @click="cur && speak(cur.word.w)"><Icon name="speaker" /></button></div>
+        <p class="prompt-en" id="p-en">{{ cur?.word.e }}</p>
+      </div>
+      <div class="slots" id="slots" role="group" aria-label="Characters in this word">
+        <template v-if="cur"><button v-for="(ch, i) in [...cur.word.w]" :key="i" :class="slotClass(i)" :disabled="cur.filled[i]" :aria-current="i === cur.ci && !cur.done ? 'step' : undefined"
+          :aria-label="cur.filled[i] ? `${ch}, written` : `Write character ${i + 1}`" @click="pickChar(i)">{{ cur.filled[i] ? ch : "" }}</button></template>
       </div>
       <div ref="padArea" class="pad-area">
         <div :class="['stage', { replaying: replayBusy }]" id="stage" ref="stageEl" :style="stageBox ? { width: stageBox + 'px', height: stageBox + 'px' } : undefined">
@@ -403,7 +423,7 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
               <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
                 :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
             </div>
-            <span ref="stampEl" :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Later" : STAMPS[grade].label }}</small></span>
+            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Later" : STAMPS[grade].label }}</small></span>
           </template>
           <Transition name="rival">
             <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">
@@ -412,7 +432,7 @@ onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
           </Transition>
         </div>
       </div>
-      <div :class="['says', verdict && ['verdict', grade]]"><MomoLine v-if="momo.text" ref="momoLine" :key="momo.seq" :line="momo" /></div>
+      <div :class="['says', verdict && ['verdict', grade]]"><MomoLine v-if="momo.text" :line="momo" /></div>
       <div class="actions" id="actions" @click.capture="guardTap" :class="{ split: relaxed }" :hidden="phase === 'done'">
         <div v-if="relaxed" class="btn-set" id="ink-actions">
           <button class="quiet icon-btn" id="undo" aria-label="Undo" title="Undo" @click="ink.undo"><Icon name="undo" /></button>

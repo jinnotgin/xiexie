@@ -1,47 +1,48 @@
 <script setup lang="ts">
 /**
- * Momo and one line of speech, centred under the practice card. Re-key it with the line's `seq`
- * so each new line pops in fresh. Call `fit()` when the card changes width.
+ * Momo and one line of speech under the practice card. Momo keeps one spot whatever the line's length.
+ * Ambient lines fade over; a "nudge" shows at once and pops, so the moments that matter stand out.
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { MomoLineState } from "../composables/useMomoLine";
 import Momo from "../../../components/Momo.vue";
 
+const FADE = 150;   // matches the opacity transition on #momo-say
+
 const props = defineProps<{ line: MomoLineState }>();
 
-const parts = computed(() => props.line.glyph ? props.line.text.split(props.line.glyph) : [props.line.text]);
+const root = ref<HTMLElement>();
+const fading = ref(false);
+const shown = ref({ text: props.line.text, glyph: props.line.glyph });
+const parts = computed(() => shown.value.glyph ? shown.value.text.split(shown.value.glyph) : [shown.value.text]);
 
-// A wrapped line's box stays at its max-width, so Momo + text would sit left of center.
-// Find the narrowest width that keeps the same number of lines (and lets no word overflow) and use it,
-// so the pair centers whether it wraps or not. Only the box's size is compared: Range rects for wrapped
-// text differ between browsers (Safari's can run to the box's edge), box sizes don't. offset* and
-// scroll* are layout pixels, so a nudge's pop-in scale doesn't skew them.
-const say = ref<HTMLElement>();
-function fit() {
-  const el = say.value;
+function show() {
+  shown.value = { text: props.line.text, glyph: props.line.glyph };
+  fading.value = false;
+}
+function pop() {
+  const el = root.value;
   if (!el) return;
-  el.style.width = "";
-  if (!el.offsetWidth) return;   // not laid out (hidden or detached): nothing to measure, so don't squeeze it
-  const height = el.offsetHeight;
-  // offsetWidth is rounded; +1 so the start width never cuts a fraction off a line that just fits.
-  let lo = 0, hi = el.offsetWidth + 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    el.style.width = `${mid}px`;
-    if (el.offsetHeight > height || el.scrollWidth > el.clientWidth) lo = mid; else hi = mid;
-  }
-  el.style.width = `${hi}px`;
+  el.classList.remove("pop");
+  void el.offsetWidth;   // restarts the animation when two nudges follow each other
+  el.classList.add("pop");
 }
 
-onMounted(() => { fit(); document.fonts?.ready.then(fit); });
-defineExpose({ fit });
+let timer: ReturnType<typeof setTimeout> | undefined;
+watch(() => props.line.seq, () => {
+  clearTimeout(timer);
+  if (props.line.tone === "nudge") { show(); pop(); }
+  else if (props.line.text === shown.value.text) show();
+  else { fading.value = true; timer = setTimeout(show, FADE); }
+});
+onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-  <div class="momo-line" :class="line.tone">
+  <div ref="root" class="momo-line">
     <Momo id="momo-small" :mood="line.mood" />
-    <span id="momo-say" ref="say" role="status">
-      <template v-for="(part, i) in parts" :key="i"><b v-if="i" class="momo-glyph">{{ line.glyph }}</b>{{ part }}</template>
+    <span id="momo-say" role="status" :data-fading="fading || undefined">
+      <template v-for="(part, i) in parts" :key="i"><b v-if="i" class="momo-glyph">{{ shown.glyph }}</b>{{ part }}</template>
     </span>
   </div>
 </template>
