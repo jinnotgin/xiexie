@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { CardState, Grade, Result, Word } from "../../../types";
 import { gradeOf } from "../../../lib/srs";
+import type { Growth } from "../../../lib/world";
 
 /** One practice round: the word queue, results so far and the card being written. */
 export const useSessionStore = defineStore("session", () => {
@@ -15,10 +16,12 @@ export const useSessionStore = defineStore("session", () => {
   const relaxed = ref(false);  // this round's writing mode: the home setting, switchable mid-round in practice
   const counts = ref(true);    // false for practice picked from the library: nothing is recorded
 
-  function start(words: Word[], from: string, opts: { relaxed: boolean; counts: boolean }) {
+  const before = ref<Growth | null>(null);   // the ink world when the round began, so the summary can show what changed
+
+  function start(words: Word[], from: string, opts: { relaxed: boolean; counts: boolean; before?: Growth }) {
     queue.value = [...words]; idx.value = 0; results.value = [];
     requeued.value = new Set(); total.value = words.length; cur.value = null;
-    returnTo.value = from; relaxed.value = opts.relaxed; counts.value = opts.counts;
+    returnTo.value = from; relaxed.value = opts.relaxed; counts.value = opts.counts; before.value = opts.before ?? null;
   }
   const active = () => queue.value.length > 0;
   const completedCount = computed(() => results.value.filter(Boolean).length);
@@ -53,7 +56,7 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   return {
-    queue, idx, results, requeued, total, cur, returnTo, relaxed, counts, completedCount,
+    queue, idx, results, requeued, total, cur, returnTo, relaxed, counts, before, completedCount,
     start, active, beginCard, finishCard, advance,
   };
 });

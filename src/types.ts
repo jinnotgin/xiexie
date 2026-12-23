@@ -16,6 +16,7 @@ export interface ProgressRec {
   perfect: number;
   last?: Grade;
   updatedAt?: number;
+  half?: boolean;          // one "good" towards the next box (it takes two)
 }
 
 /** Profile document, stored in IndexedDB ("meta" store, id "meta"). */

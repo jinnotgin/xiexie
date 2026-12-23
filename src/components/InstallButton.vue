@@ -21,7 +21,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", closeOutside))
 <template>
   <div v-if="install.mode" ref="root" class="install">
     <button class="install-btn" id="install" :aria-expanded="install.mode === 'ios' ? tip : undefined" @click="onClick">
-      <Icon name="install" />Install
+      <Icon name="install" />Add to your home screen
     </button>
     <p v-if="tip" class="install-tip" role="status">
       Tap <Icon name="share" /> <b>Share</b>, then <b>Add to Home Screen</b>.

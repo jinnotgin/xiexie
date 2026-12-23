@@ -4,10 +4,16 @@ import { useRouter } from "vue-router";
 import type { Grade, Result } from "../../types";
 import { STAMPS, noteKind } from "../../lib/srs";
 import { confetti } from "../../lib/dom";
+import { PARTS, nextPart, partsFor } from "../../lib/world";
+import Landscape from "../../components/Landscape.vue";
+import Momo from "../../components/Momo.vue";
+import InstallBanner from "../../components/InstallBanner.vue";
+import { useProgressStore } from "../../stores/progress";
 import { useSessionStore } from "../../features/practice/stores/session";
 import { useStartSession } from "../../features/practice/composables/useStartSession";
 
 const session = useSessionStore();
+const learner = useProgressStore();
 const router = useRouter();
 const startSession = useStartSession();
 
@@ -20,20 +26,12 @@ const list = computed(() => {
 const perfect = computed(() => list.value.filter(r => r.grade === "perfect").length);
 const allPerfect = computed(() => perfect.value === list.value.length && list.value.length > 0);
 const title = computed(() => allPerfect.value ? "全对！" : perfect.value >= list.value.length / 2 ? "不错！" : "加油！");
-const SUB: Record<string, string> = {
-  "全对！": "All perfect. Your hand remembers more than you think.",
-  "不错！": "Nicely done. The tricky ones will come back for review.",
-  "加油！": "Every stroke counts. Those words will come round again soon.",
-};
-
-// Headline tally: the best grade reached plus the one just below it, skipping empty ones
+// Headline tally: every grade reached, best first
 const ORDER: Grade[] = ["perfect", "good", "ok", "again"];
 const NAMES: Record<Grade, string> = { perfect: "perfect", good: "good", ok: "improving", again: "to retry" };
 const tally = computed(() => {
   const count = (g: Grade) => list.value.filter(r => r.grade === g).length;
-  const best = ORDER.findIndex(g => count(g) > 0);
-  if (best < 0) return "";
-  return ORDER.slice(best, best + 2).filter(g => count(g) > 0).map(g => `${count(g)} ${NAMES[g]}`).join(" · ");
+  return ORDER.filter(g => count(g) > 0).map(g => `${count(g)} ${NAMES[g]}`).join(" · ");
 });
 
 // A short note only for words whose strokes differed from the usual order or direction
@@ -48,25 +46,43 @@ function reason(r: Result): string | null {
 const fromLibrary = computed(() => router.resolve(session.returnTo).name === "library");
 const again = () => fromLibrary.value ? startSession(session.queue.slice(0, session.total)) : startSession();
 
-onMounted(() => { if (allPerfect.value) confetti(); });
+
+// What this round did to the valley: it opens as it was when the round began, then the new colour washes in.
+const now = learner.growth(session.before?.level);
+const gained = session.before ? PARTS.slice(partsFor(session.before), partsFor(now)) : [];
+const coming = nextPart(now);
+const news = computed(() => {
+  if (!session.counts) return "";
+  if (gained.length) return gained[gained.length - 1].back;
+  return coming ? `${coming.words} more new word${coming.words > 1 ? "s" : ""} to colour ${coming.name}.` : "";
+});
+
+// A real round played to the end is the moment to offer the home screen, after the new colour has washed in.
+const finished = session.counts && session.completedCount === session.queue.length;
+const bannerDelay = 2400;
+
+onMounted(() => { if (allPerfect.value) confetti(document.querySelector("#summary .boat")); });
 </script>
 
 <template>
-  <section id="summary">
-    <div class="summary-head">
-      <p class="big han" id="sum-title">{{ title }}</p>
-      <p id="sum-sub">{{ tally }}. {{ session.counts ? SUB[title] : "Practice round, so your progress stays as it was." }}</p>
-    </div>
-    <div class="wall" id="wall">
-      <div v-for="r in list" :key="r.word.id" class="wall-item">
-        <span :class="['mini-stamp', 'han', r.grade]">{{ STAMPS[r.grade].ch }}</span>
-        <div><span class="w han">{{ r.word.w }}</span><small>{{ r.word.p }}</small><small v-if="reason(r)" :class="['note', r.grade]">{{ reason(r) }}</small></div>
+  <section id="summary" class="scene">
+    <Landscape :growth="now" :from="session.before" />
+    <header><h1 class="han" id="sum-title">{{ title }}</h1></header>
+    <div class="boat"><Momo :mood="gained.length || allPerfect ? 'wow' : 'happy'" /><i></i></div>
+    <div class="deck">
+      <p v-if="news" class="news" id="sum-news">{{ news }}</p>
+      <p class="note" id="sum-sub">{{ tally }}{{ session.counts ? "" : ". Practice only, so your progress stays as it was." }}</p>
+      <ul class="wall" id="wall">
+        <li v-for="r in list" :key="r.word.id" :class="r.grade">
+          <span class="han">{{ r.word.w }}</span><small>{{ r.word.p }}</small><small v-if="r.grade !== 'perfect'" class="grade">{{ STAMPS[r.grade].label }}</small><small v-if="reason(r)">{{ reason(r) }}</small>
+        </li>
+      </ul>
+      <div class="dock">
+        <InstallBanner v-if="finished" :delay="bannerDelay" />
+        <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : "Another round" }}</button>
+        <button v-if="fromLibrary" class="quiet" id="back-btn" @click="router.push(session.returnTo)">Back to words</button>
+        <button v-else class="quiet" id="home-btn" @click="router.push({ name: 'home' })">Done</button>
       </div>
-    </div>
-    <div class="row">
-      <button class="btn primary" id="again" @click="again">{{ fromLibrary ? "Practise again" : "Another round" }}</button>
-      <button v-if="fromLibrary" class="btn" id="back-btn" @click="router.push(session.returnTo)">← Back to words</button>
-      <button v-else class="btn" id="home-btn" @click="router.push({ name: 'home' })">Home</button>
     </div>
   </section>
 </template>

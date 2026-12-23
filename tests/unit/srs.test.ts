@@ -29,7 +29,13 @@ describe("nextProgress (Leitner boxes)", () => {
     expect(p.box).toBe(6);
     expect(p.due).toBe(NOW + 32 * DAY);
   });
-  it("good keeps the box but at least 1, ok drops to 1, again drops to 0", () => {
+  it("moves up a box on every second good, so good is slower than perfect but still gets there", () => {
+    let p: ProgressRec | undefined;
+    const boxes = Array.from({ length: 5 }, () => (p = nextProgress(p, "人", "good", NOW)).box);
+    expect(boxes).toEqual([1, 1, 2, 2, 3]);
+    expect(nextProgress({ id: "人", box: 1, due: 0, seen: 2, perfect: 0, half: true }, "人", "ok", NOW).half).toBeUndefined();
+  });
+  it("a first good keeps the box but at least 1, ok drops to 1, again drops to 0", () => {
     const prev: ProgressRec = { id: "人", box: 3, due: 0, seen: 3, perfect: 2 };
     expect(nextProgress(prev, "人", "good", NOW).box).toBe(3);
     expect(nextProgress({ ...prev, box: 0 }, "人", "good", NOW).box).toBe(1);
@@ -64,9 +70,10 @@ describe("status and due words", () => {
     p.set("人", nextProgress(p.get("人"), "人", "perfect", NOW));
     expect(statusOf(p, "人")).toBe("mastered");
   });
-  it("lists only seen words whose due time has passed, within the levels", () => {
-    expect(dueWords(words, progress, ["p1"], NOW).map(w => w.w)).toEqual(["一", "三"]);
-    expect(dueWords(words, progress, ["p2"], NOW)).toEqual([]);
+  it("lists only seen words whose due time has passed, whatever their level", () => {
+    expect(dueWords(words, progress, NOW).map(w => w.w)).toEqual(["一", "三"]);
+    const p2 = new Map([...progress, ["五", { id: "五", box: 1, due: NOW - 1, seen: 1, perfect: 1 }]] as [string, ProgressRec][]);
+    expect(dueWords(words, p2, NOW).map(w => w.w)).toEqual(["一", "三", "五"]);
   });
 });
 
@@ -76,16 +83,32 @@ describe("buildSession", () => {
     const firstTen = WORDS.filter(w => w.l === "p1").slice(0, 10).map(w => w.id).sort();
     expect(s.map(w => w.id).sort()).toEqual(firstTen);
   });
-  it("puts at most 60% due reviews in, oldest first", () => {
+  const dueRecs = (ws: Word[]) => new Map<string, ProgressRec>(
+    ws.map((w, i) => [w.id, { id: w.id, box: 1, due: NOW - (i + 1) * 1000, seen: 1, perfect: 0 }]));
+  it("puts reviews first, up to 60% of the round, then new words", () => {
+    const p1 = WORDS.filter(w => w.l === "p1");
+    const progress = dueRecs(p1.slice(0, 8));
+    const s = buildSession(WORDS, progress, ["p1"], 10, seeded(), NOW);
+    expect(s).toHaveLength(10);
+    // The 6 longest overdue are p1[7]..p1[2].
+    expect(s.slice(0, 6).map(w => w.id).sort()).toEqual(p1.slice(2, 8).map(w => w.id).sort());
+    expect(s.slice(6).every(w => !progress.has(w.id))).toBe(true);
+  });
+  it("brings up reviews from other levels too", () => {
+    const p3 = WORDS.filter(w => w.l === "p3").slice(0, 3);
+    const s = buildSession(WORDS, dueRecs(p3), ["p4"], 10, seeded(), NOW);
+    expect(s.slice(0, 3).map(w => w.id).sort()).toEqual(p3.map(w => w.id).sort());
+    expect(s.slice(3).every(w => w.l === "p4")).toBe(true);
+  });
+  it("is all reviews once ten or more are due, oldest first", () => {
     const p1 = WORDS.filter(w => w.l === "p1");
     const progress = new Map<string, ProgressRec>(
       p1.slice(0, 20).map((w, i) => [w.id, { id: w.id, box: 1, due: NOW - (i + 1) * 1000, seen: 1, perfect: 0 }]));
     const s = buildSession(WORDS, progress, ["p1"], 10, seeded(), NOW);
     const ids = new Set(s.map(w => w.id));
     expect(s).toHaveLength(10);
-    // The 6 most overdue are p1[19]..p1[14].
-    for (const w of p1.slice(14, 20)) expect(ids.has(w.id)).toBe(true);
-    expect(s.filter(w => progress.has(w.id))).toHaveLength(6);
+    // The 10 most overdue are p1[19]..p1[10].
+    for (const w of p1.slice(10, 20)) expect(ids.has(w.id)).toBe(true);
   });
   it("fills from already-seen words when nothing is new", () => {
     const words = [word("一"), word("二")];

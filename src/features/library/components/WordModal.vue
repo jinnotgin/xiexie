@@ -14,7 +14,7 @@ import Icon from "../../../components/Icon.vue";
 const learner = useProgressStore();
 const library = useLibraryStore();
 const emit = defineEmits<{ practise: [word: Word] }>();
-const closeBtn = ref<HTMLButtonElement>();
+const sheet = ref<HTMLElement>();
 
 const word = computed(() => library.modalWord);
 const size = ref(0);
@@ -28,11 +28,11 @@ watch(word, async w => {
   run++;
   if (!w) return;
   const n = w.w.length;
-  const s = Math.max(90, Math.min(170, Math.floor((Math.min(window.innerWidth, 440) - 80) / Math.min(n, 2)) - 10));
+  const s = Math.max(90, Math.min(170, Math.floor((Math.min(window.innerWidth, 420) - 100) / Math.min(n, 2)) - 10));
   size.value = s;
   opts.value = { width: s, height: s, padding: Math.round(s * .07), showOutline: true, strokeAnimationSpeed: 1, delayBetweenStrokes: 180, ...writerColors() };
   await nextTick();
-  closeBtn.value?.focus();
+  sheet.value?.focus({ preventScroll: true });
 });
 
 const status = computed(() => {
@@ -75,7 +75,8 @@ useKeydown(e => { if (e.key === "Escape" && word.value) close(); });
 
 <template>
   <div class="modal" id="modal" :hidden="!word" @click.self="close">
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-en">
+    <div ref="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="m-en" tabindex="-1">
+      <button class="close corner" id="m-close" aria-label="Close" @click="close">✕</button>
       <div class="prompt-py"><span id="m-py">{{ word?.p }}</span><button class="speak" id="m-speak" aria-label="Hear it" :hidden="!speechOk" @click="word && speak(word.w)"><Icon name="speaker" /></button></div>
       <p class="prompt-en" id="m-en">{{ word?.e }}</p>
       <div class="anim-row" id="m-anim">
@@ -87,8 +88,7 @@ useKeydown(e => { if (e.key === "Escape" && word.value) close(); });
       </div>
       <p class="answer" id="m-status">{{ status }}</p>
       <div class="row sheet-actions">
-        <button class="btn primary small" id="m-practise" @click="practise">Practise this</button>
-        <button class="btn small" id="m-close" ref="closeBtn" @click="close">Close</button>
+        <button class="btn primary big" id="m-practise" @click="practise">Practise this</button>
       </div>
     </div>
   </div>

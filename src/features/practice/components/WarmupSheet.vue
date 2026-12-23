@@ -98,14 +98,13 @@ function start() {
 <template>
   <div class="modal warmup" role="dialog" aria-modal="true" aria-labelledby="warmup-title">
     <div class="sheet">
-      <button class="wu-close" aria-label="Close" @click="emit('close')">✕</button>
+      <button class="close corner" aria-label="Close" @click="emit('close')">✕</button>
       <h2 id="warmup-title">How do you like to write?</h2>
-      <p class="wu-lead">No wrong answer. Pick what feels right.</p>
 
       <div class="wu-cards" role="group" aria-label="Writing style">
         <button class="wu-card" :aria-pressed="picked === 'strict'" @click="picked = 'strict'">
           <svg viewBox="0 0 1024 1024" aria-hidden="true">
-            <g class="wu-grid"><line x1="0" y1="0" x2="1024" y2="1024" /><line x1="1024" y1="0" x2="0" y2="1024" /><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
+            <g class="wu-grid"><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
             <g transform="translate(0, 900) scale(1, -1)">
               <template v-for="(d, i) in data.strokes" :key="i">
                 <clipPath :id="`wu${uid}-${i}`"><path :d="d" /></clipPath>
@@ -120,7 +119,7 @@ function start() {
 
         <button class="wu-card" :aria-pressed="picked === 'relaxed'" @click="picked = 'relaxed'">
           <svg viewBox="0 0 1024 1024" aria-hidden="true">
-            <g class="wu-grid"><line x1="0" y1="0" x2="1024" y2="1024" /><line x1="1024" y1="0" x2="0" y2="1024" /><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
+            <g class="wu-grid"><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
             <g transform="translate(0, 900) scale(1, -1)">
               <path v-for="(s, i) in pen" :key="i" ref="inks" class="wu-ink" :d="smoothPath(s)" />
               <circle ref="nib" class="wu-nib" r="30" />
@@ -135,7 +134,6 @@ function start() {
         <p>{{ picked ? NOTES[picked] : "Pick one to start your first round." }}</p>
         <button class="btn primary" :disabled="!picked" @click="start">{{ picked === "relaxed" ? "Start in Relaxed" : picked ? "Start stroke by stroke" : "Start" }}</button>
       </div>
-      <p class="tip wu-tip">You can switch any time on the home screen.</p>
     </div>
   </div>
 </template>

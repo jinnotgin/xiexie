@@ -22,8 +22,8 @@ useKeydown(e => { if (e.key === "Escape" && account.conflict) account.choose("ca
       </div>
       <p class="answer">Combining keeps your latest result for each word.</p>
       <div class="row sheet-actions">
-        <button class="btn primary small" ref="mergeBtn" @click="account.choose('merge')">Combine both</button>
-        <button class="btn small" @click="account.choose('account')">Use account's only</button>
+        <button class="btn primary" ref="mergeBtn" @click="account.choose('merge')">Combine both</button>
+        <button class="btn" @click="account.choose('account')">Use account's only</button>
       </div>
       <p class="sheet-cancel"><button class="linkish" @click="account.choose('cancel')">Cancel and stay signed out</button></p>
     </div>

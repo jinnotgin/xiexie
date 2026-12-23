@@ -39,8 +39,9 @@ export function statusOf(progress: ProgressMap, id: string): Status {
   return p.box >= MASTERED_BOX ? "mastered" : "learning";
 }
 
-export function dueWords(words: Word[], progress: ProgressMap, levels: string[], now = Date.now()) {
-  return words.filter(w => levels.includes(w.l)).filter(w => {
+/** Words whose review is due, from every level: changing level must not hide what was already learnt. */
+export function dueWords(words: Word[], progress: ProgressMap, now = Date.now()) {
+  return words.filter(w => {
     const p = progress.get(w.id); return p && p.seen && p.due <= now;
   });
 }
@@ -50,26 +51,37 @@ export function shuffle<T>(a: T[], rand: () => number = Math.random) {
   return a;
 }
 
-/** Up to 60% due reviews (oldest first), topped up with new words, then anything else. */
+/**
+ * Due reviews first (longest overdue first, from every level), then new words from the chosen levels, then anything
+ * else in them. Reviews fill up to 60% of a round, or all of it once a whole round's worth is waiting.
+ */
 export function buildSession(words: Word[], progress: ProgressMap, levels: string[], n = 10, rand: () => number = Math.random, now = Date.now()) {
   const pool = words.filter(w => levels.includes(w.l));
-  const due = dueWords(words, progress, levels, now).sort((a, b) => progress.get(a.id)!.due - progress.get(b.id)!.due);
-  const picked = due.slice(0, Math.ceil(n * 0.6));
+  const due = dueWords(words, progress, now).sort((a, b) => progress.get(a.id)!.due - progress.get(b.id)!.due);
+  const reviews = due.slice(0, due.length >= n ? n : Math.ceil(n * 0.6));
+  const picked = [...reviews];
   const fresh = pool.filter(w => statusOf(progress, w.id) === "new");
   for (const w of fresh) { if (picked.length >= n) break; picked.push(w); }
   if (picked.length < n) {
     const rest = shuffle(pool.filter(w => !picked.includes(w)), rand);
     for (const w of rest) { if (picked.length >= n) break; picked.push(w); }
   }
-  return shuffle(picked, rand);
+  return [...shuffle(reviews, rand), ...shuffle(picked.slice(reviews.length), rand)];
 }
 
 /** The progress record after writing a word with the given grade. */
 export function nextProgress(prev: ProgressRec | undefined, wordId: string, grade: Grade, now = Date.now()): ProgressRec {
   const p: ProgressRec = prev ? { ...prev } : { id: wordId, box: 0, due: now, seen: 0, perfect: 0 };
   p.seen += 1;
+  // Two goods are worth one perfect. Anything else clears a half step.
+  const half = p.half;
+  delete p.half;
   if (grade === "perfect") { p.box = Math.min(6, p.box + 1); p.perfect += 1; }
-  else if (grade === "good") { p.box = Math.max(1, p.box); }
+  else if (grade === "good") {
+    if (p.box < 1) p.box = 1;
+    else if (half) p.box = Math.min(6, p.box + 1);
+    else p.half = true;
+  }
   else if (grade === "ok") { p.box = 1; }
   else { p.box = 0; }
   p.due = now + INTERVALS[p.box];

@@ -1,11 +1,12 @@
 import { defineStore } from "pinia";
 import { reactive, ref } from "vue";
 import type { Grade, Meta, ProgressRec, SyncState, Word } from "../types";
-import { WORDS } from "../data/words";
+import { WORDS, wordsIn } from "../data/words";
 import { Store } from "../lib/storage";
 import { loadCharData } from "../lib/chardata";
 import { DEFAULT_META, addWritten, applyWritten, dueWords, migrateLevels, nextProgress, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
+import type { Growth } from "../lib/world";
 import { trackError } from "../lib/analytics";
 
 /** The learner's saved state: per-word progress plus the profile (streak, settings). */
@@ -20,7 +21,18 @@ export const useProgressStore = defineStore("progress", () => {
   const rev = ref(0);
 
   const statusOfWord = (id: string) => statusOf(progress, id);
-  const due = (levels = meta.levels) => dueWords(WORDS, progress, levels);
+  const due = () => dueWords(WORDS, progress);
+  /** How far along a level is: what colours in the ink world (see lib/world.ts). */
+  function growth(level = meta.levels[0]): Growth {
+    const words = wordsIn(level);
+    let written = 0, mastered = 0;
+    for (const w of words) {
+      const s = statusOf(progress, w.id);
+      if (s !== "new") written++;
+      if (s === "mastered") mastered++;
+    }
+    return { level, total: words.length, written, mastered };
+  }
   const sync = () => meta.sync!;
   const isEmpty = () => !progress.size && !meta.written;
   /** A brand-new learner who hasn't picked a writing mode yet: their first round starts with the warm-up. */
@@ -107,7 +119,7 @@ export const useProgressStore = defineStore("progress", () => {
   }
 
   return {
-    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, sync, isEmpty, needsWarmup,
+    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, sync, isEmpty, needsWarmup,
     init, load, setLevel, setStrict, record, wipe, applyPull, setLink,
   };
 });

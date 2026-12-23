@@ -8,7 +8,7 @@ setTimeout(() => { splashHeld.value = false; }, SPLASH_MIN_MS);
 
 <script setup lang="ts">
 import { track } from "../../lib/analytics";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS } from "../../data/levels";
 import { wordsIn } from "../../data/words";
@@ -21,6 +21,8 @@ import { ask, tell } from "../../lib/dialog";
 import { useStartSession } from "../../features/practice/composables/useStartSession";
 import { useTimers } from "../../composables/useTimers";
 import Momo from "../../components/Momo.vue";
+import Landscape from "../../components/Landscape.vue";
+import BottomSheet from "../../components/BottomSheet.vue";
 import Icon from "../../components/Icon.vue";
 import InstallButton from "../../components/InstallButton.vue";
 import WarmupSheet from "../../features/practice/components/WarmupSheet.vue";
@@ -42,20 +44,14 @@ async function warmupChose(strict: boolean) {
   startSession();
 }
 
-const greeting = ref(pick(LINES.home));
-// Rotate through Momo's loading lines, starting from a random one.
-const loadingIdx = ref(Math.floor(Math.random() * LINES.loading.length));
-const loadingLine = computed(() => LINES.loading[loadingIdx.value % LINES.loading.length]);
-const rotate = setInterval(() => { if (ready.value) clearInterval(rotate); else loadingIdx.value++; }, 1800);
-onUnmounted(() => clearInterval(rotate));
+// Momo only speaks when there is something to say: hello to a new learner, or what just happened.
+const HELLO = "Hi, I'm Momo. Shall we write a few?";
+const said = ref("");
+const speech = computed(() => said.value || (learner.isEmpty() ? HELLO : ""));
 const ready = computed(() => learner.status === "ready" && !splashHeld.value);
 const failed = computed(() => learner.status === "error");
 const pct = computed(() => learner.loaded === null ? null : Math.round(learner.loaded * 100));
 const unpacking = computed(() => pct.value === null || pct.value >= 100);
-
-// TODO: remove the chip grid for good once the stage picker has settled in at every width.
-// Deprecated for now: the chip grid is hidden; the stage picker is used at every width.
-// const levelCount = (id: string) => wordsIn(id).length;
 
 // Levels grouped by stage: pick a stage, then a number within it.
 const STAGES = [
@@ -68,39 +64,30 @@ const stage = computed(() => STAGES.find(S => S.levels.some(L => learner.meta.le
 function pickStage(S: typeof STAGES[number]) {
   if (S !== stage.value) learner.setLevel(S.levels[0].id);
 }
-// Phones hide the captions inside the mode buttons, so the chosen one is spelt out below them.
-const MODE_NOTES = { strict: "Every stroke in the right order.", relaxed: "Any order, joined-up strokes and all." };
-const modeNote = computed(() => learner.meta.relaxed === false ? MODE_NOTES.strict : MODE_NOTES.relaxed);
-const levelNote = computed(() =>
-  `${LEVELS.filter(L => learner.meta.levels.includes(L.id)).map(L => L.sub).join(" + ")} · ${levelWords.value.length} words`);
-
-// Mastery counted within the chosen levels, so a new learner sees a goal they can reach.
-const levelWords = computed(() => learner.meta.levels.flatMap(wordsIn));
-const levelMastered = computed(() => levelWords.value.filter(w => learner.statusOf(w.id) === "mastered").length);
-const levelLabel = computed(() => {
-  const names = LEVELS.filter(L => learner.meta.levels.includes(L.id)).map(L => L.name);
-  return names.length <= 2 ? names.join(" + ") : `${names.length} levels`;
-});
+const MODE_NOTES = { strict: "Every stroke, in the right order.", relaxed: "Any order, joined-up strokes and all." };
+const strict = computed(() => learner.meta.relaxed === false);
+const levels = computed(() => LEVELS.filter(L => learner.meta.levels.includes(L.id)));
+const levelLabel = computed(() => levels.value.map(L => L.name).join(" + "));
+const levelNote = computed(() => `${levels.value.map(L => L.sub).join(" + ")} · ${learner.meta.levels.flatMap(wordsIn).length} words`);
+const growth = computed(() => learner.growth());
+const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0);
 const dueCount = computed(() => learner.due().length);
-const dueNote = computed(() =>
-  `${dueCount.value} word${dueCount.value > 1 ? "s" : ""} due for review. They'll come up first.`);
 
-// After a reset, sign-in or sign-out, scroll up to Momo, who reacts with a fresh-start line while the zeroed stats pop.
+// Everything that isn't "write" lives in one of two sheets.
+const sheet = ref<"level" | "you" | null>(null);
+
+// After a reset, sign-in or sign-out, show Momo, who says what just happened.
 const timers = useTimers();
 const fresh = ref(0); // bumped per reaction, so a second reset replays the animation
 const celebrating = ref(false);
 let freshTimer: ReturnType<typeof timers.later> | undefined;
 function freshStart(lines: string[]) {
-  greeting.value = pick(lines);
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const scrolled = window.scrollY > 0;
-  if (scrolled) window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  sheet.value = null;
+  said.value = pick(lines);
   timers.cancel(freshTimer);
-  freshTimer = timers.later(() => {
-    fresh.value++;
-    celebrating.value = true;
-    freshTimer = timers.later(() => { celebrating.value = false; }, 2500);
-  }, scrolled && !reduce ? 350 : 0); // let the scroll land so the reaction plays in view
+  fresh.value++;
+  celebrating.value = true;
+  freshTimer = timers.later(() => { celebrating.value = false; said.value = ""; }, 5000);
 }
 
 async function reset() {
@@ -198,104 +185,89 @@ async function signOut() {
 
 <template>
   <Transition name="splash" mode="out-in">
-  <section v-if="!ready" id="splash" class="splash" :aria-busy="!failed">
-    <Momo class="splash-momo" :class="{ bob: !failed }" :mood="failed ? 'hmm' : 'happy'" />
-    <h1 class="han">写写</h1>
-    <p class="splash-tag">Remember how to write, one stroke at a time.</p>
-    <template v-if="failed">
-      <p class="bubble splash-msg" role="alert">This browser can't unpack the stroke data. Try an up-to-date Chrome, Safari or Firefox.</p>
-    </template>
-    <template v-else>
-      <div class="loadbar" :class="{ busy: unpacking }" role="progressbar" aria-label="Loading"
-        aria-valuemin="0" aria-valuemax="100" :aria-valuenow="unpacking ? undefined : pct!">
-        <span :style="{ width: unpacking ? '100%' : pct + '%' }"></span>
-      </div>
-      <Transition name="line" mode="out-in">
-        <p class="splash-status" :key="loadingLine" aria-live="polite">{{ loadingLine }}</p>
-      </Transition>
-    </template>
-  </section>
-  <section v-else id="home">
-    <div class="masthead">
-      <Momo class="momo" :class="celebrating ? 'cheer' : 'bob'" :key="'momo' + fresh" id="momo-big" :mood="celebrating ? 'wow' : 'happy'" />
-      <div>
-        <h1 class="han">写写</h1>
+  <section v-if="!ready" id="splash" class="scene" :aria-busy="!failed">
+    <Landscape :growth="null" />
+    <header><h1 class="mark"><img src="/icon.svg" alt="" width="36" height="36">Xiě Xiě</h1></header>
+    <div class="boat"><Momo :mood="failed ? 'hmm' : 'happy'" /><i></i></div>
+    <div class="deck">
+      <p v-if="failed" role="alert">This browser can't unpack the stroke data. Try an up-to-date Chrome, Safari or Firefox.</p>
+      <template v-else>
+        <div class="loadbar" :class="{ busy: unpacking }" role="progressbar" aria-label="Loading"
+          aria-valuemin="0" aria-valuemax="100" :aria-valuenow="unpacking ? undefined : pct!">
+          <span :style="{ width: unpacking ? '100%' : pct + '%' }"></span>
+        </div>
         <p>Remember how to write, one stroke at a time.</p>
-      </div>
-      <InstallButton />
-    </div>
-    <div class="bubble" :class="{ fresh: celebrating }" :key="'bubble' + fresh" id="home-bubble" aria-live="polite">{{ greeting }}</div>
-    <div class="stats" :class="{ fresh: celebrating }" :key="'stats' + fresh" id="stats">
-      <span class="pill"><Icon name="flame" />{{ streakLive(learner.meta) ? learner.meta.streak : 0 }}-day streak</span>
-      <span class="pill"><Icon name="pen" />{{ writtenThisWeek(learner.meta) }} written this week</span>
-      <span class="pill"><Icon name="award" />{{ levelMastered }} / {{ levelWords.length }} mastered in {{ levelLabel }}</span>
-    </div>
-
-    <h2>Practise from</h2>
-    <!-- TODO: remove the chip grid for good once the stage picker has settled in at every width.
-    Deprecated for now: the stage picker below is used at every width.
-    <div class="levels" id="levels" role="group" aria-label="Levels">
-      <button v-for="L in LEVELS" :key="L.id" class="chip" :aria-pressed="learner.meta.levels.includes(L.id)"
-        @click="learner.setLevel(L.id)">{{ L.name }}<small>{{ L.sub }}, {{ levelCount(L.id) }}</small></button>
-    </div>
-    -->
-    <div class="stage-picker">
-      <div class="seg" role="group" aria-label="Stage">
-        <button v-for="S in STAGES" :key="S.id" :aria-pressed="S === stage" @click="pickStage(S)">{{ S.name }}</button>
-      </div>
-      <div v-if="stage.levels.length > 1" class="level-nums" role="group" :aria-label="`${stage.name} level`">
-        <button v-for="L in stage.levels" :key="L.id" :aria-label="L.name" :aria-pressed="learner.meta.levels.includes(L.id)"
-          @click="learner.setLevel(L.id)">{{ L.name.replace(/\D/g, "") }}</button>
-      </div>
-      <p class="level-note">{{ levelNote }}</p>
-    </div>
-
-    <h2>How to write</h2>
-    <div class="modes" id="modes" role="group" aria-label="Writing mode">
-      <button class="mode" id="mode-strict" :aria-pressed="learner.meta.relaxed === false" @click="learner.setStrict(true)">
-        <svg viewBox="-3 -7 56 49" aria-hidden="true">
-          <path d="M12 18H48M30 1V40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-          <circle cx="12" cy="8" r="7" fill="var(--seal)" /><text x="12" y="11.6" fill="var(--seal-ink)">1</text>
-          <circle cx="39.5" cy="0" r="7" fill="var(--seal)" /><text x="39.5" y="3.6" fill="var(--seal-ink)">2</text>
-        </svg>
-        Stroke by stroke<small>{{ MODE_NOTES.strict }}</small>
-      </button>
-      <button class="mode" id="mode-relaxed" :aria-pressed="learner.meta.relaxed !== false" @click="learner.setStrict(false)">
-        <svg viewBox="-3 -7 56 49" aria-hidden="true">
-          <path d="M12 18C24 16 40 16 48 18C40 22 32 6 30 1C30 15 31 30 30 40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        Relaxed<small>{{ MODE_NOTES.relaxed }}</small>
-      </button>
-    </div>
-    <p class="mode-note" id="mode-note">{{ modeNote }}</p>
-
-    <div class="start-row">
-      <button class="btn primary" id="start" @click="start">Start 10 words</button>
-      <p v-if="dueCount" class="due-note" id="due-note">{{ dueNote }}</p>
-      <button class="btn" id="open-library" @click="router.push({ name: 'library' })">Browse all words</button>
-    </div>
-
-    <div class="sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn, 'has-link': account.enabled && account.signedIn }">
-      <Icon :name="account.signedIn ? 'cloud' : 'device'" class="sync-icon" />
-      <p class="sync-text">
-        <strong id="storage-note">{{ storageNote.title }}</strong>
-        <small v-if="storageNote.detail" :class="{ 'sync-who': account.signedIn }" :title="storageNote.detail">{{ storageNote.detail }}</small>
-      </p>
-      <template v-if="account.enabled">
-        <button v-if="account.signedIn" class="linkish" id="sign-out" @click="signOut">Sign out</button>
-        <template v-else-if="account.unsupported">
-          <button v-if="!learner.persistent" class="btn small" id="copy-link" @click="copyLink">{{ copied ? "Copied" : "Copy link" }}</button>
-        </template>
-        <button v-else class="btn small" id="sign-in" :disabled="account.state === 'busy'" @click="signIn">Sign in with Google</button>
       </template>
     </div>
-    <div class="foot">
-      <button class="linkish" id="reset" @click="reset"><Icon name="reset" />Reset progress</button>
+  </section>
+
+  <section v-else id="home" class="scene">
+    <Landscape :growth="growth" />
+    <header>
+      <h1 class="mark"><img src="/icon.svg" alt="" width="36" height="36">Xiě Xiě</h1>
+      <button class="quiet" id="you" :aria-label="streak ? `${streak}-day streak. Your progress and account` : 'Your progress and account'" @click="sheet = 'you'">
+        <template v-if="streak"><Icon name="flame" />{{ streak }}</template><Icon v-else name="person" />
+      </button>
+    </header>
+    <div class="boat">
+      <Transition name="line"><p v-if="speech" :key="speech" class="speech" id="home-bubble" role="status">{{ speech }}</p></Transition>
+      <Momo :class="{ cheer: celebrating }" :key="'momo' + fresh" id="momo-big" :mood="celebrating ? 'wow' : 'happy'" /><i></i>
     </div>
-    <footer class="credit">
-      <span>© {{ new Date().getFullYear() }} · Created by <a href="https://itsjin.com" target="_blank" rel="noopener">Jin</a></span>
-      <a v-if="buildCommit" class="build" href="https://github.com/jinnotgin/xiexie" target="_blank" rel="noopener" title="Build commit · source on GitHub">{{ buildCommit }}</a>
-    </footer>
+    <div class="deck">
+      <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
+      <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
+      <div class="links">
+        <button class="quiet" id="open-level" @click="sheet = 'level'">{{ levelLabel }} · {{ strict ? "Stroke by stroke" : "Relaxed" }}</button>
+        <button class="quiet" id="open-library" @click="router.push({ name: 'library' })">All words</button>
+      </div>
+    </div>
+
+    <Transition name="sheet">
+      <BottomSheet v-if="sheet === 'level'" title="What to write" @close="sheet = null">
+        <div class="seg" role="group" aria-label="Stage">
+          <button v-for="S in STAGES" :key="S.id" :aria-pressed="S === stage" @click="pickStage(S)">{{ S.name }}</button>
+        </div>
+        <div v-if="stage.levels.length > 1" class="seg" role="group" :aria-label="`${stage.name} level`">
+          <button v-for="L in stage.levels" :key="L.id" :aria-label="L.name" :aria-pressed="learner.meta.levels.includes(L.id)"
+            @click="learner.setLevel(L.id)">{{ L.name.replace(/\D/g, "") }}</button>
+        </div>
+        <p class="note">{{ levelNote }}</p>
+        <div class="seg" id="modes" role="group" aria-label="Writing mode">
+          <button id="mode-strict" :aria-pressed="strict" @click="learner.setStrict(true)">Stroke by stroke</button>
+          <button id="mode-relaxed" :aria-pressed="!strict" @click="learner.setStrict(false)">Relaxed</button>
+        </div>
+        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}</p>
+      </BottomSheet>
+
+      <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">
+        <dl class="stats" id="stats">
+          <div><dt>Day streak</dt><dd>{{ streak }}</dd></div>
+          <div><dt>Written this week</dt><dd>{{ writtenThisWeek(learner.meta) }}</dd></div>
+          <div><dt>{{ levelLabel }} mastered</dt><dd>{{ growth.mastered }}<small>/{{ growth.total }}</small></dd></div>
+        </dl>
+        <p v-if="dueCount" class="note" id="due-note">{{ dueCount }} word{{ dueCount > 1 ? "s" : "" }} due for review. They come up first.</p>
+        <div class="sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn, 'has-link': account.enabled && account.signedIn }">
+          <Icon :name="account.signedIn ? 'cloud' : 'device'" class="sync-icon" />
+          <p class="sync-text">
+            <strong id="storage-note">{{ storageNote.title }}</strong>
+            <small v-if="storageNote.detail" :class="{ 'sync-who': account.signedIn }" :title="storageNote.detail">{{ storageNote.detail }}</small>
+          </p>
+          <template v-if="account.enabled">
+            <button v-if="account.signedIn" class="linkish" id="sign-out" @click="signOut">Sign out</button>
+            <template v-else-if="account.unsupported">
+              <button v-if="!learner.persistent" class="btn" id="copy-link" @click="copyLink">{{ copied ? "Copied" : "Copy link" }}</button>
+            </template>
+            <button v-else class="btn" id="sign-in" :disabled="account.state === 'busy'" @click="signIn">Sign in with Google</button>
+          </template>
+        </div>
+        <InstallButton />
+        <button class="quiet" id="reset" @click="reset">Reset progress</button>
+        <footer class="credit">
+          <span>© {{ new Date().getFullYear() }} · Created by <a href="https://itsjin.com" target="_blank" rel="noopener">Jin</a></span>
+          <a v-if="buildCommit" href="https://github.com/jinnotgin/xiexie" target="_blank" rel="noopener" title="Build commit · source on GitHub">{{ buildCommit }}</a>
+        </footer>
+      </BottomSheet>
+    </Transition>
     <WarmupSheet v-if="warmup" @choose="warmupChose" @close="warmup = false" />
   </section>
   </Transition>

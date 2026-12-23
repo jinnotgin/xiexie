@@ -17,6 +17,8 @@ Many Singaporeans study Chinese for ten years or more but rarely write it after 
   In relaxed mode, you can write strokes in any order or direction, including joined strokes.
   Your answer passes when the character is close enough.
 - **Review words over time.** Spaced repetition schedules words for review to help you remember them.
+  Reviews come from every level you've practised, and come first in each round.
+- **Watch the view change.** Each level is a misty landscape. New words raise the sun and bring back colour (`src/lib/world.ts`).
 - **Start without an account.** Your progress is saved on your device. You can sign in with Google to sync it across devices.
 
 Built with [Hanzi Writer](https://hanziwriter.org), Vue 3, Pinia, Vue Router and Vite.

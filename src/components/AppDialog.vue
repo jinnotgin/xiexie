@@ -43,8 +43,8 @@ useKeydown(e => {
         <h2 id="dialog-title">{{ openDialog.title }}</h2>
         <p v-if="openDialog.message" id="dialog-message" class="answer">{{ openDialog.message }}</p>
         <div class="row sheet-actions">
-          <button ref="confirmBtn" class="btn primary small" @click="answerDialog(true)">{{ openDialog.confirm }}</button>
-          <button v-if="openDialog.cancel" ref="cancelBtn" class="btn small" @click="answerDialog(false)">{{ openDialog.cancel }}</button>
+          <button ref="confirmBtn" class="btn primary" @click="answerDialog(true)">{{ openDialog.confirm }}</button>
+          <button v-if="openDialog.cancel" ref="cancelBtn" class="btn" @click="answerDialog(false)">{{ openDialog.cancel }}</button>
         </div>
       </div>
     </div>

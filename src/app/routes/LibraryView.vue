@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { track } from "../../lib/analytics";
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { LEVELS, LIB_INTRO } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
@@ -38,13 +38,21 @@ const resultNote = computed(() => {
   if (!n) return "No words match. Try characters, pinyin (tones optional) or English.";
   return n > MAX_RESULTS ? `Showing the ${MAX_RESULTS} most common of ${n} matches.` : `${n} match${n > 1 ? "es" : ""} across all levels.`;
 });
-const tabLabels = computed(() => Object.fromEntries(LEVELS.map(L => {
+const mastered = computed(() => Object.fromEntries(LEVELS.map(L => {
   const ws = wordsIn(L.id);
-  return [L.id, `${L.name} (${ws.filter(w => learner.statusOf(w.id) === "mastered").length}/${ws.length})`];
+  return [L.id, `${ws.filter(w => learner.statusOf(w.id) === "mastered").length} of ${ws.length} mastered.`];
 })));
 const intro = computed(() => level.value.startsWith("p")
   ? LIB_INTRO.p.replace("{level}", LEVELS.find(L => L.id === level.value)?.name ?? "")
   : LIB_INTRO[level.value]);
+// Keep the chosen tab in view: Sec 4 and Business start off the edge of a phone.
+const tabs = ref<HTMLElement>();
+const showTab = () => {
+  const box = tabs.value, tab = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (box && tab) box.scrollLeft = tab.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
+};
+onMounted(showTab);
+watch(level, showTab, { flush: "post" });
 function pickLevel(id: string) { if (id === level.value) query.value = ""; else router.replace({ query: { level: id } }); }
 function openWord(word: Word) {
   track("library_word_opened", {
@@ -59,7 +67,7 @@ function openWord(word: Word) {
 <template>
   <section id="library">
     <div class="topbar">
-      <button class="btn ghost small" id="lib-back" @click="router.push({ name: 'home' })">← Home</button>
+      <button class="quiet" id="lib-back" @click="router.push({ name: 'home' })">← Home</button>
     </div>
     <h2 class="lib-title">All words</h2>
     <div class="search">
@@ -68,17 +76,17 @@ function openWord(word: Word) {
       <button v-if="searching" class="search-clear" aria-label="Clear search" @click="query = ''">✕</button>
     </div>
     <div class="tabs-wrap">
-      <div class="tabs" id="tabs" role="tablist">
+      <div class="tabs" id="tabs" ref="tabs" role="tablist">
         <button v-for="L in LEVELS" :key="L.id" class="tab" role="tab" :aria-selected="!searching && L.id === level"
-          @click="pickLevel(L.id)">{{ tabLabels[L.id] }}</button>
+          @click="pickLevel(L.id)">{{ L.name }}</button>
       </div>
     </div>
-    <p class="lib-intro" id="lib-intro" aria-live="polite">{{ searching ? resultNote : intro }}</p>
-    <div class="legend"><span><i></i>New</span><span><i class="l"></i>Learning</span><span><i class="m"></i>Mastered</span></div>
+    <p class="lib-intro" id="lib-intro" aria-live="polite">{{ searching ? resultNote : `${mastered[level]} ${intro}` }}</p>
+    <div class="legend"><span class="learning">Learning</span><span class="mastered">Mastered</span></div>
     <div class="tiles" id="tiles">
       <button v-for="w in words" :key="w.id" :class="['tile', learner.statusOf(w.id), { tagged: searching }]" @click="openWord(w)">
         <span v-if="searching" class="tile-level">{{ LEVEL_NAME[w.l] }}</span>
-        <span class="w han">{{ w.w }}</span><small>{{ w.p }}</small><small class="en">{{ w.e }}</small>
+        <span class="w han">{{ w.w }}</span><small>{{ w.p }}</small><small v-if="searching" class="en">{{ w.e }}</small>
       </button>
     </div>
     <p class="source-note" id="source-note">

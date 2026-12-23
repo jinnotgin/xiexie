@@ -30,7 +30,7 @@ export function useStartSession() {
       counts_progress: counts,
     });
     // A round started from the summary ("practise again") goes back where the previous one came from.
-    session.start(list, fromSummary ? session.returnTo : here.fullPath, { relaxed, counts });
+    session.start(list, fromSummary ? session.returnTo : here.fullPath, { relaxed, counts, before: learner.growth() });
     router.push({ name: "practice" });
   };
 }

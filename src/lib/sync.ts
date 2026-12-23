@@ -6,7 +6,7 @@
    Cloud document users/{uid}:
      epoch     changes on "Reset progress", so other devices
                drop their copy instead of re-uploading it
-     progress  { wordId: "box,due,seen,perfect,last,updatedAt" }
+     progress  { wordId: "box,due,seen,perfect,last,updatedAt[,half]" }
                one string per word keeps all 3,000+ words under
                Firestore's per-document index limit; newest wins
      counters  { contribId: { written, week, weekWritten } },
@@ -64,14 +64,15 @@ export function normalizeCloud(d: any): CloudDoc {
 
 /* ---------- Progress records ---------- */
 
-export const encodeRec = (p: ProgressRec) => [p.box, p.due, p.seen, p.perfect, p.last || "", p.updatedAt || 0].join(",");
+export const encodeRec = (p: ProgressRec) => [p.box, p.due, p.seen, p.perfect, p.last || "", p.updatedAt || 0, ...(p.half ? [1] : [])].join(",");
 
 export function decodeRec(id: string, s: string): ProgressRec | null {
-  const [box, due, seen, perfect, last, at] = s.split(",");
+  const [box, due, seen, perfect, last, at, half] = s.split(",");
   const nums = [box, due, seen, perfect, at].map(Number);
   if (nums.some(n => !isFinite(n))) return null;
   const rec: ProgressRec = { id, box: nums[0], due: nums[1], seen: nums[2], perfect: nums[3], updatedAt: nums[4] };
   if (last) rec.last = last as Grade;
+  if (half === "1") rec.half = true;
   return rec;
 }
 

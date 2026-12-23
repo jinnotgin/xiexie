@@ -170,3 +170,11 @@ describe("normalizeCloud", () => {
     expect(c.settings).toBeNull();
   });
 });
+
+describe("half steps", () => {
+  it("survive a round trip, and leave records without one exactly as before", () => {
+    const p = { ...rec("人", 5000), half: true };
+    expect(decodeRec("人", encodeRec(p))).toEqual(p);
+    expect(encodeRec(rec("人", 5000)).split(",")).toHaveLength(6);
+  });
+});

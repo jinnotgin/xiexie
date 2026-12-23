@@ -36,6 +36,8 @@
 //   #8  Quiz.nextStroke(): record drawn strokes
 //   #9  Quiz.nextStroke(): richer onComplete payload
 //   #10 strokeMatches(): reject retracing a stroke already drawn
+//   #11 Shape fit for strokes with turns: size from the whole stroke, hooks of any length,
+//       and every section drawn in order
 // =============================================================================
 
 var HanziWriter = (function () {
@@ -473,7 +475,14 @@ var HanziWriter = (function () {
       y: meanY
     };
     const translatedCurve = outlinedCurve.map(point => subtract(point, mean));
-    const scale = Math.sqrt(average([Math.pow(translatedCurve[0].x, 2) + Math.pow(translatedCurve[0].y, 2), Math.pow(arrLast(translatedCurve).x, 2) + Math.pow(arrLast(translatedCurve).y, 2)]));
+    // >>> [xiexie patch 11a] BEGIN: size a stroke by all of its points, not its two ends
+    // A hook ends near the middle of its stroke, so sizing by the ends alone made hooked strokes
+    // look huge, by an amount that jumped with the hook's length. The factor 3 keeps a straight
+    // line exactly as strict as before.
+    // original:
+    //   const scale = Math.sqrt(average([Math.pow(translatedCurve[0].x, 2) + Math.pow(translatedCurve[0].y, 2), Math.pow(arrLast(translatedCurve).x, 2) + Math.pow(arrLast(translatedCurve).y, 2)]));
+    const scale = Math.sqrt(3 * average(translatedCurve.map(point => point.x * point.x + point.y * point.y)));
+    // <<< [xiexie patch 11a] END
     const scaledCurve = translatedCurve.map(point => ({
       x: point.x / scale,
       y: point.y / scale
@@ -846,19 +855,100 @@ var HanziWriter = (function () {
   const SHAPE_FIT_ROTATIONS = [Math.PI / 8, Math.PI / 16, Math.PI / 32, 0, -1 * Math.PI / 32, -1 * Math.PI / 16, -1 * Math.PI / 8];
   // <<< [xiexie patch 3] END
 
-  const shapeFit = (curve1, curve2, leniency) => {
-    const normCurve1 = normalizeCurve(curve1);
-    const normCurve2 = normalizeCurve(curve2);
-    let minDist = Infinity;
-    SHAPE_FIT_ROTATIONS.forEach(theta => {
-      const dist = frechetDist(normCurve1, rotate(normCurve2, theta));
+  // >>> [xiexie patch 11b] BEGIN: shape fit that knows about turns and hooks
+  // Two questions instead of one. (1) Overall outline: the Frechet fit as before, but also tried
+  // against copies of the reference with a longer hook, since people draw hooks bigger than the
+  // font does. (2) Sections: the drawn stroke must split into consecutive pieces that run the way
+  // each straight-ish section of the reference runs, in order. Piece lengths are free (above a
+  // floor), so uneven proportions pass while a left-out hook or turn does not.
+  // Strokes with a single section (plain 横, 竖, 点...) skip (2) and the longer hooks.
+  // original:
+  //   const shapeFit = (curve1, curve2, leniency) => {
+  //     const normCurve1 = normalizeCurve(curve1);
+  //     const normCurve2 = normalizeCurve(curve2);
+  //     let minDist = Infinity;
+  //     SHAPE_FIT_ROTATIONS.forEach(theta => {
+  //       const dist = frechetDist(normCurve1, rotate(normCurve2, theta));
+  //
+  //       if (dist < minDist) {
+  //         minDist = dist;
+  //       }
+  //     });
+  //     return minDist <= FRECHET_THRESHOLD * leniency;
+  //   };
+  const SECTION_ANGLE = 40 * Math.PI / 180; // how far a piece may lean from its section; bigger = more lenient
+  const SECTION_MIN_SHARE = 0.25; // a piece may be this small a share of its section's length; smaller = more lenient
+  const SECTION_POINTS = 48; // resolution of the split
+  const TICK_MAX_SHARE = 0.16; // an opening section up to this share of the stroke may be left out
+  const HOOK_MAX_SHARE = 0.4; // a last section up to this share of the stroke counts as a hook
+  const HOOK_STRETCHES = [1, 1.7, 2.5]; // hook lengths tried, relative to the reference
 
-      if (dist < minDist) {
-        minDist = dist;
+  const angleBetween = (a, b) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y));
+
+  // Ramer-Douglas-Peucker: keep only the points where the line really bends
+  const simplifyCurve = (points, tolerance) => {
+    const a = points[0];
+    const b = arrLast(points);
+    const chord = distance(a, b);
+    let farthest = 0;
+    let at = 0;
+    for (let i = 1; i < points.length - 1; i++) {
+      const p = points[i];
+      const d = chord < 1 ? distance(a, p) : Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / chord;
+      if (d > farthest) {
+        farthest = d;
+        at = i;
       }
-    });
-    return minDist <= FRECHET_THRESHOLD * leniency;
+    }
+    if (farthest <= tolerance) return [a, b];
+    return [...simplifyCurve(points.slice(0, at + 1), tolerance).slice(0, -1), ...simplifyCurve(points.slice(at), tolerance)];
   };
+
+  // The reference stroke as vectors, one per section, without the tiny bevels the medians have at
+  // corners. A very short opening section may be the brush's entry tick (大's 撇), which nobody
+  // draws, or a real short 横 (杨's 横折折折钩), so it is optional: see sectionsMatch's callers.
+  const getSections = points => {
+    const len = length(points);
+    const corners = simplifyCurve(points, 0.045 * len);
+    for (let i = corners.length - 3; i > 0; i--) {
+      if (distance(corners[i], corners[i + 1]) < 0.08 * len) corners.splice(i + 1, 1);
+    }
+    return getEdgeVectors(corners);
+  };
+
+  // Best split of `points` into one piece per section, in order; true if no piece leans too far
+  const sectionsMatch = (points, strokePoints, sections) => {
+    const p = outlineCurve(points, SECTION_POINTS);
+    const n = p.length;
+    const strokeLen = length(strokePoints);
+    let ends = [0]; // indexes where the pieces so far can end
+    for (const section of sections) {
+      const minSteps = Math.max(2, Math.round(SECTION_MIN_SHARE * magnitude(section) / strokeLen * (n - 1)));
+      const nextEnds = [];
+      for (let j = minSteps; j < n; j++) {
+        if (ends.some(i => j - i >= minSteps && angleBetween(subtract(p[j], p[i]), section) <= SECTION_ANGLE)) nextEnds.push(j);
+      }
+      ends = nextEnds;
+    }
+    return ends.includes(n - 1);
+  };
+
+  const shapeFit = (curve1, curve2, leniency) => {
+    const sections = getSections(curve2);
+    const withoutTick = magnitude(sections[0]) < TICK_MAX_SHARE * length(curve2) ? sections.slice(1) : sections;
+    const hasTurn = withoutTick.length > 1;
+    if (hasTurn && !sectionsMatch(curve1, curve2, sections) && !sectionsMatch(curve1, curve2, withoutTick)) return false;
+    const hook = arrLast(sections);
+    const tip = arrLast(curve2);
+    const hasHook = hasTurn && magnitude(hook) < HOOK_MAX_SHARE * length(curve2);
+    const normCurve1 = normalizeCurve(curve1);
+    return (hasHook ? HOOK_STRETCHES : [1]).some(stretch => {
+      const reference = stretch === 1 ? curve2 : [...curve2, { x: tip.x + hook.x * (stretch - 1), y: tip.y + hook.y * (stretch - 1) }];
+      const normCurve2 = normalizeCurve(reference);
+      return SHAPE_FIT_ROTATIONS.some(theta => frechetDist(normCurve1, rotate(normCurve2, theta)) <= FRECHET_THRESHOLD * leniency);
+    });
+  };
+  // <<< [xiexie patch 11b] END
 
   const getMatchData = (points, stroke, options) => {
     // >>> [xiexie patch 4a] BEGIN: new options `shapeLeniency` and `distModOverride`
