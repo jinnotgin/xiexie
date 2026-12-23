@@ -266,7 +266,7 @@ async function signOut() {
         <section class="next-up" aria-labelledby="level-name">
           <header><h3 id="level-name">{{ levelTitle }}</h3><span id="level-mastered">{{ growth.mastered }} of {{ growth.total }} mastered</span></header>
           <ol class="parts" aria-hidden="true"><li v-for="(p, i) in PARTS" :key="p.id" :class="[p.id, { on: i < partsFor(growth) }]"></li></ol>
-          <p v-if="coming"><strong>{{ coming.words }} more new word{{ coming.words === 1 ? "" : "s" }}</strong> to colour {{ coming.name }}.</p>
+          <p v-if="coming"><strong>{{ coming.words }} new word{{ coming.words === 1 ? "" : "s" }}</strong> to colour {{ coming.name }}</p>
           <p v-else>The whole view is in colour!</p>
         </section>
         <div class="rows">
