@@ -96,6 +96,17 @@ export const LINES = {
     "Almost! Mind the direction.",
     "Close. Which stroke comes first?",
   ],
+  // Strict mode, when the stroke is right but for the hook at its end.
+  missingHook: {
+    left: "Nearly! Finish with a small hook to the left.",
+    up: "Nearly! Finish with a small hook upwards.",
+    right: "Nearly! Finish with a flick up to the right.",
+  },
+  hookForgiven: {
+    left: "I'll take it. Next time, a small hook to the left.",
+    up: "I'll take it. Next time, a small hook upwards.",
+    right: "I'll take it. Next time, a flick up to the right.",
+  },
   back: ["There, that's the one.", "Yes, like that.", "Found it. Keep going."],
   relaxedMiss: [
     "Hmm, that's not it yet. Start again?",

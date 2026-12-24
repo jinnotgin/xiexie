@@ -38,6 +38,9 @@
 //   #10 strokeMatches(): reject retracing a stroke already drawn
 //   #11 Shape fit for strokes with turns: size from the whole stroke, hooks of any length,
 //       and every section drawn in order
+//   #12 Stroke endings: brush tails (看's 横折) may be left out; a missing real hook is named, and
+//       accepted after a few tries
+//   #13 Small strokes: distance measured to the line, and finger wobble smoothed out of the ink
 // =============================================================================
 
 var HanziWriter = (function () {
@@ -576,10 +579,25 @@ var HanziWriter = (function () {
       });
     }
 
+    // >>> [xiexie patch 13a] BEGIN: distance to the stroke's line, not to its nearest median point
+    // Medians have few points on straight runs (嫌's 11th stroke has none for 600 units), so ink
+    // right on the line counted as far away, and more so the more touch points the phone sent.
+    // original:
+    //   const distances = this.points.map(strokePoint => distance(strokePoint, point));
+    //   return Math.min(...distances);
     getDistance(point) {
-      const distances = this.points.map(strokePoint => distance(strokePoint, point));
-      return Math.min(...distances);
+      let min = distance(this.points[0], point);
+      for (let i = 1; i < this.points.length; i++) {
+        const a = this.points[i - 1];
+        const line = subtract(this.points[i], a);
+        const toPoint = subtract(point, a);
+        const lenSquared = line.x * line.x + line.y * line.y;
+        const along = lenSquared ? Math.max(0, Math.min(1, (toPoint.x * line.x + toPoint.y * line.y) / lenSquared)) : 0;
+        min = Math.min(min, Math.hypot(toPoint.x - along * line.x, toPoint.y - along * line.y));
+      }
+      return min;
     }
+    // <<< [xiexie patch 13a] END
 
     getAverageDistance(points) {
       const totalDist = points.reduce((acc, point) => acc + this.getDistance(point), 0);
@@ -691,6 +709,7 @@ var HanziWriter = (function () {
   const MISPLACED_MIN_LEN_RATIO = 0.6; // tighter than MIN_LEN_THRESHOLD so a flick can't pass as a long stroke
   const MISPLACED_LONG_STROKE = 200; // ...applied only to strokes this long; dots and ticks keep the normal floor
   const retryLeniency =(base, misses) => (base || 1) * (1 + RETRY_LENIENCY_STEP * Math.min(misses || 0, RETRY_LENIENCY_MAX_STEPS));
+  const HOOK_TRIES = 3; // a stroke missing only its hook is accepted on this try (patch 12)
   // <<< [xiexie patch 1] END
 
   function strokeMatches(userStroke, character, strokeNum, options = {}) {
@@ -710,7 +729,11 @@ var HanziWriter = (function () {
       isMatch,
       meta,
       avgDist
-    } = getMatchData(points, strokes[strokeNum], options);
+      // >>> [xiexie patch 12a] BEGIN: `target` stands in for the expected stroke (see patch 12b)
+      // original:
+      //   } = getMatchData(points, strokes[strokeNum], options);
+    } = getMatchData(points, options.target || strokes[strokeNum], options);
+    // <<< [xiexie patch 12a] END
 
     if (!isMatch) {
       return {
@@ -762,7 +785,11 @@ var HanziWriter = (function () {
       const {
         isMatch,
         meta
-      } = getMatchData(points, strokes[strokeNum], { ...options,
+        // >>> [xiexie patch 12a] BEGIN: `target` again
+        // original:
+        //   } = getMatchData(points, strokes[strokeNum], { ...options,
+      } = getMatchData(points, options.target || strokes[strokeNum], { ...options,
+        // <<< [xiexie patch 12a] END
         leniency: (options.leniency || 1) * leniencyAdjustment
       });
       return {
@@ -785,7 +812,7 @@ var HanziWriter = (function () {
   function misplacedStrokeMatches(userStroke, character, strokeNum, options = {}) {
     const points = stripDuplicates(userStroke.points);
     if (points.length < 2) return false;
-    const stroke = character.strokes[strokeNum];
+    const stroke = options.target || character.strokes[strokeNum];
     const {
       leniency = 1,
       averageDistanceThreshold = 350,
@@ -910,14 +937,16 @@ var HanziWriter = (function () {
   // The reference stroke as vectors, one per section, without the tiny bevels the medians have at
   // corners. A very short opening section may be the brush's entry tick (大's 撇), which nobody
   // draws, or a real short 横 (杨's 横折折折钩), so it is optional: see sectionsMatch's callers.
-  const getSections = points => {
+  const getCorners = points => {
     const len = length(points);
     const corners = simplifyCurve(points, 0.045 * len);
     for (let i = corners.length - 3; i > 0; i--) {
       if (distance(corners[i], corners[i + 1]) < 0.08 * len) corners.splice(i + 1, 1);
     }
-    return getEdgeVectors(corners);
+    return corners;
   };
+
+  const getSections = points => getEdgeVectors(getCorners(points));
 
   // Best split of `points` into one piece per section, in order; true if no piece leans too far
   const sectionsMatch = (points, strokePoints, sections) => {
@@ -936,7 +965,28 @@ var HanziWriter = (function () {
     return ends.includes(n - 1);
   };
 
-  const shapeFit = (curve1, curve2, leniency) => {
+  // >>> [xiexie patch 13b] BEGIN: smooth the ink of small strokes (additive; wraps shapeFit)
+  // The shape check scales with the stroke, but a finger's wobble doesn't: on a dot a few pixels
+  // of flick at either end used up the whole allowance. The ink is spaced evenly first, so slow
+  // writing, which sends more points, is smoothed as much as fast. No hook is on a stroke this short.
+  // The ink as drawn is tried first: smoothing can also round off a tiny bend (初's 4th stroke).
+  const SMALL_STROKE = 200; // font units
+  const SMOOTH_STEP = 16; // font units, about 4px on a phone
+
+  const smoothInk = points => {
+    const p = outlineCurve(points, Math.max(4, Math.round(length(points) / SMOOTH_STEP) + 1));
+    return p.map((mid, i) => {
+      const a = p[Math.max(0, i - 1)];
+      const b = p[Math.min(p.length - 1, i + 1)];
+      return { x: (a.x + 2 * mid.x + b.x) / 4, y: (a.y + 2 * mid.y + b.y) / 4 };
+    });
+  };
+
+  const shapeFit = (points, strokePoints, leniency) => inkFits(points, strokePoints, leniency) ||
+    length(strokePoints) < SMALL_STROKE && inkFits(smoothInk(points), strokePoints, leniency);
+  // <<< [xiexie patch 13b] END
+
+  const inkFits = (curve1, curve2, leniency) => {
     const sections = getSections(curve2);
     const withoutTick = magnitude(sections[0]) < Math.max(TICK_ALLOWANCE, TICK_MAX_SHARE * length(curve2)) ? sections.slice(1) : sections;
     // A tiny forward flick at the end of a straight line (耳's 竖) is
@@ -958,6 +1008,58 @@ var HanziWriter = (function () {
     });
   };
   // <<< [xiexie patch 11b] END
+
+  // >>> [xiexie patch 12b] BEGIN: brush tails and real hooks (additive; called from patch 6)
+  // The font ends many strokes with a small turn. In 月 and 小 it is a hook, part of the stroke. In
+  // 看, 目 and 口 it is where the brush lifts off a plain 横折, and nobody writes it. The two can look
+  // alike (看 and 同 end the same way), so the strokes around decide: a 横折 is only brushwork at
+  // the end when a later 横 closes its box right at the foot. 月's 横 sit well above it, and the
+  // ones inside 抱's 𠃌 stop well short of it.
+  const TAIL_MAX_SHARE = 0.3; // a last section up to this share of the stroke is a tail or hook
+  const TAIL_SMALL = 55; // font units; the smallest real hook is 59 (棘), the 口 in 叩 ends in 29
+  const TAIL_LARGE = 115; // no brush tail is longer, so 闺's 门 keeps its hook though 圭 closes it
+  const CLOSE_MAX_GAP = 0.25; // closing 横 to foot, as a share of the box's height (月's is 0.45)
+  const CLOSE_MAX_SHORT = 0.46; // how far short of the foot it may stop, as a share of the box's width (抱: 0.53)
+
+  // `top`, `foot`: the corner and the lower end of a 横折 that starts at `start`
+  const isClosedAtFoot = (character, strokeNum, start, top, foot) => {
+    const width = foot.x - start.x;
+    const height = top.y - foot.y;
+    return character.strokes.slice(strokeNum + 1).some(({ points }) => {
+      const a = points[0];
+      const b = arrLast(points);
+      const run = b.x - a.x;
+      const short = (foot.x - b.x) / width;
+      return run > 0.5 * width && Math.abs(b.y - a.y) < 0.35 * run &&
+        Math.abs(b.y - foot.y) < CLOSE_MAX_GAP * height && short < CLOSE_MAX_SHORT && short > -0.15;
+    });
+  };
+
+  // How a stroke ends: null for no tail or hook, else the stroke without it, and which way its
+  // hook goes, or null if it is only brushwork.
+  const getStrokeEnding = (character, strokeNum) => {
+    const stroke = character.strokes[strokeNum];
+    const corners = getCorners(stroke.points);
+    if (corners.length < 3) return null;
+    const [top, foot, tip] = corners.slice(-3);
+    const tail = subtract(tip, foot);
+    const body = subtract(foot, top);
+    if (magnitude(tail) > TAIL_MAX_SHARE * stroke.getLength()) return null;
+    const size = magnitude(tail);
+    const hookless = new Stroke(stroke.path, stroke.points.slice(0, stroke.points.indexOf(foot) + 1), strokeNum, stroke.isInRadical);
+    const goesDown = body.y < 0 && -body.y >= 2 * Math.abs(body.x);
+    if (goesDown && tail.x < 0 && Math.abs(tail.y) <= -tail.x) {
+      const hasTurn = getEdgeVectors(corners.slice(0, -2)).some(v => Math.abs(v.y) < v.x / 2 && v.x > 0.1 * stroke.getLength());
+      const isBrushwork = size < TAIL_SMALL || size < TAIL_LARGE && hasTurn && isClosedAtFoot(character, strokeNum, stroke.points[0], top, foot);
+      if (isBrushwork) return { hookless, hook: null };
+      return -tail.y > 0.3 * -tail.x ? null : { hookless, hook: "left" }; // steeper is a 撇 (及), not a hook
+    }
+    if (size < TAIL_SMALL || tail.y <= 0) return null;
+    if (goesDown && tail.x > 0 && tail.y > 0.35 * tail.x) return { hookless, hook: "right" }; // 长's 竖提
+    if (body.x > 0 && tail.y > 1.2 * Math.abs(tail.x)) return { hookless, hook: "up" }; // 也, 心, 我
+    return null;
+  };
+  // <<< [xiexie patch 12b] END
 
   const getMatchData = (points, stroke, options) => {
     // >>> [xiexie patch 4a] BEGIN: new options `shapeLeniency` and `distModOverride`
@@ -1521,6 +1623,8 @@ var HanziWriter = (function () {
       //   if (isAccepted) {
       //     this._handleSuccess(meta);
       //   } else {
+      // - brush tails may be left out; a missing real hook is reported, and let through on the
+      //   HOOK_TRIES-th try (patch 12)
       const strictOpts = {
         isOutlineVisible: this._renderState.state.character.outline.opacity > 0,
         distModOverride: this._renderState.state.character.outline.opacity > 0 || this._currentStrokeIndex > 0 ? LATER_STROKE_DIST_MOD : 1,
@@ -1528,24 +1632,31 @@ var HanziWriter = (function () {
         shapeLeniency: SHAPE_LENIENCY,
         averageDistanceThreshold: this._options.averageDistanceThreshold
       };
+      const ending = getStrokeEnding(this._character, this._currentStrokeIndex);
+      const hooklessOpts = ending && { ...strictOpts, target: ending.hookless };
       const {
-        isMatch,
+        isMatch: isFullMatch,
         meta
       } = strokeMatches(this._userStroke, this._character, this._currentStrokeIndex, strictOpts);
+      const isHooklessMatch = !isFullMatch && !!ending && strokeMatches(this._userStroke, this._character, this._currentStrokeIndex, hooklessOpts).isMatch;
+      const isMatch = isFullMatch || isHooklessMatch && !ending.hook;
       const isBackwardsAccepted = meta.isStrokeBackwards && acceptBackwardsStrokes;
       // right stroke, wrong spot: counted, but flagged
-      const isMisplaced = !isMatch && !isBackwardsAccepted && misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, strictOpts);
+      const isMisplaced = !isMatch && !isBackwardsAccepted && (misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, strictOpts) ||
+        !!ending && !ending.hook && misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, hooklessOpts));
+      const missingHook = isHooklessMatch && !isMatch && !isMisplaced && !isBackwardsAccepted ? ending.hook : undefined;
+      const isHookForgiven = !!missingHook && this._mistakesOnStroke + 1 >= HOOK_TRIES;
       // if markStrokeCorrectAfterMisses is passed, just force the stroke to count as correct after n tries
       const isForceAccepted = markStrokeCorrectAfterMisses && this._mistakesOnStroke + 1 >= markStrokeCorrectAfterMisses;
-      const isAccepted = isMatch || isMisplaced || isForceAccepted || isBackwardsAccepted;
+      const isAccepted = isMatch || isMisplaced || isHookForgiven || isForceAccepted || isBackwardsAccepted;
 
       if (isAccepted) {
         if (meta.isStrokeBackwards && !isMatch && this._backwards) this._backwards.push(this._currentStrokeIndex);
         if (isMisplaced && this._misplaced) this._misplaced.push(this._currentStrokeIndex);
-        this._handleSuccess({ ...meta, isMisplaced, isForced: !isMatch && !isMisplaced && !isBackwardsAccepted });
+        this._handleSuccess({ ...meta, isMisplaced, missingHook, isForced: !isMatch && !isMisplaced && !isHookForgiven && !isBackwardsAccepted });
       } else {
       // <<< [xiexie patch 6] END
-        this._handleFailure(meta);
+        this._handleFailure({ ...meta, missingHook });
 
         const {
           showHintAfterMisses,
@@ -1580,12 +1691,13 @@ var HanziWriter = (function () {
         totalMistakes: this._totalMistakes,
         strokesRemaining: this._character.strokes.length - this._currentStrokeIndex - (isCorrect ? 1 : 0),
         drawnPath: getDrawnPath(this._userStroke),
-        // >>> [xiexie patch 7] BEGIN: isMisplaced / isForced in onCorrectStroke / onMistake data
+        // >>> [xiexie patch 7] BEGIN: isMisplaced / isForced / missingHook in onCorrectStroke / onMistake data
         // original:
         //   isBackwards: meta.isStrokeBackwards
         isBackwards: meta.isStrokeBackwards,
         isMisplaced: !!meta.isMisplaced,
-        isForced: !!meta.isForced
+        isForced: !!meta.isForced,
+        missingHook: meta.missingHook // which way the hook goes, when that is all the stroke lacks
         // <<< [xiexie patch 7] END
       };
     }
@@ -3058,6 +3170,9 @@ var HanziWriter = (function () {
 
   HanziWriter._loadingOptions = null;
 
+  // >>> [xiexie patch 12c] BEGIN: the quiz without a page, for tests (additive)
+  HanziWriter.internals = { Quiz, parseCharData, getStrokeEnding };
+  // <<< [xiexie patch 12c] END
   return HanziWriter;
 
 }());

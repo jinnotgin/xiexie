@@ -9,7 +9,12 @@ import { loader } from "./chardata";
 type Done = { onComplete?: () => void };
 
 /** What the strict-mode quiz reports for a stroke. */
-export interface QuizMistake { mistakesOnStroke: number }
+export interface QuizMistake {
+  mistakesOnStroke: number;
+  /** Which way the stroke's hook goes, when leaving it out is all that was wrong. */
+  missingHook?: HookDirection;
+}
+export type HookDirection = "left" | "up" | "right";
 export interface QuizComplete { backwards?: number[] }
 
 export interface QuizOptions {
@@ -17,7 +22,8 @@ export interface QuizOptions {
   highlightOnComplete?: boolean;
   leniency?: number;
   onMistake?: (d: QuizMistake) => void;
-  onCorrectStroke?: (d: { mistakesOnStroke: number }) => void;
+  /** `missingHook` is set when the stroke was let through without its hook after a few tries. */
+  onCorrectStroke?: (d: QuizMistake) => void;
   onComplete?: (d: QuizComplete) => void;
 }
 

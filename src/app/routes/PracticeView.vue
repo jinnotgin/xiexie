@@ -184,11 +184,13 @@ function onWriterReady(w: Writer) {
     onMistake: d => {
       c.mistakes++;
       shakeStage();
-      if (d.mistakesOnStroke >= 3) setMomo("hmm", "Watch the stroke light up, then draw it the same way.", { tone: "nudge" });
+      if (d.missingHook) setMomo("hmm", LINES.missingHook[d.missingHook], { tone: "nudge" });
+      else if (d.mistakesOnStroke >= 3) setMomo("hmm", "Watch the stroke light up, then draw it the same way.", { tone: "nudge" });
       else setMomo("hmm", pick(LINES.mistake));
     },
     // One slip put right only gets Momo's smile back; a word of cheer is for a stroke that took a few tries.
     onCorrectStroke: d => {
+      if (d.missingHook) { setMomo("happy", LINES.hookForgiven[d.missingHook], { tone: "nudge" }); return; }
       if (momo.mood !== "hmm") return;
       if (d.mistakesOnStroke >= 2) setMomo("happy", pick(LINES.back));
       else momo.mood = "happy";
