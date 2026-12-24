@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PARTS, nextPart, partsFor, sharesFor, stepAt, sunFor, type Growth } from "../../src/lib/world";
+import { PARTS, THINGS, grownSince, nextPart, partsFor, sharesFor, stepAt, sunFor, thingsFor, type Growth } from "../../src/lib/world";
 import { LEVELS } from "../../src/data/levels";
 import { wordsIn } from "../../src/data/words";
 
@@ -43,5 +43,27 @@ describe("landscape", () => {
     expect(nextPart(at(240))).toBeNull();
     const n = nextPart(at(12))!;
     expect(partsFor(at(12 + n.words))).toBe(partsFor(at(12)) + 1);
+  });
+  it("brings something new in each of the first four rounds of new words", () => {
+    for (const L of LEVELS) {
+      const total = wordsIn(L.id).length;
+      for (const n of [10, 20, 30, 40]) expect(grownSince(at(n - 10, total), at(n, total)).length, `${L.id} ${n}`).toBeGreaterThan(0);
+    }
+  });
+  it("grows things in order in each spot, and has them all by the end of the level", () => {
+    for (const L of LEVELS) {
+      const total = wordsIn(L.id).length;
+      for (const spot of new Set(THINGS.map(t => t.spot))) {
+        const steps = THINGS.filter(t => t.spot === spot).map(t => t.at(total));
+        steps.forEach((s, i) => { expect(s).toBeLessThanOrEqual(total); if (i) expect(s).toBeGreaterThan(steps[i - 1]); });
+      }
+      expect(Object.values(thingsFor(at(total, total))).map(t => t.id).sort()).toEqual(["lanterns", "lotus", "pagoda", "second", "snowcap", "tree"]);
+    }
+  });
+  it("reports only what changed, as it is now, and nothing after a round of review", () => {
+    expect(thingsFor(at(0))).toEqual({});
+    expect(grownSince(at(30), at(40)).map(t => t.id)).toEqual(["tree"]);
+    expect(grownSince(at(50), at(90)).map(t => t.id)).toEqual(["pagoda"]);
+    expect(grownSince(at(40), at(40))).toEqual([]);
   });
 });

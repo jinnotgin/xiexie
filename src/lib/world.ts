@@ -29,6 +29,38 @@ export const sharesFor = (g: Growth) => PARTS.map((_, i) => {
   return Math.min(1, Math.max(0, (g.written - from) / Math.max(1, to - from)));
 });
 
+/** Words needed to be some way (0 to 1) into the part after the k-th. */
+const into = (k: number, f: number, total: number) => Math.round(stepAt(k, total) + f * (stepAt(k + 1, total) - stepAt(k, total)));
+
+/** Things that come up in the view. There are only a few spots, and a later thing takes the place of the one before it. */
+export const THINGS = [
+  { id: "bud",      spot: "lotus",    at: (t: number) => stepAt(1, t),                             news: "A lotus bud has come up on the water." },
+  { id: "seedling", spot: "tree",     at: (t: number) => Math.min(2 * ROUND, into(1, .5, t)),      news: "A seedling has come up on the shore." },
+  { id: "lotus",    spot: "lotus",    at: (t: number) => Math.min(3 * ROUND, t),                   news: "The lotus has opened." },
+  { id: "tree",     spot: "tree",     at: (t: number) => Math.min(4 * ROUND, stepAt(2, t)),        news: "The seedling is a tree now." },
+  { id: "second",   spot: "second",   at: (t: number) => into(2, .25, t),                          news: "A second tree has grown." },
+  { id: "hut",      spot: "house",    at: (t: number) => into(2, .45, t),                          news: "There is a hut on the hills." },
+  { id: "pagoda",   spot: "house",    at: (t: number) => into(2, .85, t),                          news: "The hut is a pagoda now." },
+  { id: "snow",     spot: "snow",     at: (t: number) => into(3, .5, t),                           news: "Snow has fallen on the mountain." },
+  { id: "snowcap",  spot: "snow",     at: (t: number) => stepAt(4, t),                             news: "The mountain has a cap of snow." },
+  { id: "lantern",  spot: "lanterns", at: (t: number) => into(4, .5, t),                           news: "A lantern is in the sky." },
+  { id: "lanterns", spot: "lanterns", at: (t: number) => stepAt(5, t),                             news: "More lanterns have joined it." },
+] as const;
+export type Thing = (typeof THINGS)[number];
+
+/** What stands in each spot now. */
+export function thingsFor(g: Growth) {
+  const spots: Partial<Record<Thing["spot"], Thing>> = {};
+  for (const t of THINGS) if (g.written && g.written >= t.at(g.total)) spots[t.spot] = t;
+  return spots;
+}
+
+/** What came up or grew between two moments, one for each spot that changed. */
+export function grownSince(from: Growth, to: Growth) {
+  const before = thingsFor(from);
+  return Object.values(thingsFor(to)).filter(t => before[t.spot] !== t);
+}
+
 export function partsFor(g: Growth) {
   let k = 0;
   while (k < PARTS.length && g.written && g.written >= stepAt(k + 1, g.total)) k++;

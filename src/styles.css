@@ -5,6 +5,8 @@
   --square:#fffdf8; --grid:#d3ddd6; --trace:#9dbab4; --marker:#f3b04a; --seal:#c62f2a; --jade:#2f7d5b; --on-jade:#fff; --scrim:#25253f66;
   --sky:#f5f3ea; --sky-top:#d9e9ec; --sky-low:#fbe9cc; --sun:#f6c863; --water:#e8ece2; --water-on:#cfe6dc; --tint:#eef3ec;
   --peaks:#a7b7d1; --hills:#7db5a2; --near:#2f8580; --momo:#25253f; --momo-rim:#25253f; --hull:#c07f48; --cloud:#ffffff; --tree:#1d5f5b; --petal:#ef8f86; --roofwall:#fff4e2;
+  /* Boxes that sit on the landscape. In the dark they need to be lighter than a card to stand out from it. */
+  --raised:var(--card); --word:color-mix(in srgb,var(--card) 60%,transparent);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
@@ -13,6 +15,7 @@
   --square:#2a2c69; --grid:#4a4c93; --trace:#8f8ddb; --marker:#f6b545; --seal:#e2503f; --jade:#62c193; --on-jade:#10231b; --scrim:#07081fb3;
   --sky:#15163a; --sky-top:#14153c; --sky-low:#3d4490; --sun:#f8ebc4; --water:#111231; --water-on:#1b2a5c; --tint:#2f3172;
   --peaks:#5b64b0; --hills:#3f6c9e; --near:#1f4a70; --momo:#0b0c24; --momo-rim:#a9a8e6; --hull:#c98f45; --cloud:#2c2e6e; --tree:#3a7d92; --petal:#f0a3b4; --roofwall:#f6d58e;
+  --raised:#373a80; --word:#373a80;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
@@ -21,6 +24,7 @@
   --square:#2a2c69; --grid:#4a4c93; --trace:#8f8ddb; --marker:#f6b545; --seal:#e2503f; --jade:#62c193; --on-jade:#10231b; --scrim:#07081fb3;
   --sky:#15163a; --sky-top:#14153c; --sky-low:#3d4490; --sun:#f8ebc4; --water:#111231; --water-on:#1b2a5c; --tint:#2f3172;
   --peaks:#5b64b0; --hills:#3f6c9e; --near:#1f4a70; --momo:#0b0c24; --momo-rim:#a9a8e6; --hull:#c98f45; --cloud:#2c2e6e; --tree:#3a7d92; --petal:#f0a3b4; --roofwall:#f6d58e;
+  --raised:#373a80; --word:#373a80;
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -57,10 +61,11 @@ a{color:inherit;text-underline-offset:3px}
 /* ---------- The view ---------- */
 .scene{--horizon:60svh;position:relative;min-height:calc(100svh - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
 .view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw) calc(-24px - env(safe-area-inset-bottom,0px));overflow:hidden}
-/* Colour spreads out from the middle, where the boat is, with a soft edge; the sky's rises from the horizon.
-   At a full share the soft edges are past the sides. */
-.view .spread{position:absolute;inset:0;--size:calc(var(--share)*170%) 100%;-webkit-mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent) center/var(--size) no-repeat;mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent) center/var(--size) no-repeat;transition:-webkit-mask-size 1.8s ease,mask-size 1.8s ease}
-.view .spread.up{--size:100% calc(var(--share)*170%);-webkit-mask-image:linear-gradient(transparent,#000 40%);mask-image:linear-gradient(transparent,#000 40%);-webkit-mask-position:bottom;mask-position:bottom}
+/* Colour spreads out from the middle, where the boat is, and the sky's rises from the horizon. Each --t is how
+   coloured the view is that far out (50 is the edge), so the fade is wide and there's never a line where it stops. */
+@property --share{syntax:"<number>";inherits:true;initial-value:0}
+.view .spread{position:absolute;inset:0;transition:--share 2s ease;--t0:clamp(0,(var(--share)*105 - 0)/55,1);--t10:clamp(0,(var(--share)*105 - 10)/55,1);--t20:clamp(0,(var(--share)*105 - 20)/55,1);--t30:clamp(0,(var(--share)*105 - 30)/55,1);--t40:clamp(0,(var(--share)*105 - 40)/55,1);--t50:clamp(0,(var(--share)*105 - 50)/55,1);--fade:linear-gradient(90deg,rgb(0 0 0/calc(var(--t50)*var(--t50)*(3 - 2*var(--t50)))) 0%,rgb(0 0 0/calc(var(--t40)*var(--t40)*(3 - 2*var(--t40)))) 10%,rgb(0 0 0/calc(var(--t30)*var(--t30)*(3 - 2*var(--t30)))) 20%,rgb(0 0 0/calc(var(--t20)*var(--t20)*(3 - 2*var(--t20)))) 30%,rgb(0 0 0/calc(var(--t10)*var(--t10)*(3 - 2*var(--t10)))) 40%,rgb(0 0 0/calc(var(--t0)*var(--t0)*(3 - 2*var(--t0)))) 50%,rgb(0 0 0/calc(var(--t10)*var(--t10)*(3 - 2*var(--t10)))) 60%,rgb(0 0 0/calc(var(--t20)*var(--t20)*(3 - 2*var(--t20)))) 70%,rgb(0 0 0/calc(var(--t30)*var(--t30)*(3 - 2*var(--t30)))) 80%,rgb(0 0 0/calc(var(--t40)*var(--t40)*(3 - 2*var(--t40)))) 90%,rgb(0 0 0/calc(var(--t50)*var(--t50)*(3 - 2*var(--t50)))) 100%);-webkit-mask:var(--fade);mask:var(--fade)}
+.view .spread.up{--fade:linear-gradient(rgb(0 0 0/calc(var(--t50)*var(--t50)*(3 - 2*var(--t50)))) 0%,rgb(0 0 0/calc(var(--t40)*var(--t40)*(3 - 2*var(--t40)))) 20%,rgb(0 0 0/calc(var(--t30)*var(--t30)*(3 - 2*var(--t30)))) 40%,rgb(0 0 0/calc(var(--t20)*var(--t20)*(3 - 2*var(--t20)))) 60%,rgb(0 0 0/calc(var(--t10)*var(--t10)*(3 - 2*var(--t10)))) 80%,rgb(0 0 0/calc(var(--t0)*var(--t0)*(3 - 2*var(--t0)))) 100%)}
 .view .sky{position:relative;height:var(--horizon);background:linear-gradient(var(--sky) 20%,color-mix(in srgb,var(--sky-low) 42%,var(--sky)))}
 .view .sky svg{left:50%;width:calc(var(--horizon)*2);translate:-50% 0}
 .view .sky i{background:linear-gradient(var(--sky-top) 25%,var(--sky-low))}
@@ -84,13 +89,28 @@ a{color:inherit;text-underline-offset:3px}
 .view .cloud.slow{animation-duration:38s;animation-direction:alternate-reverse}
 .view .birds{fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;opacity:.5;animation:sail 17s ease-in-out infinite alternate}
 @keyframes sail{from{transform:translateX(-22px)}to{transform:translateX(26px)}}
-.view .extra{opacity:0;transform:translateY(8px);transition:opacity 1.2s .9s ease,transform 1.2s .9s ease}
-.view .extra.on{opacity:1;transform:none}
+/* Things pop up from the ground; what they replace goes just before. */
+.view .thing{transform:scale(0);transform-box:fill-box;transform-origin:50% 100%;transition:transform .2s .8s ease-in}
+.view .thing.on{transform:none;transition:transform .6s .95s cubic-bezier(.34,1.56,.64,1)}
+/* A low view is drawn smaller than the boat, so the trees stand further out, clear of it. */
+#summary .shore{translate:-80px}
+@media (max-width:350px){.view .lotus{translate:-34px}}
+.view .snow{fill:color-mix(in srgb,#fff 72%,var(--peaks));opacity:0;transform:translateY(-16px);transition:opacity 1s .9s ease,transform 1s .9s ease}
+.view .snow.on{opacity:1}
+.view .snow.low{transform:none}
+/* The soft light behind whatever is new. One halo comes on and stays; two more drift out from it in turn, half a
+   beat apart, so light keeps radiating and never blinks. */
+#glow stop{stop-color:var(--marker)}
+.view .glow circle{fill:url(#glow);opacity:0;transform-box:fill-box;transform-origin:center;animation:radiate 5s 1.4s linear infinite}
+.view .glow circle:first-child{opacity:.6;transform:scale(.72);animation:appear 1.6s 1.1s ease both}
+.view .glow circle:last-child{animation-delay:3.9s}
+.view .glow.wide{opacity:.6}
+@keyframes radiate{0%{opacity:0;transform:scale(.45)}50%{opacity:.5}100%{opacity:0;transform:scale(1.15)}}
 .view .roof{fill:var(--seal)}
 .view .wall{fill:var(--roofwall)}
 .view .trees{fill:var(--tree)}
 .view .lanterns{fill:var(--marker)}
-.view .lanterns .glow{opacity:.22}
+.view .lanterns .shine{opacity:.22}
 .view .lanterns .rim{fill:var(--hull)}
 .view .pad{fill:var(--near)}
 .view .petal{fill:var(--petal)}
@@ -100,7 +120,7 @@ a{color:inherit;text-underline-offset:3px}
 .scene .mark{white-space:nowrap;display:flex;align-items:center;gap:10px;font:700 1.45rem/1 Gabarito,Figtree,sans-serif;letter-spacing:-.01em}
 .mark img{display:block}
 .me{display:flex;gap:8px}
-.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:none;border-radius:99px;background:var(--card);box-shadow:0 1px 5px var(--hair);font-weight:700;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:none;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair);font-weight:700;white-space:nowrap}
 #you .icon:first-child{color:var(--hull)}
 .pill .cloud{color:var(--good);margin-left:4px}
 /* Momo's boat rides just below the horizon. */
@@ -118,7 +138,7 @@ a{color:inherit;text-underline-offset:3px}
 @keyframes hop{30%{transform:translateY(-14px)}60%{transform:none}80%{transform:translateY(-4px)}}
 .announcement{display:contents}
 .speech::after{content:"";position:absolute;left:50%;bottom:-6px;width:14px;height:14px;margin-left:-7px;border-radius:0 0 4px;background:inherit;transform:rotate(45deg)}
-.speech{word-break:keep-all;position:absolute;bottom:calc(100% + 10px);width:max-content;max-width:min(270px,80vw);padding:9px 16px;border-radius:18px;background:var(--card);font-weight:600;line-height:1.35;text-align:center;text-wrap:balance}
+.speech{word-break:keep-all;position:absolute;bottom:calc(100% + 10px);width:max-content;max-width:min(270px,80vw);padding:9px 16px;border-radius:18px;background:var(--raised);font-weight:600;line-height:1.35;text-align:center;text-wrap:balance}
 .offer{display:grid;grid-template-columns:auto auto;justify-content:center;gap:10px 8px;max-width:none;padding:12px 16px 14px;white-space:nowrap}
 .offer p{grid-column:1/-1}
 .offer .btn{min-height:44px;padding:0 16px;font-size:1rem}
@@ -128,12 +148,12 @@ a{color:inherit;text-underline-offset:3px}
 #home #start{margin-top:4px}
 /* The two choices behind a round, always readable from home. */
 .setup{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
-.setup button{position:relative;min-width:0;padding:13px 12px 13px 16px;border:none;border-radius:22px;background:var(--card);box-shadow:0 2px 10px var(--hair);text-align:left;line-height:1.3;transition:transform .12s ease-out}
+.setup button{position:relative;min-width:0;padding:13px 12px 13px 16px;border:none;border-radius:22px;background:var(--raised);box-shadow:0 2px 10px var(--hair);text-align:left;line-height:1.3;transition:transform .12s ease-out}
 .setup button:active{transform:scale(.98)}
 .setup small,.setup .more{display:block;color:var(--soft);font-size:.84rem}
 .setup strong{display:block;margin:1px 0;font:700 1.12rem/1.3 Gabarito,Figtree,sans-serif}
 .setup .icon{position:absolute;right:12px;top:14px;color:var(--accent)}
-.notice{position:relative;z-index:1;align-self:center;margin-top:8px;border-radius:99px;background:var(--card);box-shadow:0 1px 5px var(--hair);color:var(--miss);white-space:normal}
+.notice{position:relative;z-index:1;align-self:center;margin-top:8px;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair);color:var(--miss);white-space:normal}
 #splash .deck{gap:16px;padding-bottom:28px}
 .loadbar{width:200px;height:6px;border-radius:9px;background:var(--hair);overflow:hidden}
 .loadbar span{display:block;height:100%;border-radius:9px;background:var(--accent);transition:width .2s}
@@ -215,7 +235,7 @@ button.row:active{opacity:.6}
 .steps small{display:block;text-wrap:balance;color:var(--soft);font-size:.88rem;font-weight:500}
 .steps .icon{width:24px;height:24px;color:var(--soft)}
 #reset{color:var(--soft)}
-#open-library{padding:0 20px;border-radius:99px;background:var(--card);box-shadow:0 1px 5px var(--hair)}
+#open-library{padding:0 20px;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair)}
 .credit{display:flex;justify-content:space-between;margin-top:4px;color:var(--soft);font-size:.82rem}
 .sync-compare{display:grid;grid-template-columns:1fr 1fr;margin:18px 0;font:700 1.3rem/1.4 Gabarito,sans-serif}
 .sync-compare small{display:block;color:var(--soft);font:500 .9rem Figtree,sans-serif}
@@ -305,18 +325,20 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 
 /* ---------- Summary ---------- */
 #summary{--horizon:36svh}
-#summary .water svg{display:none}   /* the words written sit here */
+#summary .water svg:not(.bloom),#summary .bloom :is(.ripple,.far){display:none}   /* the words written sit here */
+#summary .speech.later{animation:appear .5s 3s ease both}   /* Momo lets you see what's new first */
+@keyframes appear{from{opacity:0}}
 /* Fills the screen: words centred in the water, buttons always at the bottom. Boat rides in front of the confetti. */
 #summary .boat{z-index:31}
 #summary .deck{flex:1;display:flex;flex-direction:column;align-items:center;margin-top:0;padding-top:calc(var(--horizon) + 4px)}
 #summary header{position:absolute;inset:0 0 auto;justify-content:center}
 #summary h1.partial{text-indent:0;font:700 1.6rem Gabarito,sans-serif}
 #summary h1{font-size:clamp(2rem,6svh,3rem);text-indent:.45em}
-.news{font:700 1.3rem/1.3 Gabarito,Figtree,sans-serif;text-wrap:balance}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}   /* for screen readers */
 /* An even grid, so every word has its own space: five to a row, three on phones. */
 .wall{--per:5;list-style:none;width:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:auto 0;padding:18px 0 14px}
 /* A faint tile each, like a lighter patch of water, so one word is clearly not part of the next. */
-.wall li{--cell:calc((100% - (var(--per) - 1)*10px)/var(--per));flex:0 0 var(--cell);min-width:0;padding:clamp(8px,1.5svh,14px) 4px;border-radius:18px;background:color-mix(in srgb,var(--card) 60%,transparent)}
+.wall li{--cell:calc((100% - (var(--per) - 1)*10px)/var(--per));flex:0 0 var(--cell);min-width:0;padding:clamp(8px,1.5svh,14px) 4px;border-radius:18px;background:var(--word)}
 .wall .long{flex-basis:calc(var(--cell)*2 + 10px)}
 @media (max-width:560px){.wall{--per:3}}
 .wall .han{display:block;font-size:2.1rem;line-height:1.2;white-space:nowrap}
@@ -439,6 +461,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   .stamp{width:66px;height:66px;font-size:32px;gap:1px}
   .stamp small{font-size:10.5px}
   #summary{--horizon:150px}
+  .scene .view .shore{translate:-130px}
   .foot{position:static;background:none}
   #summary :is(.birds,.lanterns){display:none}
   /* Everything on one screen: Momo talks to the side, and the choices share a row with Start. */

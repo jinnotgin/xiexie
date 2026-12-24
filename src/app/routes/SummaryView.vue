@@ -5,7 +5,7 @@ import type { Grade, Result } from "../../types";
 import { STAMPS, noteKind } from "../../lib/srs";
 import { confetti } from "../../lib/dom";
 import { LINES, pick } from "../../lib/momo";
-import { PARTS, nextPart, partsFor } from "../../lib/world";
+import { PARTS, grownSince, nextPart, partsFor } from "../../lib/world";
 import Landscape from "../../components/Landscape.vue";
 import Momo from "../../components/Momo.vue";
 import { install } from "../../lib/install";
@@ -54,13 +54,15 @@ const fromLibrary = computed(() => router.resolve(session.returnTo).name === "li
 const again = () => fromLibrary.value ? startSession(session.queue.slice(0, session.total)) : startSession();
 
 
-// What this round did to the valley: it opens as it was when the round began, then the new colour washes in.
+// What this round did to the valley: it opens as it was when the round began, then the new colour washes in
+// and anything new glows. The same news in words is for screen readers.
 const now = learner.growth(session.before?.level);
 const gained = session.before ? PARTS.slice(partsFor(session.before), partsFor(now)) : [];
+const grown = session.before ? grownSince(session.before, now) : [];
 const coming = nextPart(now);
 const news = computed(() => {
   if (!session.counts) return "";
-  if (gained.length) return gained[gained.length - 1].back;
+  if (gained.length || grown.length) return [...gained.map(p => p.back), ...grown.map(t => t.news)].join(" ");
   if (now.written === session.before?.written) return "";
   return coming ? `Colour is reaching ${coming.name}. ${coming.words} new word${coming.words > 1 ? "s" : ""} to go.` : "";
 });
@@ -79,9 +81,9 @@ onBeforeUnmount(() => burst?.remove());
   <section id="summary" class="scene">
     <Landscape :growth="now" :from="session.before" />
     <header><h1 :class="complete ? 'han' : 'partial'" id="sum-title">{{ title }}</h1></header>
-    <div class="boat"><p class="speech">{{ line }}</p><Momo :mood="gained.length || allPerfect ? 'wow' : 'happy'" /><i></i></div>
+    <div class="boat"><p :class="['speech', { later: news }]">{{ line }}</p><Momo :mood="grown.length || allPerfect ? 'wow' : 'happy'" /><i></i></div>
     <div class="deck">
-      <p v-if="news" class="news" id="sum-news">{{ news }}</p>
+      <p v-if="news" class="unseen" id="sum-news">{{ news }}</p>
       <p class="note" id="sum-sub">{{ tally }}{{ session.counts ? "" : ". Practice only, so your progress stays as it was." }}</p>
       <ul class="wall" id="wall">
         <li v-for="r in list" :key="r.word.id" :class="[r.grade, { long: r.word.w.length > 2 }]">
