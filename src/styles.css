@@ -119,6 +119,9 @@ a{color:inherit;text-underline-offset:3px}
 .announcement{display:contents}
 .speech::after{content:"";position:absolute;left:50%;bottom:-6px;width:14px;height:14px;margin-left:-7px;border-radius:0 0 4px;background:inherit;transform:rotate(45deg)}
 .speech{word-break:keep-all;position:absolute;bottom:calc(100% + 10px);width:max-content;max-width:min(270px,80vw);padding:9px 16px;border-radius:18px;background:var(--card);font-weight:600;line-height:1.35;text-align:center;text-wrap:balance}
+.offer{display:grid;grid-template-columns:auto auto;justify-content:center;gap:10px 8px;max-width:none;padding:12px 16px 14px;white-space:nowrap}
+.offer p{grid-column:1/-1}
+.offer .btn{min-height:44px;padding:0 16px;font-size:1rem}
 .deck{margin-top:auto;display:grid;gap:8px;justify-items:center;text-align:center}
 #home{--horizon:56svh}
 #home .deck{gap:14px}
@@ -198,8 +201,19 @@ button.row:active{opacity:.6}
 .sync-text strong{display:block;font-weight:700}
 .sync-text small{display:block;color:var(--soft);font-size:.92rem;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
 .sync-text .sync-who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.install-tip{padding:0 14px 14px 48px;color:var(--soft);font-size:.95rem}
-.install-tip .icon{vertical-align:-.25em}
+/* Putting the app on an iPhone home screen: a small Safari bar with the first button lit, then the steps. */
+.safari-bar{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:.9rem}
+.safari-bar i,.safari-bar p{height:44px;border-radius:99px;background:var(--tint);display:grid;place-items:center}
+.safari-bar i{flex:none;width:44px}
+.safari-bar p{flex:1;min-width:0;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:0 14px 0 5px}
+.safari-bar p span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.safari-bar b{display:grid;place-items:center;width:42px;height:34px;border-radius:99px;background:var(--marker);color:#25253f;font-size:1.05rem}
+.steps{counter-reset:step;list-style:none;margin:0;padding:0;border-radius:20px;background:var(--tint)}
+.steps li{counter-increment:step;display:grid;grid-template-columns:28px minmax(0,1fr) 24px;align-items:center;gap:12px;min-height:62px;padding:9px 14px;font-weight:600;line-height:1.35}
+.steps li + li{border-top:1px solid var(--hair)}
+.steps li::before{content:counter(step);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:.9rem}
+.steps small{display:block;text-wrap:balance;color:var(--soft);font-size:.88rem;font-weight:500}
+.steps .icon{width:24px;height:24px;color:var(--soft)}
 #reset{color:var(--soft)}
 #open-library{padding:0 20px;border-radius:99px;background:var(--card);box-shadow:0 1px 5px var(--hair)}
 .credit{display:flex;justify-content:space-between;margin-top:4px;color:var(--soft);font-size:.82rem}
@@ -313,22 +327,6 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .dock{width:100%;display:flex;flex-direction:row-reverse;align-items:center;gap:8px}
 .dock .big{flex:1}
 .dock .quiet{flex:none;min-height:62px;white-space:nowrap}
-/* Above the actions, which are held at the bottom, so the offer never shifts a button. */
-.install-banner{width:100%;max-width:420px;margin:0 auto;box-shadow:0 6px 24px var(--hair);display:flex;align-items:center;gap:12px;padding:12px 4px 12px 14px;border-radius:22px;background:var(--card);text-align:left}
-.install-banner img{border-radius:11px;flex:none}
-.install-banner div{flex:1;min-width:0;font-size:.92rem;line-height:1.35}
-.install-banner strong{font-size:1rem}
-.install-banner p b{white-space:nowrap}
-.install-banner .key .icon{vertical-align:-.25em}
-.install-banner .btn{min-height:44px;padding:0 1em}
-@media (max-width:400px){
-  .install-banner{gap:6px;padding:10px 2px 10px 10px}
-  .install-banner .btn{padding:0 .7em}
-  .install-banner img{width:36px;height:36px}
-}
-.install-banner-enter-active,.install-banner-leave-active{transition:opacity .25s,transform .3s cubic-bezier(.25,1,.5,1)}
-.install-banner-enter-from,.install-banner-leave-to{opacity:0;transform:translateY(-24px)}
-
 /* ---------- All words ---------- */
 #library .topbar{position:sticky;top:0;z-index:5;margin:calc(-16px - env(safe-area-inset-top,0px)) -24px 0;padding:calc(env(safe-area-inset-top,0px) + 8px) 24px 8px;background:var(--paper)}
 .lib-title{font-size:2rem;margin:8px 0 16px}
@@ -409,6 +407,9 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 }
 @media (max-width:350px){
   .next-up{padding-inline:11px}
+  .modal.bottom h2{font-size:1.2rem}
+  .steps li{gap:10px;padding-inline:12px;font-size:.94rem}
+  .offer{padding-inline:12px;font-size:1rem}
   .stats dt{font-size:.8rem}
   .scene .mark{font-size:1.1rem;gap:6px}
   .mark img{width:28px;height:28px}
@@ -436,12 +437,12 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   .stamp small{font-size:10.5px}
   #summary{--horizon:150px}
   .foot{position:static;background:none}
-  .foot .install-banner{order:1}
   #summary :is(.birds,.lanterns){display:none}
   /* Everything on one screen: Momo talks to the side, and the choices share a row with Start. */
   main:has(#home){max-width:760px}
   #home{--horizon:min(186px,100svh - 180px)}
   #home .speech{bottom:auto;top:4px;left:calc(100% - 8px);max-width:min(280px,calc(50vw - 62px));padding-inline:14px}
+  #home .offer{top:0;max-width:none;gap:6px 8px;padding:9px 12px;font-size:.95rem}
   #home .speech::after{left:-6px;bottom:auto;top:calc(50% - 7px);margin:0}
   #home .deck{grid-template-columns:2fr 1fr;gap:16px 10px}
   #home #start{height:100%;margin:0;border-radius:22px}

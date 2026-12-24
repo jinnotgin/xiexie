@@ -19,6 +19,7 @@ import { useProgressStore } from "../../stores/progress";
 import { useAccountStore } from "../../features/account/stores/account";
 import { cloudError } from "../../features/account/lib/cloud";
 import { ask, tell } from "../../lib/dialog";
+import { askAnswered, askDue, install, promptInstall } from "../../lib/install";
 import { useStartSession } from "../../features/practice/composables/useStartSession";
 import { useTimers } from "../../composables/useTimers";
 import Momo from "../../components/Momo.vue";
@@ -28,6 +29,7 @@ import LevelPicker from "../../components/LevelPicker.vue";
 import GoogleMark from "../../components/GoogleMark.vue";
 import Icon from "../../components/Icon.vue";
 import InstallButton from "../../components/InstallButton.vue";
+import InstallSteps from "../../components/InstallSteps.vue";
 import StylePicker from "../../features/practice/components/StylePicker.vue";
 import WarmupSheet from "../../features/practice/components/WarmupSheet.vue";
 
@@ -52,6 +54,21 @@ async function warmupChose(strict: boolean) {
 const said = ref("");
 const greeting = computed(() => pick(learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
 const speech = computed(() => said.value || greeting.value);
+// Back home after a finished round, Momo may offer to go on the home screen. Starting another round leaves it for next time.
+const offer = ref(askDue());
+const offering = computed(() => offer.value && install.mode !== null && !said.value);
+function declineOffer() {
+  offer.value = false;
+  askAnswered("later");
+  react(LINES.notNow);
+}
+function acceptOffer() {
+  offer.value = false;
+  if (install.mode === "prompt") return promptInstall();
+  askAnswered("steps");
+  sheet.value = "install";
+}
+onBeforeUnmount(() => { if (offering.value || !offer.value) install.roundDone = false; });
 // Momo's loading lines take turns while the splash is up.
 const loadingLine = ref(pick(LINES.loading));
 const loadingTurn = setInterval(() => { if (ready.value) clearInterval(loadingTurn); else loadingLine.value = pick(LINES.loading); }, 2200);
@@ -77,7 +94,7 @@ const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0
 const dueCount = computed(() => learner.due().length);
 
 // Everything that isn't "write" lives in a sheet: one for the level, one for the writing style, one for progress.
-const sheet = ref<"level" | "mode" | "you" | null>(null);
+const sheet = ref<"level" | "mode" | "you" | "install" | null>(null);
 
 // After a reset, sign-in or sign-out, show Momo, who says what just happened.
 const timers = useTimers();
@@ -227,7 +244,12 @@ async function signOut() {
     </header>
     <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
     <div class="boat">
-      <div role="status" class="announcement"><Transition name="line" mode="out-in"><p :key="speech" class="speech" id="home-bubble">{{ speech }}</p></Transition></div>
+      <div role="status" class="announcement"><Transition name="line" mode="out-in"><p v-if="!offering" :key="speech" class="speech" id="home-bubble">{{ speech }}</p></Transition></div>
+      <div v-if="offering" class="speech offer" id="install-offer" role="group" aria-labelledby="offer-text">
+        <p id="offer-text">Want to keep me on your phone?</p>
+        <button class="btn" @click="declineOffer">Not now</button>
+        <button class="btn primary" @click="acceptOffer">{{ install.mode === "prompt" ? "Install" : "Show me how" }}</button>
+      </div>
       <button class="poke" aria-label="Say hi to Momo" @click="react(LINES.poke)">
         <Momo :class="{ cheer: celebrating }" :key="'momo' + fresh" id="momo-big" :mood="celebrating ? 'wow' : 'happy'" />
       </button><i></i>
@@ -284,7 +306,7 @@ async function signOut() {
               <button v-else class="btn google small" id="sign-in" aria-label="Sign in with Google" :disabled="account.state === 'busy'" @click="signIn"><GoogleMark />Sign in</button>
             </template>
           </div>
-          <InstallButton />
+          <InstallButton @steps="sheet = 'install'" />
           <button class="row" id="reset" @click="reset"><Icon name="reset" />Reset progress</button>
         </div>
         <footer class="credit">
@@ -292,6 +314,8 @@ async function signOut() {
           <a v-if="buildCommit" href="https://github.com/jinnotgin/xiexie" target="_blank" rel="noopener" title="Build commit · source on GitHub">{{ buildCommit }}</a>
         </footer>
       </BottomSheet>
+
+      <InstallSteps v-else-if="sheet === 'install'" @close="sheet = null" />
     </Transition>
     <WarmupSheet v-if="warmup" @choose="warmupChose" @close="warmup = false" />
   </section>

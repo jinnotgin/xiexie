@@ -39,7 +39,7 @@ export interface Events {
   practice_word_skipped: Record<string, never>;
   library_word_opened: { level: string; word_status: string; opened_from_search: boolean };
   progress_reset: { reset_scope: "account" | "device" };
-  /** The home-screen banner shown after a round. */
+  /** "Not now" to Momo's offer to go on the home screen. */
   install_banner_dismissed: { platform: "ios" | "prompt" };
   install_prompt_answered: { outcome: "accepted" | "dismissed" };
   account_signed_out: Record<string, never>;

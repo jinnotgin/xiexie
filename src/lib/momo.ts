@@ -25,6 +25,10 @@ export const LINES = {
     "All cleared. Fresh page, fresh ink!",
     "Done, everything's reset. Like the first day of school."
   ],
+  notNow: [
+    "No problem. I'll be right here.",
+    "Can, can. Another time.",
+  ],
   signedIn: [
     "Signed in! Your progress now follows you to every device.",
     "Welcome back! Your words are safe in your Google account.",

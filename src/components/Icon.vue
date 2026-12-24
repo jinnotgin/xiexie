@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Small line icons drawn in the current text colour, with the same rounded weight as the app's borders. */
-defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "undo" | "reset" | "clear" | "down" | "words" | "close" | "back" | "search" }>();
+defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "menu" | "tabs" | "chevron" | "undo" | "reset" | "clear" | "down" | "words" | "close" | "back" | "search" }>();
 </script>
 
 <template>
@@ -40,6 +40,9 @@ defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "insta
       <path d="M9 14 4 9l5-5" />
       <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
     </template>
+    <template v-else-if="name === 'menu'"><path d="M5 7.500h14M5 12.500h14M5 17.500h8" /></template>
+    <template v-else-if="name === 'tabs'"><rect x="4" y="8" width="12" height="12" rx="3" /><path d="M8.500 4.500H17A3 3 0 0 1 20 7.500V15.500" /></template>
+    <template v-else-if="name === 'chevron'"><path d="m14.500 6-6 6 6 6" /></template>
     <template v-else-if="name === 'reset'">
       <path d="M4.2 13.5a8 8 0 1 0 1.900-6.700L4 9" />
       <path d="M4 4v5h5" />

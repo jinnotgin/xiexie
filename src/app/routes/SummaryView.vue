@@ -8,7 +8,7 @@ import { LINES, pick } from "../../lib/momo";
 import { PARTS, nextPart, partsFor } from "../../lib/world";
 import Landscape from "../../components/Landscape.vue";
 import Momo from "../../components/Momo.vue";
-import InstallBanner from "../../components/InstallBanner.vue";
+import { install } from "../../lib/install";
 import { useProgressStore } from "../../stores/progress";
 import { useSessionStore } from "../../features/practice/stores/session";
 import { useStartSession } from "../../features/practice/composables/useStartSession";
@@ -65,9 +65,8 @@ const news = computed(() => {
   return coming ? `${coming.words} more new word${coming.words > 1 ? "s" : ""} to colour ${coming.name}.` : "";
 });
 
-// A real round played to the end is the moment to offer the home screen, after the new colour has washed in.
-const finished = session.counts && complete.value && session.results.some(r => r && !r.skipped);
-const bannerDelay = 2400;
+// A real round played to the end is what earns the offer to go on the home screen. Momo makes it back at home.
+if (session.counts && complete.value && session.results.some(r => r && !r.skipped)) install.roundDone = true;
 
 const line = pick(allPerfect.value ? LINES.roundPerfect : perfect.value >= list.value.length / 2 ? LINES.roundGood : LINES.roundHard);
 
@@ -90,7 +89,6 @@ onBeforeUnmount(() => burst?.remove());
         </li>
       </ul>
       <div class="foot">
-      <InstallBanner v-if="finished" :delay="bannerDelay" />
       <div class="dock">
         <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : "Another round" }}</button>
         <button v-if="fromLibrary" class="quiet" id="back-btn" @click="router.push(session.returnTo)">Back to words</button>
