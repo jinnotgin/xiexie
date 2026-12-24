@@ -36,6 +36,8 @@ npm run build        # static site in dist/
 
 The live site is on Firebase Hosting: `npm run build`, then `firebase deploy --only hosting`.
 
+The same build also runs on Cloudflare Pages (`wrangler.jsonc`, `public/_headers`). To try it locally: `npm run build`, then `npm run preview:cloudflare`.
+
 ## Word bank
 
 The word bank in `src/data/words.json` gives you a way to practise each of the app's 3,502 characters:

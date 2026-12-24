@@ -32,7 +32,8 @@ export default defineConfig({
       name: "service-worker",
       apply: "build",
       generateBundle(_, bundle) {
-        const skip = /\.map$|^og-image\.png$/;
+        // _headers and assets/404.html are for Cloudflare Pages, which never serves them as files: precaching either would fail the install.
+        const skip = /\.map$|^og-image\.png$|^_headers$|^assets$/;
         const publicFiles = readdirSync("public").filter(f => !skip.test(f));
         const files = [...Object.keys(bundle), ...publicFiles].filter(f => !skip.test(f) && f !== "index.html");
         const precache = ["./", ...files.sort().map(f => "./" + f)];
