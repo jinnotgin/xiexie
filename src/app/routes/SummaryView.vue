@@ -62,7 +62,7 @@ const news = computed(() => {
   if (!session.counts) return "";
   if (gained.length) return gained[gained.length - 1].back;
   if (now.written === session.before?.written) return "";
-  return coming ? `${coming.words} more new word${coming.words > 1 ? "s" : ""} to colour ${coming.name}.` : "";
+  return coming ? `Colour is reaching ${coming.name}. ${coming.words} new word${coming.words > 1 ? "s" : ""} to go.` : "";
 });
 
 // A real round played to the end is what earns the offer to go on the home screen. Momo makes it back at home.

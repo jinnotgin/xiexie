@@ -1,7 +1,7 @@
 /* =========================================================
    The landscape: misty ink hills over still water. Every new
-   word lifts the sun a little, and now and then another part
-   of the view turns from ink to colour. Worked out from saved
+   word lifts the sun a little and spreads colour a bit further
+   through the next part of the view. Worked out from saved
    progress, so nothing extra is stored. Drawn by Landscape.vue.
    ========================================================= */
 
@@ -17,9 +17,17 @@ export const PARTS = [
   { id: "sky",   name: "the sky",       back: "The whole view is in colour." },
 ] as const;
 
-/** Words needed for the k-th part (k from 1): the very first word colours one, the last takes the whole level. */
+const ROUND = 10;
+
+/** Words needed for all of the k-th part (k from 1): one round colours the first, the last takes the whole level. */
 export const stepAt = (k: number, total: number) =>
-  k <= 1 ? 1 : Math.min(total, Math.max(k, Math.round(total * (k / PARTS.length) ** 2)));
+  k <= 0 ? 0 : k === 1 ? Math.min(total, ROUND) : Math.min(total, Math.round(total * (k / PARTS.length) ** 2));
+
+/** How much of each part is in colour, 0 to 1. The next part fills word by word, so every new word shows. */
+export const sharesFor = (g: Growth) => PARTS.map((_, i) => {
+  const from = stepAt(i, g.total), to = stepAt(i + 1, g.total);
+  return Math.min(1, Math.max(0, (g.written - from) / Math.max(1, to - from)));
+});
 
 export function partsFor(g: Growth) {
   let k = 0;

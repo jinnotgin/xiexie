@@ -57,8 +57,10 @@ a{color:inherit;text-underline-offset:3px}
 /* ---------- The view ---------- */
 .scene{--horizon:60svh;position:relative;min-height:calc(100svh - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
 .view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw) calc(-24px - env(safe-area-inset-bottom,0px));overflow:hidden}
-.view i{position:absolute;inset:0;opacity:0;transition:opacity 1.8s ease}
-.view i.on{opacity:1}
+/* Colour spreads out from the middle, where the boat is, with a soft edge; the sky's rises from the horizon.
+   At a full share the soft edges are past the sides. */
+.view .spread{position:absolute;inset:0;--size:calc(var(--share)*170%) 100%;-webkit-mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent) center/var(--size) no-repeat;mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent) center/var(--size) no-repeat;transition:-webkit-mask-size 1.8s ease,mask-size 1.8s ease}
+.view .spread.up{--size:100% calc(var(--share)*170%);-webkit-mask-image:linear-gradient(transparent,#000 40%);mask-image:linear-gradient(transparent,#000 40%);-webkit-mask-position:bottom;mask-position:bottom}
 .view .sky{position:relative;height:var(--horizon);background:linear-gradient(var(--sky) 20%,color-mix(in srgb,var(--sky-low) 42%,var(--sky)))}
 .view .sky svg{left:50%;width:calc(var(--horizon)*2);translate:-50% 0}
 .view .sky i{background:linear-gradient(var(--sky-top) 25%,var(--sky-low))}
@@ -71,8 +73,6 @@ a{color:inherit;text-underline-offset:3px}
 .view .ink.peaks{fill:var(--peaks)}
 .view .ink.hills{fill:var(--hills);opacity:.42}
 .view .ink.near{fill:var(--near);opacity:.42}
-.view .tint{opacity:0;transition:opacity 1.8s ease}
-.view .tint.on{opacity:1}
 .view .peaks.tint{fill:var(--peaks)}
 .view .hills.tint{fill:var(--hills)}
 .view .near.tint{fill:var(--near)}
@@ -182,8 +182,8 @@ html:has(.modal:not([hidden])){overflow:hidden}
 .next-up p{font-size:clamp(.84rem,4.2vw,1.0625rem)}
 .next-up header span{color:var(--soft);font-size:.92rem}
 .parts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 4px;padding:0;list-style:none}
-.parts li{height:10px;border-radius:9px;background:var(--part);opacity:.25}
-.parts li.on{opacity:1}
+.parts li{height:10px;border-radius:9px;background:color-mix(in srgb,var(--part) 25%,transparent);overflow:hidden}
+.parts i{display:block;height:100%;border-radius:9px;background:var(--part)}
 .parts .water{--part:#6fb7a6}.parts .near{--part:#2f8580}.parts .hills{--part:#7db5a2}.parts .peaks{--part:#a7b7d1}.parts .sky{--part:#f6c863}
 /* Saving, installing and starting over: one list. */
 .rows{border-radius:20px;background:var(--tint)}

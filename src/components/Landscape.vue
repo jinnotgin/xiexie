@@ -4,14 +4,18 @@
  * With `from`, it opens as it was then, and the sun and new colour move to where they are now.
  */
 import { computed, onMounted, ref } from "vue";
-import { PARTS, partsFor, sunFor, type Growth } from "../lib/world";
+import { PARTS, sharesFor, sunFor, type Growth } from "../lib/world";
 
 const props = withDefaults(defineProps<{ growth: Growth | null; from?: Growth | null }>(), { from: null });
 
 const arrived = ref(!props.from);
 onMounted(() => { if (!arrived.value) setTimeout(() => { arrived.value = true; }, 400); });
 const at = computed(() => arrived.value ? props.growth : props.from);
-const on = computed(() => Object.fromEntries(PARTS.map((p, i) => [p.id, !!at.value && i < partsFor(at.value)])));
+const share = computed(() => {
+  const shares = at.value ? sharesFor(at.value) : [];
+  return Object.fromEntries(PARTS.map((p, i) => [p.id, shares[i] ?? 0]));
+});
+const on = computed(() => Object.fromEntries(PARTS.map(p => [p.id, share.value[p.id] === 1])));
 const sunY = computed(() => 505 - 235 * (at.value ? sunFor(at.value) : 0));
 
 // One stretch of each skyline: a start, then curves (two handles and an end). Both ends are level, so it can be
@@ -37,7 +41,7 @@ const RANGES = [
 
 <template>
   <div class="view" aria-hidden="true">
-    <div class="sky"><i :class="{ on: on.sky }"></i>
+    <div class="sky"><i class="spread up" :style="{ '--share': share.sky }"></i>
       <!-- Sized by height only, so the sun and hills sit in the same place at any width. -->
       <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet">
         <defs>
@@ -47,9 +51,13 @@ const RANGES = [
           <mask v-for="r in RANGES" :id="'fade-' + r.id" :key="r.id"><path :d="r.d" :fill="`url(#mist-${r.id})`" /></mask>
         </defs>
         <g class="sun" :style="{ transform: `translateY(${sunY}px)` }"><circle class="halo" cx="785" cy="0" r="92" /><circle class="halo" cx="785" cy="0" r="70" /><circle cx="785" cy="0" r="50" /></g>
-        <g v-for="r in RANGES" :key="r.id" :mask="`url(#fade-${r.id})`">
-          <path :d="r.d" class="base" /><path :d="r.d" :class="['ink', r.id]" /><path :d="r.d" :class="['tint', r.id, { on: on[r.id] }]" />
-        </g>
+      </svg>
+      <!-- Each range is its own layer, and its colour one more on top, so the colour can spread out from Momo's boat. -->
+      <template v-for="r in RANGES" :key="r.id">
+        <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet"><g :mask="`url(#fade-${r.id})`"><path :d="r.d" class="base" /><path :d="r.d" :class="['ink', r.id]" /></g></svg>
+        <div class="spread" :style="{ '--share': share[r.id] }"><svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet"><path :d="r.d" :class="['tint', r.id]" :mask="`url(#fade-${r.id})`" /></svg></div>
+      </template>
+      <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet">
         <!-- Each part that has its colour back also brings something to look at. -->
         <g :class="['extra', { on: on.hills }]"><g transform="translate(-24 14)"><path class="roof" d="M796 432q34-6 34-26q0 20 34 26ZM804 446q26-4 26-12q0 8 26 12Z" /><path class="wall" d="M810 446h40v20h-40ZM814 432h32v6h-32Z" /></g></g>
         <g :class="['extra', 'trees', { on: on.near }]"><path d="M372 584v-22h-16l16-20h-10l16-22 16 22h-10l16 20h-16v22ZM414 590v-16h-12l12-15h-7l12-17 12 17h-7l12 15h-12v16Z" /></g>
@@ -66,7 +74,7 @@ const RANGES = [
         </g>
       </g>
     </svg>
-    <div class="water"><i :class="{ on: on.water }"></i>
+    <div class="water"><i class="spread" :style="{ '--share': share.water }"></i>
       <svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMin meet">
         <path class="ripple" d="M352 34h70M790 26h86M470 74h52M716 84h72M330 112h48M836 120h60" />
         <g :class="['extra', 'lotus', { on: on.water }]">

@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
 import { wordsIn } from "../../data/words";
-import { PARTS, nextPart, partsFor } from "../../lib/world";
+import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
 import { useProgressStore } from "../../stores/progress";
@@ -89,6 +89,7 @@ const LEVEL_KIND: Record<string, string> = { pri: "Primary", sec: "Secondary" };
 const levelTitle = computed(() => levels.value.map(L => LEVEL_KIND[stage.value.id] ? `${LEVEL_KIND[stage.value.id]} ${L.name.replace(/\D/g, "")}` : L.name).join(" + "));
 const levelNote = computed(() => `${levels.value.map(L => L.sub).join(" + ")} · ${learner.meta.levels.flatMap(wordsIn).length} words`);
 const growth = computed(() => learner.growth());
+const shares = computed(() => sharesFor(growth.value));
 const coming = computed(() => nextPart(growth.value));
 const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0);
 const dueCount = computed(() => learner.due().length);
@@ -287,7 +288,7 @@ async function signOut() {
         </dl>
         <section class="next-up" aria-labelledby="level-name">
           <header><h3 id="level-name">{{ levelTitle }}</h3><span id="level-mastered">{{ growth.mastered }} of {{ growth.total }} mastered</span></header>
-          <ol class="parts" aria-hidden="true"><li v-for="(p, i) in PARTS" :key="p.id" :class="[p.id, { on: i < partsFor(growth) }]"></li></ol>
+          <ol class="parts" aria-hidden="true"><li v-for="(p, i) in PARTS" :key="p.id" :class="p.id"><i :style="{ width: shares[i] * 100 + '%' }"></i></li></ol>
           <p v-if="coming"><strong>{{ coming.words }} new word{{ coming.words === 1 ? "" : "s" }}</strong> to colour {{ coming.name }}</p>
           <p v-else>The whole view is in colour!</p>
         </section>
