@@ -264,11 +264,12 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .final-word{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 /* Room is always kept for Momo's line, so nothing below it moves. */
 .says{flex:1 0 auto;min-height:84px;padding:8px 0;display:grid;place-items:center}
-.momo-line{width:calc(66px + 25ch);max-width:100%;display:flex;align-items:center;gap:14px;font-size:1.08rem;font-weight:600;line-height:1.4}
+.momo-line{max-width:100%;display:flex;align-items:center;gap:14px;font-size:1.08rem;font-weight:600;line-height:1.4}
 .momo-line svg{width:52px;height:52px;flex:none}
-#momo-say{flex:1;min-width:0;text-align:left;text-wrap:balance;transition:opacity .15s ease}
-#momo-say[data-fading]{opacity:0}
-.momo-line.pop{animation:pop .3s ease-out}
+/* New words wait a beat, so Momo is out of their way before they show. */
+#momo-say{max-width:25ch;min-width:0;text-align:left;text-wrap:balance;transition:opacity .18s ease .14s}
+#momo-say[data-fading]{opacity:0;transition:opacity .15s ease}
+#momo-say.pop{animation:pop .3s ease-out .1s backwards;transform-origin:0 50%}
 @keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:none;opacity:1}}
 .momo-glyph{font-size:1.3rem;line-height:1;margin:0 3px;color:var(--accent)}
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
@@ -410,6 +411,8 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   .modal.bottom h2{font-size:1.2rem}
   .steps li{gap:10px;padding-inline:12px;font-size:.94rem}
   .offer{padding-inline:12px;font-size:1rem}
+  .momo-line{gap:10px;font-size:.96rem}
+  .momo-line svg{width:46px;height:46px}
   .stats dt{font-size:.8rem}
   .scene .mark{font-size:1.1rem;gap:6px}
   .mark img{width:28px;height:28px}
