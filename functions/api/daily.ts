@@ -16,6 +16,8 @@ export interface Env {
   DB: { prepare(sql: string): Statement; batch<T>(s: Statement[]): Promise<{ results: T[] }[]> };
   /** Players needed before anyone is compared. */
   DAILY_MIN_PLAYERS?: string;
+  /** Other sites that may use this server, separated by spaces. */
+  DAILY_ORIGINS?: string;
 }
 interface Context { request: Request; env: Env }
 
@@ -30,7 +32,17 @@ const refuse = (error: string, status = 400) => json({ error }, status);
 
 const isPlayer = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9]{16,40}$/.test(v);
 
-export async function onRequestGet({ request, env }: Context): Promise<Response> {
+/** Lets the app's other addresses read the reply. Their requests are kept simple, so browsers don't ask first. */
+function shared({ request, env }: Context, res: Response): Response {
+  const origin = request.headers.get("Origin");
+  if (origin && env.DAILY_ORIGINS?.split(" ").includes(origin)) res.headers.set("Access-Control-Allow-Origin", origin);
+  res.headers.set("Vary", "Origin");
+  return res;
+}
+export const onRequestGet = async (c: Context) => shared(c, await today(c));
+export const onRequestPost = async (c: Context) => shared(c, await submit(c));
+
+async function today({ request, env }: Context): Promise<Response> {
   const day = dailyKey();
   const row = await env.DB.prepare("SELECT words FROM daily WHERE day = ?").bind(day).first<{ words: string }>();
   if (!row) return refuse("no-daily", 404);
@@ -42,7 +54,7 @@ export async function onRequestGet({ request, env }: Context): Promise<Response>
   });
 }
 
-export async function onRequestPost({ request, env }: Context): Promise<Response> {
+async function submit({ request, env }: Context): Promise<Response> {
   const text = await request.text();
   if (text.length > MAX_BODY) return refuse("too-big", 413);
   let body: { day?: unknown; player?: unknown; attempts?: unknown };

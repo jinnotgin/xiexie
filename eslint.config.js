@@ -4,7 +4,7 @@ import vue from "eslint-plugin-vue";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist", ".wrangler", "archived", "src/vendor", "public"] },
+  { ignores: ["dist", "dist-firebase", ".wrangler", "archived", "src/vendor", "public"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...vue.configs["flat/essential"],

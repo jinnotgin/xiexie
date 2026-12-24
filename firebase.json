@@ -5,9 +5,12 @@
   },
   "hosting": {
     "site": "xiexie",
-    "public": "dist",
+    "public": "dist-firebase",
+    "predeploy": "npm run build:firebase",
     "ignore": [
       "firebase.json",
+      "_headers",
+      "assets/404.html",
       "**/.*",
       "**/node_modules/**"
     ],

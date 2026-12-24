@@ -143,6 +143,8 @@ dist
 firebase-debug.log
 .DS_Store
 
+dist-firebase/
+
 # Cloudflare
 .wrangler/
 .dev.vars

@@ -18,7 +18,7 @@ interface Saved {
 
 const KEY = "xiexie:daily";
 const KEEP = 60;
-const URL = (import.meta.env.VITE_DAILY_API || "") + "/api/daily";
+const URL = (import.meta.env.VITE_CLOUDFLARE_HOST || "") + "/api/daily";
 
 // getRandomValues, not randomUUID: that one is missing on plain-http addresses like a phone testing over Wi-Fi.
 const newPlayer = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -84,7 +84,8 @@ export const useDailyStore = defineStore("daily", () => {
     if (saved.result) return "ok";
     const attempts = saved.attempts.map(({ ink, shown, skipped }) => ({ ink, shown, skipped }));
     try {
-      const { status: code, body } = await ask({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day: saved.daily!.day, player: saved.player, attempts }) });
+      // Sent as plain text: JSON would make browsers on the old address ask permission first, with a request of its own.
+      const { status: code, body } = await ask({ method: "POST", body: JSON.stringify({ day: saved.daily!.day, player: saved.player, attempts }) });
       if (body?.result) { keep(body.result); return "ok"; }
       return code === 410 ? "late" : "failed";
     } catch { return "failed"; }

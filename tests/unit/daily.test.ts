@@ -114,6 +114,12 @@ describe("daily server", () => {
     expect(JSON.stringify(result)).not.toContain("a".repeat(20));
     expect(JSON.stringify(result)).not.toContain("total");
   });
+  it("answers the app's other addresses and nobody else's", async () => {
+    env.DAILY_ORIGINS = "https://a.example https://b.example";
+    const from = async (Origin: string) => (await onRequestGet({ env, request: { url: "http://x/api/daily", headers: new Headers({ Origin }) } as Request })).headers.get("Access-Control-Allow-Origin");
+    expect(await from("https://b.example")).toBe("https://b.example");
+    expect(await from("https://c.example")).toBeNull();
+  });
   it("gives today's words, and a returning player's result", async () => {
     const get = async (q = "") => (await onRequestGet({ env, request: new Request("http://x/api/daily" + q) })).json() as Promise<{ daily: { words: unknown[]; bonus: { w: string } }; result: DailyResult | null }>;
     expect(await get()).toMatchObject({ daily: { day, bonus: { w: "翠绿" } }, result: null });

@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -16,7 +16,7 @@ function git(cmd: string): string {
 // Stamps the built commit into <meta name="build-commit"> so a deployed page can be traced to its source.
 const commit = (git("rev-parse --short HEAD") || "unknown") + (git("status --porcelain") ? "-dirty" : "");
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Absolute base: with clean URLs a page like /library must still load /assets/..., not /library/assets/...
   base: "/",
   plugins: [
@@ -43,7 +43,7 @@ export default defineConfig({
         const version = hash.digest("hex").slice(0, 12);
         this.emitFile({
           type: "asset", fileName: "sw.js",
-          source: `const VERSION = ${JSON.stringify(version)};\nconst PRECACHE = ${JSON.stringify(precache)};\n` + readFileSync("src/sw.js", "utf8"),
+          source: `const VERSION = ${JSON.stringify(version)};\nconst PRECACHE = ${JSON.stringify(precache)};\nconst HOST = ${JSON.stringify(loadEnv(mode, ".").VITE_CLOUDFLARE_HOST ?? "")};\n` + readFileSync("src/sw.js", "utf8"),
         });
       },
     },
@@ -54,4 +54,4 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts"],
   },
-});
+}));

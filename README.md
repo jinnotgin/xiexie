@@ -1,9 +1,9 @@
 # 写写 Xiě Xiě
 
-[![Xiě Xiě: Momo the ink drop in a little boat on a lake at sunrise, with the tagline: Remember how to write Chinese, one stroke at a time.](public/og-image.png)](https://xiexie.web.app)
+[![Xiě Xiě: Momo the ink drop in a little boat on a lake at sunrise, with the tagline: Remember how to write Chinese, one stroke at a time.](public/og-image.png)](https://xiexie.itsjin.com)
 
 Chinese handwriting practice for Singaporeans who learnt Chinese in school but have barely written it since.
-Live at [xiexie.web.app](https://xiexie.web.app).
+Live at [xiexie.itsjin.com](https://xiexie.itsjin.com).
 
 ## Why
 
@@ -34,9 +34,14 @@ npm run lint         # ESLint, including the import boundaries between src/app, 
 npm run build        # static site in dist/
 ```
 
-The live site is on Firebase Hosting: `npm run build`, then `firebase deploy --only hosting`.
+The app has two addresses:
 
-The same build also runs on Cloudflare Pages (`wrangler.jsonc`, `public/_headers`). To try it locally: `npm run build`, then `npm run preview:cloudflare`.
+- **xiexie.itsjin.com**, on Cloudflare Pages: `npm run deploy:cloudflare`. It also serves the daily.
+- **xiexie.web.app**, on Firebase Hosting: `firebase deploy --only hosting`, which makes its own build first
+  (`npm run build:firebase`). It stays for people who have it installed or have progress saved there. It gets the stroke
+  file and the daily from the new address, so deploy Cloudflare first.
+
+Any other branch goes to a test address: `npm run build`, then `npx wrangler pages deploy`.
 
 ## Word bank
 

@@ -1,14 +1,25 @@
 // Service worker: makes the app installable and usable offline.
 // Built into dist/sw.js by the "service-worker" plugin in vite.config.ts, which prepends
 // VERSION (changes whenever the built files change) and PRECACHE (every built file).
-/* global VERSION, PRECACHE */
+// HOST is where to get the big stroke file instead of here, or "" (see src/lib/chardata.ts).
+/* global VERSION, PRECACHE, HOST */
 
 const APP = "xiexie-app-" + VERSION;
 const FONTS = "xiexie-fonts";
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(APP).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(APP).then(c => Promise.all([
+    c.addAll(PRECACHE.filter(f => !(HOST && f.endsWith(".gz")))),
+    ...PRECACHE.filter(f => HOST && f.endsWith(".gz")).map(f => storeFromHost(c, f)),
+  ])).then(() => self.skipWaiting()));
 });
+
+// Kept under this site's own address, so it is found whichever one the page asks for.
+async function storeFromHost(cache, file) {
+  const url = new URL(file, self.location.href);
+  const res = await fetch(HOST + url.pathname).catch(() => null);
+  if (res && res.ok) await cache.put(url.href, res); else await cache.add(url.href);
+}
 
 // Drop caches from older builds, so old hashed bundles don't pile up.
 self.addEventListener("activate", e => {
@@ -41,6 +52,12 @@ self.addEventListener("fetch", e => {
       const fresh = fetch(req).then(res => { if (res.ok || res.type === "opaque") c.put(req, res.clone()); return res; });
       return hit || fresh;
     }));
+    return;
+  }
+
+  // The stroke file, asked for from the other host: ours if we have it.
+  if (HOST && url.origin === HOST && url.pathname.endsWith(".gz")) {
+    e.respondWith(caches.match(self.location.origin + url.pathname, { cacheName: APP }).then(hit => hit || fetch(req)));
     return;
   }
 
