@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import type { Grade, Result } from "../../types";
-import { STAMPS, noteKind } from "../../lib/srs";
+import { noteKind } from "../../lib/srs";
 import { confetti } from "../../lib/dom";
 import { LINES, pick } from "../../lib/momo";
 import { PARTS, grownSince, nextPart, partsFor } from "../../lib/world";
@@ -33,13 +33,10 @@ const title = computed(() => {
   if (allPerfect.value) return "全对！";
   return perfect.value >= list.value.length / 2 ? "不错！" : "加油！";
 });
-// Headline tally: every grade reached, best first
+// The words under the result they got, best first, so each result is named once instead of on every box
 const ORDER: Grade[] = ["perfect", "good", "ok", "again"];
-const NAMES: Record<Grade, string> = { perfect: "perfect", good: "good", ok: "improving", again: "to retry" };
-const tally = computed(() => {
-  const count = (g: Grade) => list.value.filter(r => r.grade === g).length;
-  return ORDER.filter(g => count(g) > 0).map(g => `${count(g)} ${NAMES[g]}`).join(" · ");
-});
+const NAMES: Record<Grade, string> = { perfect: "Perfect", good: "Good", ok: "Improving", again: "To retry" };
+const groups = computed(() => ORDER.map(grade => ({ grade, results: list.value.filter(r => r.grade === grade) })).filter(g => g.results.length));
 
 // A short note only for words whose strokes differed from the usual order or direction
 function reason(r: Result): string | null {
@@ -84,12 +81,17 @@ onBeforeUnmount(() => burst?.remove());
     <div class="boat"><p :class="['speech', { later: news }]">{{ line }}</p><Momo :mood="grown.length || allPerfect ? 'wow' : 'happy'" /><i></i></div>
     <div class="deck">
       <p v-if="news" class="unseen" id="sum-news">{{ news }}</p>
-      <p class="note" id="sum-sub">{{ tally }}{{ session.counts ? "" : ". Practice only, so your progress stays as it was." }}</p>
-      <ul class="wall" id="wall">
-        <li v-for="r in list" :key="r.word.id" :class="[r.grade, { long: r.word.w.length > 2 }]">
-          <span class="han">{{ r.word.w }}</span><small>{{ r.word.p }}</small><small v-if="r.grade !== 'perfect'" class="grade">{{ STAMPS[r.grade].label }}</small><small v-if="reason(r)">{{ reason(r) }}</small>
-        </li>
-      </ul>
+      <p v-if="!session.counts" class="note" id="sum-sub">Practice only, so your progress stays as it was.</p>
+      <div class="wall" id="wall">
+        <section v-for="g in groups" :key="g.grade" :aria-labelledby="'got-' + g.grade">
+          <h2 :id="'got-' + g.grade"><i :class="g.grade"></i>{{ NAMES[g.grade] }} <span>{{ g.results.length }}</span></h2>
+          <ul>
+            <li v-for="r in g.results" :key="r.word.id" :class="{ long: r.word.w.length > 2 }">
+              <span class="han">{{ r.word.w }}</span><small>{{ r.word.p }}</small><small v-if="reason(r)">{{ reason(r) }}</small>
+            </li>
+          </ul>
+        </section>
+      </div>
       <div class="foot">
       <div class="dock">
         <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : "Another round" }}</button>

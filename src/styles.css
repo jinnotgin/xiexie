@@ -336,16 +336,22 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #summary h1{font-size:clamp(2rem,6svh,3rem);text-indent:.45em}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}   /* for screen readers */
 /* An even grid, so every word has its own space: five to a row, three on phones. */
-.wall{--per:5;list-style:none;width:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:auto 0;padding:18px 0 14px}
+.wall{--per:5;width:100%;display:grid;gap:18px;margin:auto 0;padding:14px 0}
+.wall h2{display:flex;align-items:center;gap:8px;margin:0 2px 8px;font-size:1.06rem}
+.wall h2 span{color:var(--soft)}
+/* Told apart by shape as well as colour. */
+.wall h2 i{width:11px;height:11px;border-radius:50%;border:2.5px solid var(--good)}
+.wall h2 .perfect{background:var(--good)}
+.wall h2 .ok{border-color:var(--marker);background:linear-gradient(90deg,var(--marker) 50%,transparent 50%)}
+.wall h2 .again{border-color:var(--miss);background:var(--miss);border-radius:3px}
+.wall ul{list-style:none;display:flex;flex-wrap:wrap;gap:10px}
 /* A faint tile each, like a lighter patch of water, so one word is clearly not part of the next. */
 .wall li{--cell:calc((100% - (var(--per) - 1)*10px)/var(--per));flex:0 0 var(--cell);min-width:0;padding:clamp(8px,1.5svh,14px) 4px;border-radius:18px;background:var(--word)}
 .wall .long{flex-basis:calc(var(--cell)*2 + 10px)}
-@media (max-width:560px){.wall{--per:3}}
+@media (max-width:560px){.wall{--per:3}.wall .long{flex-basis:calc(50% - 5px)}}   /* two long words to a row */
 .wall .han{display:block;font-size:2.1rem;line-height:1.2;white-space:nowrap}
+@media (max-width:350px){.wall .long .han{font-size:1.85rem}}
 .wall small{display:block;color:var(--soft);font-size:.86rem;line-height:1.3}
-.wall .grade{color:var(--good);font-weight:700}
-.wall .ok .grade{color:var(--soft)}
-.wall .again .grade{color:var(--miss)}
 .foot{--side:calc(50vw - 50%);position:sticky;bottom:0;align-self:stretch;display:grid;gap:12px;margin:0 calc(var(--side)*-1) calc(-24px - env(safe-area-inset-bottom,0px));padding:18px var(--side) calc(24px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,color-mix(in srgb,var(--water-on) 60%,var(--water)) 18px)}
 .dock{width:100%;display:flex;flex-direction:row-reverse;align-items:center;gap:8px}
 .dock .big{flex:1}
