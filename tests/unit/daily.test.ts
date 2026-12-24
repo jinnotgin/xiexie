@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { wordsFor } from "../../scripts/daily-words.mjs";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
 
 const DATA: Record<string, { medians: Ink }> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
@@ -54,6 +55,24 @@ describe("daily rules", () => {
   it("gives a player the same name every time", () => {
     expect(nameOf("a".repeat(20))).toBe(nameOf("a".repeat(20)));
     expect(new Set(Array.from({ length: 300 }, (_, i) => nameOf("player" + i))).size).toBeGreaterThan(120);
+  });
+});
+
+describe("daily words", () => {
+  const days = Array.from({ length: 800 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10));
+  it("follow from the date and the seed", () => {
+    expect(wordsFor("2027-03-01", "a")).toEqual(wordsFor("2027-03-01", "a"));
+    expect(wordsFor("2027-03-01", "a")).toHaveLength(6);
+    expect(wordsFor("2027-03-01", "a")).not.toEqual(wordsFor("2027-03-02", "a"));
+    expect(days.filter(d => wordsFor(d, "a")[5].w === wordsFor(d, "b")[5].w).length).toBeLessThan(40);
+  });
+  it("don't come back for months", () => {
+    for (let slot = 0; slot < 6; slot++) {
+      const last = new Map<string, number>();
+      let gap = Infinity;
+      days.forEach((d, i) => { const { w } = wordsFor(d, "a")[slot]; gap = Math.min(gap, i - (last.get(w) ?? -Infinity)); last.set(w, i); });
+      expect(gap).toBeGreaterThan(100);
+    }
   });
 });
 

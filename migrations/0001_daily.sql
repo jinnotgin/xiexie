@@ -1,4 +1,4 @@
--- Each day's words, written ahead by scripts/daily-words.mjs. `medians` is the stroke data to score them with.
+-- Each day's words, worked out ahead by scripts/daily-words.mjs. `medians` is the stroke data to score them with.
 CREATE TABLE daily (
   day TEXT PRIMARY KEY,
   words TEXT NOT NULL,
