@@ -21,8 +21,9 @@ import { useSessionStore } from "../../features/practice/stores/session";
 import { useKeydown } from "../../composables/useKeydown";
 import { useMomoLine } from "../../features/practice/composables/useMomoLine";
 import { useRelaxedInk } from "../../features/practice/composables/useRelaxedInk";
+import { stallReporter } from "../../features/practice/lib/strictStall";
 import { useTimers, type Timer } from "../../composables/useTimers";
-import { animate, quizProgress, safely, type Writer } from "../../lib/writer";
+import { animate, outlineShowing, quizProgress, safely, type Writer } from "../../lib/writer";
 import MomoLine from "../../features/practice/components/MomoLine.vue";
 import GridSvg from "../../components/GridSvg.vue";
 import HanziStage from "../../components/HanziStage.vue";
@@ -53,6 +54,9 @@ const writerSize = ref(0);
 const stageBox = ref<number | null>(null);
 const writerOpts = shallowRef<Record<string, unknown>>({});
 let writer: Writer | null = null;
+const LENIENCY = 1.25;
+let stall: ReturnType<typeof stallReporter> | undefined;   // strict mode: reports strokes that keep being refused
+function dropStall() { stall?.drop(); stall = undefined; }
 
 // Relaxed mode: free writing, re-checked as a whole after every pen-up until it's close enough.
 const relaxed = ref(false);
@@ -157,6 +161,7 @@ function renderCard() {
 
 /** Mounts a fresh writer (and ink pad) for the current character at the current size. */
 function mountWriter({ keepStall = false } = {}) {
+  dropStall();
   const size = stageSize();
   writerSize.value = size;
   stageBox.value = size + 4;
@@ -179,9 +184,16 @@ function onWriterReady(w: Writer) {
   const c = session.cur!;
   const ch = c.word.w[c.ci];
   if (relaxed.value) { ink.warm(); return; }
+  const report = stall = stallReporter(track, {
+    character: ch, leniency: LENIENCY, padSize: writerSize.value,
+    build: document.querySelector<HTMLMetaElement>('meta[name="build-commit"]')?.content ?? "",
+    countsProgress: session.counts,
+    help: () => ({ hint_count: c.hints, was_revealed: c.revealed }),
+  });
   w.quiz({
-    showHintAfterMisses: 3, highlightOnComplete: true, leniency: 1.25,
+    showHintAfterMisses: 3, highlightOnComplete: true, leniency: LENIENCY,
     onMistake: d => {
+      report.miss(d, outlineShowing(w));
       c.mistakes++;
       shakeStage();
       if (d.missingHook) setMomo("hmm", LINES.missingHook[d.missingHook], { tone: "nudge" });
@@ -190,6 +202,7 @@ function onWriterReady(w: Writer) {
     },
     // One slip put right only gets Momo's smile back; a word of cheer is for a stroke that took a few tries.
     onCorrectStroke: d => {
+      report.hit(d, outlineShowing(w));
       if (d.missingHook) { setMomo("happy", LINES.hookForgiven[d.missingHook], { tone: "nudge" }); return; }
       if (momo.mood !== "hmm") return;
       if (d.mistakesOnStroke >= 2) setMomo("happy", pick(LINES.back));
@@ -253,6 +266,7 @@ function charDone() {
 
 async function finishWord(skipped = false) {
   const c = session.cur!;
+  dropStall();
   safely(() => writer?.cancelQuiz());
   cancelPeek();
   const secondGo = session.requeued.has(c.word.id);
@@ -391,7 +405,7 @@ useKeydown(e => {
 });
 
 onMounted(() => { renderCard(); padObserver.observe(padArea.value!); });
-onBeforeUnmount(() => { burst?.remove(); padObserver.disconnect(); });
+onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); });
 </script>
 
 <template>

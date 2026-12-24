@@ -20,6 +20,23 @@ interface CheckProps {
   google_sent_as?: string; google_asked?: boolean; google_top?: string; google_rescued?: boolean; google_agreed?: string;
 }
 
+/** One try at a stroke in strict mode, with its ink in the character's own units. */
+export interface StrokeAttempt {
+  try: number;            // from 1; the quiz gets more lenient over the first tries
+  outline: boolean;       // the character was showing behind it, which the quiz judges differently
+  backwards: boolean;
+  missing_hook: string;   // which way the hook goes when that is all it lacked, or ""
+  point_count: number;    // as drawn; more than points.length if it was thinned
+  points: number[][];
+}
+
+/** A stroke strict mode keeps refusing, shared by the stall events. */
+interface StrictStallProps {
+  character: string; stroke: number; stroke_count: number; miss_count: number;
+  leniency: number; pad_size: number; build: string; hint_count: number; was_revealed: boolean; counts_progress: boolean;
+  attempts: StrokeAttempt[];
+}
+
 /** Every event the app sends, with its properties. */
 export interface Events {
   practice_session_started: { session_type: "single_word" | "recommended"; word_count: number; mode: Mode; counts_progress: boolean };
@@ -31,6 +48,10 @@ export interface Events {
   };
   practice_relaxed_check: CheckProps & { accepted: boolean; clean: boolean; rival_score: number };
   practice_relaxed_stall: CheckProps & { score_ratio: number; incomplete: boolean; ink: number[][][] };
+  /** The third miss on one stroke, with all three tries. */
+  practice_strict_stall: StrictStallProps;
+  /** How that stroke ended, with the tries since (the latest ones). Missing if the app was closed first. */
+  practice_strict_stall_ended: StrictStallProps & { outcome: "matched" | "misplaced" | "hook_forgiven" | "dropped"; accepted: StrokeAttempt | null };
   practice_mode_switched: { mode: Mode };
   /** The first-round warm-up: the writing style picked from the two demos, and how long it took. */
   onboarding_warmup: { chosen: Mode; seconds: number };

@@ -14,6 +14,17 @@ export interface QuizMistake {
   /** Which way the stroke's hook goes, when leaving it out is all that was wrong. */
   missingHook?: HookDirection;
 }
+/** Everything the quiz says about a stroke, right or wrong. */
+export interface QuizStroke extends QuizMistake {
+  /** From 0. */
+  strokeNum: number;
+  /** Counts this one until it is right. */
+  strokesRemaining: number;
+  isBackwards: boolean;
+  isMisplaced: boolean;
+  /** The ink, in the character's own units, whatever size it was drawn at. */
+  drawnPath: { points: { x: number; y: number }[] };
+}
 export type HookDirection = "left" | "up" | "right";
 export interface QuizComplete { backwards?: number[] }
 
@@ -21,9 +32,9 @@ export interface QuizOptions {
   showHintAfterMisses?: number;
   highlightOnComplete?: boolean;
   leniency?: number;
-  onMistake?: (d: QuizMistake) => void;
+  onMistake?: (d: QuizStroke) => void;
   /** `missingHook` is set when the stroke was let through without its hook after a few tries. */
-  onCorrectStroke?: (d: QuizMistake) => void;
+  onCorrectStroke?: (d: QuizStroke) => void;
   onComplete?: (d: QuizComplete) => void;
 }
 
@@ -71,4 +82,13 @@ export function quizProgress(w: Writer | null): { active: boolean; next: number;
   const q = (w as unknown as { _quiz?: QuizInternals } | null)?._quiz;
   if (!q) return null;
   return { active: q._isActive, next: q._currentStrokeIndex, strokes: q._character.strokes.length };
+}
+
+/**
+ * Whether the character's outline is showing, even part-faded. The quiz judges strokes differently
+ * while it is. Reads private state, like quizProgress.
+ */
+export function outlineShowing(w: Writer): boolean {
+  const state = (w as unknown as { _renderState?: { state: { character: { outline: { opacity: number } } } } })._renderState?.state;
+  return !!state && state.character.outline.opacity > 0;
 }
