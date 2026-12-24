@@ -214,6 +214,29 @@ function canonicalize(ink: Pt[][], ref: Path): Pt[][] {
   }).sort((a, b) => a.key - b.key).map(o => o.st);
 }
 
+/**
+ * How well reference paths fit the ink. Each is scored on the ink as written and on the ink
+ * put into its own stroke order, keeping the better: joined-up writing follows the usual order
+ * and lines up as written, while strokes written in another order or direction line up once
+ * sorted. Sorting is tried on the strokes split at their corners and on the strokes whole: a
+ * split can send the two legs of one stroke (女's 𡿨) to either side of another stroke.
+ */
+function fitter(strokes: Pt[][]) {
+  const norm = normalize(strokes, true), pieces = splitCorners(norm), split = pieces.length > norm.length;
+  const asWritten = toPath(norm, N, false);
+  const sortedFit = (s: Pt[][], r: Path) => dtw(toPath(canonicalize(s, r), N, false), r);
+  return { norm, fitPath: (r: Path) => Math.min(dtw(asWritten, r), sortedFit(pieces, r), split ? sortedFit(norm, r) : Infinity) };
+}
+
+/**
+ * How closely the ink follows one character's shape, lower = closer: the same cost as `check` gives, without
+ * comparing any other character. Cheap enough for the daily's server to score everyone's ink again.
+ */
+export function closeness(ink: Pt[][], medians: Pt[][]): number {
+  const strokes = ink.filter(s => s.length > 0);
+  return strokes.length ? fitter(strokes).fitPath(toPath(medians, N, false)) : Infinity;
+}
+
 export function makeChecker(data: Record<string, CharMedians>) {
   const chars = Object.keys(data);
   const fine = new Map<string, Path>(), coarse = new Map<string, Path>();
@@ -223,20 +246,6 @@ export function makeChecker(data: Record<string, CharMedians>) {
     if (!p) { p = toPath(data[c].medians, n, false); cache.set(c, p); }
     return p;
   };
-
-  /**
-   * How well reference paths fit the ink. Each is scored on the ink as written and on the ink
-   * put into its own stroke order, keeping the better: joined-up writing follows the usual order
-   * and lines up as written, while strokes written in another order or direction line up once
-   * sorted. Sorting is tried on the strokes split at their corners and on the strokes whole: a
-   * split can send the two legs of one stroke (女's 𡿨) to either side of another stroke.
-   */
-  function fitter(strokes: Pt[][]) {
-    const norm = normalize(strokes, true), pieces = splitCorners(norm), split = pieces.length > norm.length;
-    const asWritten = toPath(norm, N, false);
-    const sortedFit = (s: Pt[][], r: Path) => dtw(toPath(canonicalize(s, r), N, false), r);
-    return { norm, fitPath: (r: Path) => Math.min(dtw(asWritten, r), sortedFit(pieces, r), split ? sortedFit(norm, r) : Infinity) };
-  }
 
   /** Whether the target with some stroke left out fits the ink better than the whole target, by `margin`. */
   const missesStroke = (fitPath: (r: Path) => number, target: string, score: number, margin: number) => {

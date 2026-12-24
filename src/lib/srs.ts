@@ -103,7 +103,7 @@ export function nextProgress(prev: ProgressRec | undefined, wordId: string, grad
 }
 
 /** Updates streak and characters-written on meta (in place) after a word is written. */
-export function applyWritten(meta: Meta, word: Word, now = Date.now()) {
+export function applyWritten(meta: Meta, word: Pick<Word, "w">, now = Date.now()) {
   const t = todayKey(new Date(now));
   if (meta.lastDay !== t) {
     const y = todayKey(new Date(now - DAY));

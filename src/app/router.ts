@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import HomeView from "./routes/HomeView.vue";
 import { useProgressStore } from "../stores/progress";
 import { useSessionStore } from "../features/practice/stores/session";
+import { useDailyStore } from "../features/daily/stores/daily";
 import { useLibraryStore } from "../features/library/stores/library";
 
 // Old links and home-screen shortcuts used hash URLs (/#/library); move them to the clean path before routing.
@@ -15,6 +16,8 @@ export const router = createRouter({
     { path: "/", name: "home", component: HomeView },
     { path: "/practice", name: "practice", component: () => import("./routes/PracticeView.vue") },
     { path: "/summary", name: "summary", component: () => import("./routes/SummaryView.vue") },
+    { path: "/daily", name: "daily", component: () => import("./routes/DailyView.vue") },
+    { path: "/daily/result", name: "daily-result", component: () => import("./routes/DailyResultView.vue") },
     { path: "/library", name: "library", component: () => import("./routes/LibraryView.vue") },
     { path: "/:rest(.*)*", redirect: "/" },
   ],
@@ -33,5 +36,7 @@ router.beforeEach((to, from) => {
   if (to.name === "home") return true;
   if (useProgressStore().status !== "ready") return { name: "home" };
   if ((to.name === "practice" || to.name === "summary") && !useSessionStore().active()) return { name: "home" };
+  if (to.name === "daily" && (useDailyStore().status !== "ready" || useDailyStore().done)) return { name: "home" };
+  if (to.name === "daily-result" && !useDailyStore().done) return { name: "home" };
   return true;
 });

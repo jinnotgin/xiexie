@@ -1,0 +1,98 @@
+/* =========================================================
+   The daily five's server: a Cloudflare Pages Function over D1.
+     GET  /api/daily            today's words
+     GET  /api/daily?player=id  the same, with that player's result so far
+     POST /api/daily            one player's ink for the day; replies with their result
+   Scores are worked out here from the ink, which is then dropped: only points are kept.
+   ========================================================= */
+import { closeness } from "../../src/features/practice/lib/relaxed";
+import {
+  COUNT, bonusOpen, dailyKey, isInk, matchOf, nameOf, standingOf, totals, wordScore,
+  type Attempt, type BoardRow, type DailyResult, type DailyWord, type Ink,
+} from "../../src/lib/daily";
+
+interface Statement { bind(...v: unknown[]): Statement; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
+export interface Env {
+  DB: { prepare(sql: string): Statement; batch<T>(s: Statement[]): Promise<{ results: T[] }[]> };
+  /** Players needed before anyone is compared. */
+  DAILY_MIN_PLAYERS?: string;
+}
+interface Context { request: Request; env: Env }
+
+const MIN_PLAYERS = 20;
+const TOP = 5;
+const LATE_MS = 30 * 60000;     // a round begun before midnight can still be sent this long after
+const MAX_BODY = 400_000;
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const refuse = (error: string, status = 400) => json({ error }, status);
+
+const isPlayer = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9]{16,40}$/.test(v);
+
+export async function onRequestGet({ request, env }: Context): Promise<Response> {
+  const day = dailyKey();
+  const row = await env.DB.prepare("SELECT words FROM daily WHERE day = ?").bind(day).first<{ words: string }>();
+  if (!row) return refuse("no-daily", 404);
+  const all: DailyWord[] = JSON.parse(row.words);
+  const player = new URL(request.url).searchParams.get("player");
+  return json({
+    daily: { day, words: all.slice(0, COUNT), bonus: all[COUNT] },
+    result: isPlayer(player) ? await resultFor(env, day, player) : null,
+  });
+}
+
+export async function onRequestPost({ request, env }: Context): Promise<Response> {
+  const text = await request.text();
+  if (text.length > MAX_BODY) return refuse("too-big", 413);
+  let body: { day?: unknown; player?: unknown; attempts?: unknown };
+  try { body = JSON.parse(text) ?? {}; } catch { return refuse("bad-json"); }
+  const { day, player } = body;
+  if (!isPlayer(player)) return refuse("bad-player");
+  const now = Date.now();
+  if (typeof day !== "string" || (day !== dailyKey(now) && day !== dailyKey(now - LATE_MS))) return refuse("day-over", 410);
+
+  const row = await env.DB.prepare("SELECT words, medians FROM daily WHERE day = ?").bind(day).first<{ words: string; medians: string }>();
+  if (!row) return refuse("no-daily", 404);
+  const words: DailyWord[] = JSON.parse(row.words);
+  const attempts = readAttempts(body.attempts, words);
+  if (!attempts) return refuse("bad-attempts");
+
+  const medians: Record<string, Ink> = JSON.parse(row.medians);
+  const scores = attempts.map((a, i) => wordScore(a.ink.map((ink, k) => matchOf(closeness(ink, medians[[...words[i].w][k]]))), a));
+  const t = totals(scores);
+  // Sending twice (a lost reply, a second tab) keeps the first score.
+  await env.DB.prepare("INSERT INTO scores (day, player, points, words, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+    .bind(day, player, t.points, JSON.stringify(scores), now).run();
+  return json({ result: await resultFor(env, day, player) });
+}
+
+/** The attempts, if they are ones today's words could have: five, or six once the bonus is open. */
+function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
+  if (!Array.isArray(v) || (v.length !== COUNT && v.length !== COUNT + 1)) return null;
+  const out: Attempt[] = [];
+  for (const [i, a] of v.entries()) {
+    const skipped = a?.skipped === true, shown = a?.shown === true, ink = skipped ? [] : a?.ink;
+    if (!Array.isArray(ink) || (!skipped && ink.length !== [...words[i].w].length) || !ink.every(isInk)) return null;
+    out.push({ ink, shown, skipped });
+  }
+  return v.length > COUNT && !bonusOpen(out) ? null : out;
+}
+
+async function resultFor(env: Env, day: string, player: string): Promise<DailyResult | null> {
+  const mine = await env.DB.prepare("SELECT points, words FROM scores WHERE day = ? AND player = ?").bind(day, player).first<{ points: number; words: string }>();
+  if (!mine) return null;
+  const [tally, top] = await env.DB.batch<{ points: number; n: number; player: string; words: string }>([
+    env.DB.prepare("SELECT points, n FROM tally WHERE day = ?").bind(day),
+    env.DB.prepare("SELECT player, points, words FROM scores WHERE day = ? ORDER BY points DESC, at LIMIT ?").bind(day, TOP),
+  ]);
+  const { total, better, rank, bars } = standingOf(tally.results, mine.points);
+  const { words, bonus, match } = totals(JSON.parse(mine.words));
+  let place = 0, last = -1;
+  const rows = top.results.map((r, i): BoardRow => {
+    if (r.points !== last) { place = i + 1; last = r.points; }   // the same points share a place
+    return { rank: place, name: nameOf(r.player), points: r.points, bonus: JSON.parse(r.words).length > COUNT, you: r.player === player };
+  });
+  const enough = total >= (Number(env.DAILY_MIN_PLAYERS) || MIN_PLAYERS);
+  return { day, name: nameOf(player), match, points: mine.points, words, bonus, standing: enough ? { better, rank, bars, top: rows } : null };
+}

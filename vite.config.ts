@@ -48,6 +48,8 @@ export default defineConfig({
       },
     },
   ],
+  // `npm run preview:cloudflare` runs the daily's server.
+  server: { proxy: { "/api": "http://localhost:8788" } },
   assetsInclude: ["**/*.gz"],
   test: {
     include: ["tests/unit/**/*.test.ts"],

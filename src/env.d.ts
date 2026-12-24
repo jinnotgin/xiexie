@@ -16,5 +16,7 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID?: string;
   readonly VITE_POSTHOG_PROJECT_TOKEN?: string;
   readonly VITE_POSTHOG_HOST?: string;
+  /** Where the daily's server is, when it isn't this site: "https://xiexie.example.com". */
+  readonly VITE_DAILY_API?: string;
   readonly VITE_GOOGLE_HANDWRITING?: string;
 }

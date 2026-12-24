@@ -56,6 +56,19 @@ A character's level is the year it first appears in the syllabus, whether as a è
 The script used to generate the bank is not included in this repo, so make corrections directly in `words.json`.
 Progress is saved against the word itself. Changing its level, pinyin or meaning preserves existing progress.
 
+## The daily five
+
+Everyone gets the same five words each day, changing at midnight in Singapore, with one go at each. Writing all five
+without Show me or Skip opens a secret sixth. Results show how close the writing came and, once 20 people have played,
+where it stands. Players are anonymous: a random id on their device and a made-up name.
+
+- **Rules and scoring:** `src/lib/daily.ts`, on top of the relaxed checker.
+- **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink
+  itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.
+- **Words:** `scripts/daily-words.mjs` picks them ahead at random. They live only in the database, so the sixth stays secret.
+
+To run it locally: `npm run build`, `npm run daily:local` once, then `npm run preview:cloudflare`.
+
 ## Saving progress to a Google account (optional)
 
 The sign-in button only appears when a Firebase config is provided. Without one, the app does not download Firebase code.

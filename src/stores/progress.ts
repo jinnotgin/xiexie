@@ -38,7 +38,7 @@ export const useProgressStore = defineStore("progress", () => {
   const sync = () => meta.sync!;
   const isEmpty = () => !progress.size && !meta.written;
   /** A brand-new learner who hasn't picked a writing mode yet: their first round starts with the warm-up. */
-  const needsWarmup = () => isEmpty() && !meta.warmedUp;
+  const needsWarmup = () => !progress.size && !meta.warmedUp;
 
   async function init() {
     try { await loadCharData(undefined, f => { loaded.value = f; }); }
@@ -97,6 +97,21 @@ export const useProgressStore = defineStore("progress", () => {
     await saveMeta(); changed();
   }
 
+  /** Counts characters written in the daily towards the streak and this week, without touching any word's progress. */
+  async function countDaily(chars: string) {
+    applyWritten(meta, { w: chars });
+    addWritten(sync().own, chars.length);
+    await saveMeta(); changed();
+  }
+
+  /** Puts words at the front of the next practice round. */
+  async function reviewSoon(words: Word[]) {
+    const recs = words.map(w => nextProgress(progress.get(w.id), w.id, "again"));
+    recs.forEach(p => progress.set(p.id, p));
+    await Store.putAllProgress(recs);
+    changed();
+  }
+
   /** Clears everything on this device and starts a fresh, unlinked profile (a new cloud counter id too). */
   async function wipe(link: Pick<SyncState, "uid" | "epoch"> = { uid: null, epoch: null }) {
     await Store.reset();
@@ -122,6 +137,6 @@ export const useProgressStore = defineStore("progress", () => {
 
   return {
     status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty, needsWarmup,
-    init, load, setLevel, setStrict, record, wipe, applyPull, setLink,
+    init, load, setLevel, setStrict, record, countDaily, reviewSoon, wipe, applyPull, setLink,
   };
 });

@@ -1,0 +1,124 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { gunzipSync } from "node:zlib";
+import { type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
+
+const DATA: Record<string, { medians: Ink }> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
+const asInk = (c: string): Ink => packInk(DATA[c].medians.map(s => s.map(([x, y]): Point => [x / 3, (900 - y) / 3])), 341);
+const WORDS = ["牛奶", "礼物", "冰箱", "提醒", "距离", "翠绿"];
+const wrote = (w: string, more: Partial<Attempt> = {}): Attempt => ({ ink: [...w].map(asInk), shown: false, skipped: false, ...more });
+const SKIP: Attempt = { ink: [], shown: false, skipped: true };
+
+describe("daily rules", () => {
+  it("changes day at midnight in Singapore", () => {
+    expect(dailyKey(Date.parse("2026-12-24T15:59:59Z"))).toBe("2026-12-24");
+    expect(dailyKey(Date.parse("2026-12-24T16:00:00Z"))).toBe("2026-12-25");
+    expect(endOfDaily("2026-12-24")).toBe(Date.parse("2026-12-24T16:00:00Z"));
+  });
+  it("turns closeness into a percentage", () => {
+    expect(matchOf(0)).toBe(100);
+    expect(matchOf(0.05)).toBeGreaterThanOrEqual(90);
+    expect(matchOf(0.08)).toBeGreaterThan(70);
+    expect(matchOf(0.5)).toBe(0);
+    expect(matchOf(Infinity)).toBe(0);
+  });
+  it("caps a word after Show me and gives nothing for a skip", () => {
+    expect(wordScore([90, 100], { shown: false, skipped: false })).toBe(95);
+    expect(wordScore([90, 100], { shown: true, skipped: false })).toBe(50);
+    expect(wordScore([90, 100], { shown: false, skipped: true })).toBe(0);
+  });
+  it("opens the bonus only when all five came from memory", () => {
+    const five = Array(5).fill({ shown: false, skipped: false });
+    expect(bonusOpen(five)).toBe(true);
+    expect(bonusOpen(five.slice(1))).toBe(false);
+    expect(bonusOpen([...five.slice(1), { shown: true, skipped: false }])).toBe(false);
+  });
+  it("keeps the bonus out of the match", () => {
+    expect(totals([94, 92, 95, 86, 88, 84])).toEqual({ words: [94, 92, 95, 86, 88], match: 91, bonus: 84, points: 539 });
+    expect(totals([94, 92, 95, 86, 88]).bonus).toBeNull();
+  });
+  it("ranks against everyone else", () => {
+    const s = standingOf([{ points: 100, n: 3 }, { points: 300, n: 2 }, { points: 500, n: 1 }], 300);
+    expect(s).toMatchObject({ total: 6, rank: 2, better: 60 });
+    expect(Math.max(...s.bars)).toBe(100);
+  });
+  it("doesn't rub in a low standing", () => {
+    const s = { bars: [], top: [] };
+    expect(standingLine({ ...s, rank: 1, better: 100 })).toContain("Top");
+    expect(standingLine({ ...s, rank: 4, better: 70 })).toBe("Better than 70% today");
+    expect(standingLine({ ...s, rank: 40, better: 0 })).not.toContain("0%");
+    expect(standingLine(null)).toBeNull();
+  });
+  it("gives a player the same name every time", () => {
+    expect(nameOf("a".repeat(20))).toBe(nameOf("a".repeat(20)));
+    expect(new Set(Array.from({ length: 300 }, (_, i) => nameOf("player" + i))).size).toBeGreaterThan(120);
+  });
+});
+
+/** Just enough of D1 over an in-memory SQLite, with the real migration. */
+function database(): Env["DB"] & { raw: DatabaseSync } {
+  const raw = new DatabaseSync(":memory:");
+  raw.exec(readFileSync("migrations/0001_daily.sql", "utf8"));
+  const prepare = (sql: string, args: SQLInputValue[] = []): ReturnType<Env["DB"]["prepare"]> => ({
+    bind: (...v) => prepare(sql, v as SQLInputValue[]),
+    first: async <T>() => (raw.prepare(sql).get(...args) as T) ?? null,
+    all: async <T>() => ({ results: raw.prepare(sql).all(...args) as T[] }),
+    run: async () => raw.prepare(sql).run(...args),
+  });
+  return { raw, prepare, batch: <T>(s: ReturnType<typeof prepare>[]) => Promise.all(s.map(x => x.all<T>())) };
+}
+
+describe("daily server", () => {
+  let env: Env & { DB: ReturnType<typeof database> };
+  const day = dailyKey();
+  const me = "me".padEnd(20, "0");
+  const send = async (attempts: unknown, player = me, on = day) => {
+    const res = await onRequestPost({ env, request: new Request("http://x/api/daily", { method: "POST", body: JSON.stringify({ day: on, player, attempts }) }) });
+    return { status: res.status, ...(await res.json()) as { result: DailyResult; error?: string } };
+  };
+  beforeEach(() => {
+    env = { DB: database(), DAILY_MIN_PLAYERS: "3" };
+    const medians = Object.fromEntries([...WORDS.join("")].map(c => [c, DATA[c].medians]));
+    env.DB.raw.prepare("INSERT INTO daily VALUES (?, ?, ?)").run(day, JSON.stringify(WORDS.map(w => ({ w, p: "", e: "" }))), JSON.stringify(medians));
+  });
+
+  it("scores the ink itself, and keeps the first go", async () => {
+    const first = await send(WORDS.map(w => wrote(w)));
+    expect(first.result).toMatchObject({ match: 100, points: 600, bonus: 100, standing: null });
+    const again = await send(WORDS.slice(0, 5).map(() => SKIP));
+    expect(again.result.points).toBe(600);
+    expect(env.DB.raw.prepare("SELECT SUM(n) AS n FROM tally").get()).toEqual({ n: 1 });
+  });
+  it("gives little for the wrong character", async () => {
+    const { result } = await send([wrote("礼物"), ...WORDS.slice(1, 5).map(w => wrote(w))]);
+    expect(result.words[0]).toBeLessThan(50);
+    expect(result.words[1]).toBe(100);
+  });
+  it("refuses a bonus that wasn't earned, and nonsense", async () => {
+    const five = WORDS.slice(0, 5).map(w => wrote(w));
+    expect((await send([...five.slice(0, 4), wrote("距离", { shown: true }), wrote("翠绿")])).error).toBe("bad-attempts");
+    expect((await send(five.slice(1))).error).toBe("bad-attempts");
+    expect((await send([{ ink: [[["x"]]] }, ...five.slice(1)])).error).toBe("bad-attempts");
+    expect((await send([null, ...five.slice(1)])).error).toBe("bad-attempts");
+    expect((await send(five, "short")).error).toBe("bad-player");
+    expect((await send(five, me, "2020-01-01")).status).toBe(410);
+  });
+  it("compares players once there are enough, without giving out ids or how many there are", async () => {
+    await send(WORDS.map(w => wrote(w)), "a".repeat(20));
+    await send([...WORDS.slice(0, 4).map(w => wrote(w)), SKIP], "b".repeat(20));
+    const { result } = await send(WORDS.slice(0, 5).map(w => wrote(w)));
+    expect(result.standing).toMatchObject({ better: 50, rank: 2 });
+    expect(result.standing!.top.map(r => [r.rank, r.points, r.bonus, r.you])).toEqual([[1, 600, true, false], [2, 500, false, true], [3, 400, false, false]]);
+    expect(JSON.stringify(result)).not.toContain("a".repeat(20));
+    expect(JSON.stringify(result)).not.toContain("total");
+  });
+  it("gives today's words, and a returning player's result", async () => {
+    const get = async (q = "") => (await onRequestGet({ env, request: new Request("http://x/api/daily" + q) })).json() as Promise<{ daily: { words: unknown[]; bonus: { w: string } }; result: DailyResult | null }>;
+    expect(await get()).toMatchObject({ daily: { day, bonus: { w: "翠绿" } }, result: null });
+    expect((await get()).daily.words).toHaveLength(5);
+    await send(WORDS.slice(0, 5).map(w => wrote(w)));
+    expect((await get("?player=" + me)).result?.points).toBe(500);
+  });
+});

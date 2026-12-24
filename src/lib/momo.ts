@@ -66,6 +66,17 @@ export const LINES = {
     "Old friends first today, then new ones.",
     "Like revision, but nobody's marking.",
   ],
+  // Home, with today's five still to write, and once they're written.
+  daily: [
+    "Five words today. Same for everyone.",
+    "Today's five are out. From memory, can?",
+    "One go each. Slow and steady.",
+  ],
+  dailyDone: [
+    "Nice one! Now, at your own pace.",
+    "Today's five, done. Practice whenever you like.",
+    "New five tomorrow. Practise a bit first?",
+  ],
   // Tapping Momo.
   poke: [
     "Eh, that tickles!",

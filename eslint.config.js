@@ -4,7 +4,7 @@ import vue from "eslint-plugin-vue";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist", "archived", "src/vendor", "public"] },
+  { ignores: ["dist", ".wrangler", "archived", "src/vendor", "public"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...vue.configs["flat/essential"],
@@ -22,6 +22,7 @@ export default tseslint.config(
       "vue/multi-word-component-names": "off",
     },
   },
+  { files: ["scripts/**"], languageOptions: { globals: globals.node } },
   { files: ["src/sw.js"], languageOptions: { globals: globals.serviceworker } },
   // Imports flow one way: shared code (lib, components, composables, stores, data) → features → app.
   // A feature never imports another feature; the app (routes, App.vue) wires them together.
@@ -31,10 +32,10 @@ export default tseslint.config(
       { group: ["**/features/**", "**/app/**"], message: "Shared code can't depend on a feature or the app." },
     ] }] },
   },
-  ...["practice", "library", "account"].map(feature => ({
+  ...["practice", "library", "account", "daily"].map(feature => ({
     files: [`src/features/${feature}/**`],
     rules: { "no-restricted-imports": ["error", { patterns: [
-      { group: ["**/app/**", ...["practice", "library", "account"].filter(f => f !== feature).map(f => `**/${f}/**`)],
+      { group: ["**/app/**", ...["practice", "library", "account", "daily"].filter(f => f !== feature).map(f => `**/${f}/**`)],
         message: "A feature can't import another feature or the app: wire them together in src/app." },
     ] }] },
   })),

@@ -11,11 +11,13 @@ import { track } from "../../lib/analytics";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
-import { wordsIn } from "../../data/words";
+import { WORDS, wordsIn } from "../../data/words";
+import { COUNT, endOfDaily, standingLine } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
 import { useProgressStore } from "../../stores/progress";
+import { useDailyStore } from "../../features/daily/stores/daily";
 import { useAccountStore } from "../../features/account/stores/account";
 import { cloudError } from "../../features/account/lib/cloud";
 import { ask, tell } from "../../lib/dialog";
@@ -50,9 +52,37 @@ async function warmupChose(strict: boolean) {
   startSession();
 }
 
+// The daily leads until it's done, then practice does. Someone who has never practised starts there instead.
+const daily = useDailyStore();
+const newcomer = computed(() => !learner.progress.size);
+const dailyLeads = computed(() => daily.status === "ready" && !daily.done && !newcomer.value);
+const now = ref(Date.now());
+const endsIn = computed(() => {
+  const mins = Math.max(0, Math.ceil((endOfDaily(daily.saved.daily!.day) - now.value) / 60000));
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+});
+const tick = () => { if (document.hidden) return; now.value = Date.now(); daily.load(); };
+const clock = setInterval(tick, 30000);
+onMounted(() => { daily.load(); document.addEventListener("visibilitychange", tick); });
+onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", tick); });
+/** The two lowest of today's five, to offer for practice. */
+const tricky = computed(() => {
+  const r = daily.saved.result;
+  if (!r || daily.saved.added) return [];
+  return r.words.map((score, i) => ({ score, w: daily.words[i].w })).filter(x => x.score < 90).sort((a, b) => a.score - b.score).slice(0, 2)
+    .flatMap(x => WORDS.find(w => w.w === x.w && w.l !== "biz") ?? []);
+});
+async function addTricky() {
+  const words = tricky.value;
+  daily.markAdded();
+  await learner.reviewSoon(words);
+  track("daily_words_added", { word_count: words.length });
+  react(["Added. They'll be first in your next round."]);
+}
+
 // Momo greets each visit, and answers a tap. `said` is a passing remark over the greeting.
 const said = ref("");
-const greeting = computed(() => pick(learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
+const greeting = computed(() => pick(dailyLeads.value ? LINES.daily : daily.done && !newcomer.value ? LINES.dailyDone : learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
 const speech = computed(() => said.value || greeting.value);
 // Back home after a finished round, Momo may offer to go on the home screen. Starting another round leaves it for next time.
 const offer = ref(askDue());
@@ -87,6 +117,7 @@ const strict = computed(() => learner.meta.relaxed === false);
 const levels = computed(() => LEVELS.filter(L => learner.meta.levels.includes(L.id)));
 const LEVEL_KIND: Record<string, string> = { pri: "Primary", sec: "Secondary" };
 const levelTitle = computed(() => levels.value.map(L => LEVEL_KIND[stage.value.id] ? `${LEVEL_KIND[stage.value.id]} ${L.name.replace(/\D/g, "")}` : L.name).join(" + "));
+const levelShort = computed(() => levels.value.map(L => L.name).join(" + "));
 const levelNote = computed(() => `${levels.value.map(L => L.sub).join(" + ")} · ${learner.meta.levels.flatMap(wordsIn).length} words`);
 const growth = computed(() => learner.growth());
 const shares = computed(() => sharesFor(growth.value));
@@ -94,8 +125,8 @@ const coming = computed(() => nextPart(growth.value));
 const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0);
 const dueCount = computed(() => learner.due().length);
 
-// Everything that isn't "write" lives in a sheet: one for the level, one for the writing style, one for progress.
-const sheet = ref<"level" | "mode" | "you" | "install" | null>(null);
+// Everything that isn't "write" lives in a sheet: one for how practice goes, one for progress.
+const sheet = ref<"practice" | "you" | "install" | null>(null);
 
 // After a reset, sign-in or sign-out, show Momo, who says what just happened.
 const timers = useTimers();
@@ -256,27 +287,43 @@ async function signOut() {
       </button><i></i>
     </div>
     <div class="deck">
-      <div class="setup">
-        <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
-          <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />
+      <section v-if="daily.status === 'ready'" :class="['card', { slim: !dailyLeads }]" id="daily-card" aria-labelledby="daily-title">
+        <button v-if="daily.done" class="card-row" id="daily-result-link" @click="router.push({ name: 'daily-result' })">
+          <span class="seal han" aria-hidden="true">{{ daily.saved.result!.bonus === null ? "写" : "密" }}</span>
+          <span><strong id="daily-title">{{ daily.saved.result!.match }}% match</strong><small>{{ standingLine(daily.saved.result!.standing) ?? "See your words" }}</small></span><Icon name="chevron" class="go" />
         </button>
-        <button id="open-mode" aria-haspopup="dialog" @click="sheet = 'mode'">
-          <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Relaxed" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
+        <button v-else-if="!dailyLeads" class="card-row" id="daily-start" @click="router.push({ name: 'daily' })">
+          <span class="seal han" aria-hidden="true">五</span>
+          <span><strong id="daily-title">Today's five</strong><small>Same words for everyone, one go</small></span><Icon name="chevron" class="go" />
         </button>
-      </div>
-      <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
-      <button class="quiet" id="open-library" @click="router.push({ name: 'library' })"><Icon name="words" />Browse all words</button>
+        <template v-else>
+          <header><h2 id="daily-title">Today's five</h2><small>Ends in {{ endsIn }}</small></header>
+          <ol class="five" aria-hidden="true"><li v-for="n in COUNT" :key="n" :class="['han', { done: daily.saved.attempts[n - 1] }]">{{ daily.saved.attempts[n - 1] ? "✓" : "" }}</li></ol>
+          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? "Carry on" : "Write today's five" }}</button>
+        </template>
+      </section>
+      <p v-else-if="daily.status === 'offline'" class="note" id="daily-offline">Today's five needs a connection.</p>
+
+      <section class="card" id="practice-card" aria-labelledby="practice-title">
+        <header><h2 id="practice-title">Practice</h2>
+          <button class="chip" id="open-settings" aria-haspopup="dialog" :aria-label="`Practice settings: ${levelTitle}, ${strict ? 'stroke by stroke' : 'relaxed'}`" @click="sheet = 'practice'">{{ levelShort }} · {{ strict ? "Strokes" : "Relaxed" }}<Icon name="down" /></button>
+        </header>
+        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to practice</button></div>
+        <div class="pair">
+          <button :class="['btn', { 'primary big': !dailyLeads }]" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Practise 10 words" }}</button>
+          <button class="btn" id="open-library" @click="router.push({ name: 'library' })">All words</button>
+        </div>
+      </section>
     </div>
 
     <Transition name="sheet">
-      <BottomSheet v-if="sheet === 'level'" title="Level" @close="sheet = null">
+      <BottomSheet v-if="sheet === 'practice'" title="Practice settings" @close="sheet = null">
+        <h3 class="group">Level</h3>
         <LevelPicker :level="learner.meta.levels[0]" @pick="pickLevel" />
         <p class="note">{{ levelNote }}</p>
-      </BottomSheet>
-
-      <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
+        <h3 class="group">How to write</h3>
         <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
-        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}</p>
+        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> Today's five is always Relaxed, so scores are fair.</template></p>
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">
