@@ -4,6 +4,8 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../scripts/daily-words.mjs";
+import { specialDays, specialWords } from "../../scripts/special-days.mjs";
+import words from "../../src/data/words.json";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
 
 const DATA: Record<string, { medians: Ink }> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
@@ -88,6 +90,37 @@ function database(): Env["DB"] & { raw: DatabaseSync } {
   });
   return { raw, prepare, batch: <T>(s: ReturnType<typeof prepare>[]) => Promise.all(s.map(x => x.all<T>())) };
 }
+
+describe("special days", () => {
+  const all = Array.from({ length: 9 }, (_, i) => specialDays(2027 + i)).flat();
+  it("fall on the right dates", () => {
+    // Public holidays in Singapore, and the Friday Teachers' Day and Children's Day.
+    const on = Object.fromEntries(specialDays(2027).map(([d, k]) => [k, d]));
+    expect(on).toMatchObject({ cnyEve: "2027-02-05", cny: "2027-02-06", lantern: "2027-02-20", dragonBoat: "2027-06-09", midAutumn: "2027-09-15", mothers: "2027-05-09", teachers: "2027-09-03", children: "2027-10-01" });
+    expect(specialWords("2027-02-06")![0].w).toBe("红包");
+    expect(wordsFor("2027-12-25", "a").map(w => w.w)).toContain("礼物");
+    expect(specialWords("2027-03-02")).toBeNull();
+  });
+  it("never share a date", () => { expect(new Set(all.map(([d]) => d)).size).toBe(all.length); });
+  it("have six different words each that can be scored, read as they are elsewhere in the app", () => {
+    const known = new Map(words.map(w => [w.w, w.p]));
+    for (const [d] of all) {
+      const six = specialWords(d)!;
+      expect(new Set(six.map(w => w.w)).size, d).toBe(6);
+      for (const { w, p } of six) {
+        expect([...w].every(c => DATA[c]), w).toBe(true);
+        expect(p, w).toBe(known.get(w) ?? p);
+      }
+    }
+  });
+  it("keep their words to themselves", () => {
+    const theirs = new Set(all.flatMap(([d]) => specialWords(d)!.map(w => w.w)));
+    for (let i = 0; i < 400; i++) {
+      const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
+      if (!specialWords(day)) expect(wordsFor(day, "a").some(w => theirs.has(w.w)), day).toBe(false);
+    }
+  });
+});
 
 describe("daily server", () => {
   let env: Env & { DB: ReturnType<typeof database> };

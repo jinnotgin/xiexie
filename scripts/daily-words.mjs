@@ -1,20 +1,21 @@
 // Works out the words for the daily five and prints them as SQL for D1.
 //   node --env-file=.dev.vars scripts/daily-words.mjs [first day] [days] > daily.sql
 //   npx wrangler d1 execute DB --remote --env production --file daily.sql
-// A day's words follow from its date and DAILY_SEED, so running this again gives the same ones. The seed is private (in
+// Special days have words of their own (special-days.mjs). Any other day's follow from its date and DAILY_SEED, so running this again gives the same ones. The seed is private (in
 // .dev.vars, not the repo), or anyone could work out the secret sixth word. Days already in the database keep their
 // words; editing words.json can change the ones not there yet.
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { createHmac } from "node:crypto";
+import { RESERVED, specialWords } from "./special-days.mjs";
 
 const SLOTS = [["p1", "p2"], ["p3"], ["p4"], ["p5"], ["p6"], ["sec1", "sec2"]];   // easy to hard, then the bonus
 const LEAVE_OUT = new Set(["萝莉"]);
 
 const read = f => readFileSync(new URL("../src/data/" + f, import.meta.url));
 const strokes = JSON.parse(gunzipSync(read("chardata.json.gz")).toString());
-const all = JSON.parse(read("words.json").toString()).filter(w => [...w.w].length === 2 && !LEAVE_OUT.has(w.w) && [...w.w].every(c => strokes[c]));
+const all = JSON.parse(read("words.json").toString()).filter(w => [...w.w].length === 2 && !LEAVE_OUT.has(w.w) && !RESERVED.has(w.w) && [...w.w].every(c => strokes[c]));
 const pools = SLOTS.map(levels => all.filter(w => levels.includes(w.l)));
 
 const orders = new Map();
@@ -28,8 +29,11 @@ function order(seed, slot) {
   return orders.get(key);
 }
 
-/** The six words for a day ("2026-12-25"), the bonus last. A word only comes back once every other in its slot has had a turn. */
+/** The six words for a day ("2026-12-25"), the bonus last. On ordinary days a word only comes back once every other in its slot has had a turn.
+ *  @returns {{ w: string, p: string, e: string }[]} */
 export function wordsFor(day, seed) {
+  const special = specialWords(day);
+  if (special) return special;
   const n = Date.parse(day + "T00:00:00Z") / 86400000;
   return pools.map((pool, slot) => {
     const { w, p, e } = order(seed, slot)[n % pool.length];

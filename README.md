@@ -71,7 +71,8 @@ where it stands. Players are anonymous: a random id on their device and a made-u
 - **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink
   itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.
 - **Words:** `scripts/daily-words.mjs` works them out from the date and a private seed
-  (`DAILY_SEED` in `.dev.vars`), so a date always gives the same words but nobody can look up the sixth. The database is
+  (`DAILY_SEED` in `.dev.vars`), so a date always gives the same words but nobody can look up the sixth.
+  Festivals and holidays have words of their own (`scripts/special-days.mjs`). The database is
   filled ahead with them.
 
 To run it locally: `npm run build`, `npm run daily:local` once, then `npm run preview:cloudflare`.
