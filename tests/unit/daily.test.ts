@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
-import { wordsFor } from "../../scripts/daily-words.mjs";
-import { specialDays, specialWords } from "../../scripts/special-days.mjs";
+import { wordsFor } from "../../server/dailyWords";
+import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
+import medians from "../../server/medians.json";
 import words from "../../src/data/words.json";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
 
@@ -62,18 +63,27 @@ describe("daily rules", () => {
 
 describe("daily words", () => {
   const days = Array.from({ length: 800 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10));
-  it("follow from the date and the seed", () => {
-    expect(wordsFor("2027-03-01", "a")).toEqual(wordsFor("2027-03-01", "a"));
-    expect(wordsFor("2027-03-01", "a")).toHaveLength(6);
-    expect(wordsFor("2027-03-01", "a")).not.toEqual(wordsFor("2027-03-02", "a"));
-    expect(days.filter(d => wordsFor(d, "a")[5].w === wordsFor(d, "b")[5].w).length).toBeLessThan(40);
+  const of = (seed: string) => Promise.all(days.map(d => wordsFor(d, seed)));
+  it("follow from the date and the seed", async () => {
+    const [a, again, b] = await Promise.all([of("a"), of("a"), of("b")]);
+    expect(a).toEqual(again);
+    expect(a.every(six => six.length === 6)).toBe(true);
+    expect(a[60]).not.toEqual(a[61]);
+    expect(a.filter((six, i) => six[5].w === b[i][5].w).length).toBeLessThan(40);
   });
-  it("don't come back for months", () => {
+  it("don't come back for months", async () => {
+    const a = await of("a");
     for (let slot = 0; slot < 6; slot++) {
       const last = new Map<string, number>();
       let gap = Infinity;
-      days.forEach((d, i) => { const { w } = wordsFor(d, "a")[slot]; gap = Math.min(gap, i - (last.get(w) ?? -Infinity)); last.set(w, i); });
+      a.forEach((six, i) => { const { w } = six[slot]; gap = Math.min(gap, i - (last.get(w) ?? -Infinity)); last.set(w, i); });
       expect(gap).toBeGreaterThan(100);
+    }
+  });
+  it("can be scored with the server's stroke data (if not: node scripts/daily-medians.mjs)", () => {
+    const own = medians as Record<string, string>;
+    for (const c of new Set([...words.filter(w => [...w.w].length === 2).flatMap(w => [...w.w]), ...[...RESERVED].join("")])) {
+      expect(own[c], c).toBe(DATA[c] && JSON.stringify(DATA[c].medians));
     }
   });
 });
@@ -81,7 +91,7 @@ describe("daily words", () => {
 /** Just enough of D1 over an in-memory SQLite, with the real migration. */
 function database(): Env["DB"] & { raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:");
-  raw.exec(readFileSync("migrations/0001_daily.sql", "utf8"));
+  for (const f of readdirSync("migrations").sort()) raw.exec(readFileSync("migrations/" + f, "utf8"));
   const prepare = (sql: string, args: SQLInputValue[] = []): ReturnType<Env["DB"]["prepare"]> => ({
     bind: (...v) => prepare(sql, v as SQLInputValue[]),
     first: async <T>() => (raw.prepare(sql).get(...args) as T) ?? null,
@@ -93,12 +103,12 @@ function database(): Env["DB"] & { raw: DatabaseSync } {
 
 describe("special days", () => {
   const all = Array.from({ length: 9 }, (_, i) => specialDays(2027 + i)).flat();
-  it("fall on the right dates", () => {
+  it("fall on the right dates", async () => {
     // Public holidays in Singapore, and the Friday Teachers' Day and Children's Day.
     const on = Object.fromEntries(specialDays(2027).map(([d, k]) => [k, d]));
     expect(on).toMatchObject({ cnyEve: "2027-02-05", cny: "2027-02-06", lantern: "2027-02-20", dragonBoat: "2027-06-09", midAutumn: "2027-09-15", mothers: "2027-05-09", teachers: "2027-09-03", children: "2027-10-01" });
     expect(specialWords("2027-02-06")![0].w).toBe("红包");
-    expect(wordsFor("2027-12-25", "a").map(w => w.w)).toContain("礼物");
+    expect((await wordsFor("2027-12-25", "a")).map(w => w.w)).toContain("礼物");
     expect(specialWords("2027-03-02")).toBeNull();
   });
   it("never share a date", () => { expect(new Set(all.map(([d]) => d)).size).toBe(all.length); });
@@ -113,11 +123,11 @@ describe("special days", () => {
       }
     }
   });
-  it("keep their words to themselves", () => {
+  it("keep their words to themselves", async () => {
     const theirs = new Set(all.flatMap(([d]) => specialWords(d)!.map(w => w.w)));
     for (let i = 0; i < 400; i++) {
       const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
-      if (!specialWords(day)) expect(wordsFor(day, "a").some(w => theirs.has(w.w)), day).toBe(false);
+      if (!specialWords(day)) expect((await wordsFor(day, "a")).some(w => theirs.has(w.w)), day).toBe(false);
     }
   });
 });
@@ -132,8 +142,7 @@ describe("daily server", () => {
   };
   beforeEach(() => {
     env = { DB: database(), DAILY_MIN_PLAYERS: "3" };
-    const medians = Object.fromEntries([...WORDS.join("")].map(c => [c, DATA[c].medians]));
-    env.DB.raw.prepare("INSERT INTO daily VALUES (?, ?, ?)").run(day, JSON.stringify(WORDS.map(w => ({ w, p: "", e: "" }))), JSON.stringify(medians));
+    env.DB.raw.prepare("INSERT INTO daily VALUES (?, ?)").run(day, JSON.stringify(WORDS.map(w => ({ w, p: "", e: "" }))));
   });
 
   it("scores the ink itself, and keeps the first go", async () => {
@@ -171,6 +180,17 @@ describe("daily server", () => {
     const from = async (Origin: string) => (await onRequestGet({ env, request: { url: "http://x/api/daily", headers: new Headers({ Origin }) } as Request })).headers.get("Access-Control-Allow-Origin");
     expect(await from("https://b.example")).toBe("https://b.example");
     expect(await from("https://c.example")).toBeNull();
+  });
+  it("works out a new day from the seed, then keeps to those words", async () => {
+    const get = async () => (await onRequestGet({ env, request: new Request("http://x/api/daily") })).json() as Promise<{ error?: string; daily?: { words: unknown[]; bonus: unknown } }>;
+    env.DB.raw.exec("DELETE FROM daily");
+    expect((await get()).error).toBe("no-daily");
+    env.DAILY_SEED = "a";
+    const first = await get();
+    expect([...first.daily!.words, first.daily!.bonus]).toEqual(await wordsFor(day, "a"));
+    env.DAILY_SEED = "b";
+    expect(await get()).toEqual(first);
+    expect(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM daily").get()).toEqual({ n: 1 });
   });
   it("gives today's words, and a returning player's result", async () => {
     const get = async (q = "") => (await onRequestGet({ env, request: new Request("http://x/api/daily" + q) })).json() as Promise<{ daily: { words: unknown[]; bonus: { w: string } }; result: DailyResult | null }>;

@@ -10,7 +10,7 @@
     "deploy:cloudflare": "npm run build && wrangler pages deploy --branch main",
     "preview": "vite preview",
     "preview:cloudflare": "wrangler pages dev --port 8788",
-    "daily:local": "mkdir -p .wrangler && node scripts/daily-words.mjs > .wrangler/daily.sql && wrangler d1 migrations apply DB --local && wrangler d1 execute DB --local --file .wrangler/daily.sql",
+    "daily:local": "wrangler d1 migrations apply DB --local",
     "test": "vitest run",
     "lint": "eslint ."
   },

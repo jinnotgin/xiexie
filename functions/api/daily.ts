@@ -5,6 +5,8 @@
      POST /api/daily            one player's ink for the day; replies with their result
    Scores are worked out here from the ink, which is then dropped: only points are kept.
    ========================================================= */
+import medians from "../../server/medians.json";
+import { wordsFor } from "../../server/dailyWords";
 import { closeness } from "../../src/features/practice/lib/relaxed";
 import {
   COUNT, bonusOpen, dailyKey, isInk, matchOf, nameOf, standingOf, totals, wordScore,
@@ -14,6 +16,8 @@ import {
 interface Statement { bind(...v: unknown[]): Statement; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
 export interface Env {
   DB: { prepare(sql: string): Statement; batch<T>(s: Statement[]): Promise<{ results: T[] }[]> };
+  /** Decides each day's words. Private, or anyone could work out the secret sixth. Without it there is no daily. */
+  DAILY_SEED?: string;
   /** Players needed before anyone is compared. */
   DAILY_MIN_PLAYERS?: string;
   /** Other sites that may use this server, separated by spaces. */
@@ -42,11 +46,23 @@ function shared({ request, env }: Context, res: Response): Response {
 export const onRequestGet = async (c: Context) => shared(c, await today(c));
 export const onRequestPost = async (c: Context) => shared(c, await submit(c));
 
+/** A day's six words. The first visitor of the day saves them, so an update to the app can't change them mid-day. */
+async function wordsOf(env: Env, day: string): Promise<DailyWord[] | null> {
+  const saved = () => env.DB.prepare("SELECT words FROM daily WHERE day = ?").bind(day).first<{ words: string }>();
+  let row = await saved();
+  if (!row && env.DAILY_SEED) {
+    await env.DB.prepare("INSERT INTO daily (day, words) VALUES (?, ?) ON CONFLICT DO NOTHING")
+      .bind(day, JSON.stringify(await wordsFor(day, env.DAILY_SEED))).run();
+    row = await saved();
+  }
+  return row && JSON.parse(row.words);
+}
+const strokesOf = (c: string): Ink => JSON.parse((medians as Record<string, string>)[c]);
+
 async function today({ request, env }: Context): Promise<Response> {
   const day = dailyKey();
-  const row = await env.DB.prepare("SELECT words FROM daily WHERE day = ?").bind(day).first<{ words: string }>();
-  if (!row) return refuse("no-daily", 404);
-  const all: DailyWord[] = JSON.parse(row.words);
+  const all = await wordsOf(env, day);
+  if (!all) return refuse("no-daily", 404);
   const player = new URL(request.url).searchParams.get("player");
   return json({
     daily: { day, words: all.slice(0, COUNT), bonus: all[COUNT] },
@@ -64,14 +80,12 @@ async function submit({ request, env }: Context): Promise<Response> {
   const now = Date.now();
   if (typeof day !== "string" || (day !== dailyKey(now) && day !== dailyKey(now - LATE_MS))) return refuse("day-over", 410);
 
-  const row = await env.DB.prepare("SELECT words, medians FROM daily WHERE day = ?").bind(day).first<{ words: string; medians: string }>();
-  if (!row) return refuse("no-daily", 404);
-  const words: DailyWord[] = JSON.parse(row.words);
+  const words = await wordsOf(env, day);
+  if (!words) return refuse("no-daily", 404);
   const attempts = readAttempts(body.attempts, words);
   if (!attempts) return refuse("bad-attempts");
 
-  const medians: Record<string, Ink> = JSON.parse(row.medians);
-  const scores = attempts.map((a, i) => wordScore(a.ink.map((ink, k) => matchOf(closeness(ink, medians[[...words[i].w][k]]))), a));
+  const scores = attempts.map((a, i) => wordScore(a.ink.map((ink, k) => matchOf(closeness(ink, strokesOf([...words[i].w][k])))), a));
   const t = totals(scores);
   // Sending twice (a lost reply, a second tab) keeps the first score.
   await env.DB.prepare("INSERT INTO scores (day, player, points, words, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")

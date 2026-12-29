@@ -1,9 +1,10 @@
 // Days in Singapore with words of their own in the daily five: five from easy to hard, then the secret one.
+import type { DailyWord } from "../src/lib/daily";
 
 /** Dates that move with the moon and sun: Chinese New Year, Qingming, Dragon Boat, Mid-Autumn, Winter Solstice.
  *  From the Hong Kong Observatory's conversion tables. Don't work them out with Intl's Chinese calendar: it puts
  *  Chinese New Year a day out in 2027 and 2030. */
-const MOVING = {
+const MOVING: Record<number, string[]> = {
   2027: ["02-06", "04-05", "06-09", "09-15", "12-22"],
   2028: ["01-26", "04-04", "05-28", "10-03", "12-21"],
   2029: ["02-13", "04-04", "06-16", "09-22", "12-21"],
@@ -15,7 +16,7 @@ const MOVING = {
   2035: ["02-08", "04-05", "06-10", "09-16", "12-22"],
 };
 
-const SETS = {
+const SETS: Record<string, [string, string, string][]> = {
   newYear: [["新年", "xīn nián", "new year"], ["开始", "kāi shǐ", "to begin; start"], ["希望", "xī wàng", "to hope; hope"], ["日历", "rì lì", "calendar"], ["愿望", "yuàn wàng", "wish"], ["烟花", "yān huā", "fireworks"]],
   cnyEve: [["家人", "jiā rén", "family members"], ["晚饭", "wǎn fàn", "dinner"], ["打扫", "dǎ sǎo", "to clean; to sweep"], ["火锅", "huǒ guō", "hotpot"], ["团圆", "tuán yuán", "to reunite as a family"], ["除夕", "chú xī", "Lunar New Year's Eve"]],
   cny: [["红包", "hóng bāo", "red packet"], ["春节", "chūn jié", "Spring Festival; Chinese New Year"], ["拜年", "bài nián", "to visit and wish a happy new year"], ["发财", "fā cái", "to get rich"], ["恭喜", "gōng xǐ", "congratulations"], ["鞭炮", "biān pào", "firecrackers"]],
@@ -34,17 +35,17 @@ const SETS = {
   christmas: [["快乐", "kuài lè", "happy"], ["礼物", "lǐ wù", "gift; present"], ["雪花", "xuě huā", "snowflake"], ["圣诞", "shèng dàn", "Christmas"], ["祝福", "zhù fú", "blessing; to wish well"], ["驯鹿", "xùn lù", "reindeer"]],
 };
 
-const iso = t => new Date(t).toISOString().slice(0, 10);
-const shift = (day, n) => iso(Date.parse(day) + n * 86400000);
+const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+const shift = (day: string, n: number) => iso(Date.parse(day) + n * 86400000);
 /** The nth given weekday (0 = Sunday) of a month. */
-const nth = (year, month, weekday, n) => {
+const nth = (year: number, month: number, weekday: number, n: number) => {
   const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
   return iso(Date.UTC(year, month - 1, 1 + (weekday - first + 7) % 7 + (n - 1) * 7));
 };
 
 /** Every special day in a year, as [day, name of its set]. Festivals that move are known from 2027 to 2035. */
-export function specialDays(year) {
-  const out = [
+export function specialDays(year: number): [day: string, set: string][] {
+  const out: [string, string][] = [
     [`${year}-01-01`, "newYear"], [`${year}-05-01`, "labour"], [nth(year, 5, 0, 2), "mothers"], [`${year}-08-09`, "national"],
     [nth(year, 9, 5, 1), "teachers"], [nth(year, 10, 5, 1), "children"], [`${year}-12-24`, "christmasEve"], [`${year}-12-25`, "christmas"],
   ];
@@ -56,9 +57,8 @@ export function specialDays(year) {
   return out;
 }
 
-/** A special day's six words, or null on an ordinary day.
- *  @returns {{ w: string, p: string, e: string }[] | null} */
-export function specialWords(day) {
+/** A special day's six words, or null on an ordinary day. */
+export function specialWords(day: string): DailyWord[] | null {
   const set = specialDays(Number(day.slice(0, 4))).find(([d]) => d === day)?.[1];
   return set ? SETS[set].map(([w, p, e]) => ({ w, p, e })) : null;
 }

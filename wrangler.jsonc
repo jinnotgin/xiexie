@@ -4,9 +4,9 @@
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-12-01",
   // The daily's test database, for this machine (`npm run daily:local`) and for previews. Here everyone is compared
-  // from the first player on.
+  // from the first player on, and the words come from a public seed. The real one is a secret: `wrangler pages secret put DAILY_SEED`.
   "d1_databases": [{ "binding": "DB", "database_name": "xiexie-daily-preview", "database_id": "498f39b6-77f6-4420-a891-be0374b0140b" }],
-  "vars": { "DAILY_MIN_PLAYERS": "1", "DAILY_ORIGINS": "http://localhost:4173" },
+  "vars": { "DAILY_SEED": "local", "DAILY_MIN_PLAYERS": "1", "DAILY_ORIGINS": "http://localhost:4173" },
   "env": {
     "production": {
       "d1_databases": [{ "binding": "DB", "database_name": "xiexie-daily", "database_id": "fdc4abd9-89a2-4ef1-9a4b-5ed69a03ff6f" }],
