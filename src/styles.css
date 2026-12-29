@@ -147,7 +147,7 @@ a{color:inherit;text-underline-offset:3px}
 .offer p{grid-column:1/-1}
 .offer .btn{min-height:44px;padding:0 16px;font-size:1rem}
 .deck{margin-top:auto;display:grid;gap:8px;justify-items:center;text-align:center}
-#home{--horizon:42svh}
+#home{--horizon:56svh}
 /* The tabs take a row of the sky, so the boat rides lower: the longest of Momo's lines still fits between them. */
 #home.tabbed{--horizon:max(46svh,328px)}
 .tabbed .aloft{translate:-50% 58px}
@@ -155,10 +155,20 @@ a{color:inherit;text-underline-offset:3px}
 .daily-side .view{--sky:var(--dusk);--sky-top:var(--dusk-top);--sky-low:var(--dusk-low)}
 .tabs{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;margin-top:12px;padding:4px;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair)}
 .tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border:none;border-radius:99px;background:none;font-weight:700}
-.tabs button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.tabs button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 15%,var(--raised))}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--daily)}
 [aria-pressed="true"] .dot{display:none}
-#home .deck{grid-template-columns:minmax(0,1fr);gap:10px;padding-top:calc(var(--horizon) + 14px)}
+#home .deck{grid-template-columns:minmax(0,1fr);gap:14px}
+#home .daily-deck{gap:10px}
+#home #start{margin-top:4px}
+/* The two choices behind a round, always readable from home. */
+.setup{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.setup button{position:relative;min-width:0;padding:13px 12px 13px 16px;border:none;border-radius:22px;background:var(--raised);box-shadow:0 2px 10px var(--hair);text-align:left;line-height:1.3;transition:transform .12s ease-out}
+.setup button:active{transform:scale(.98)}
+.setup small,.setup .more{display:block;color:var(--soft);font-size:.84rem}
+.setup strong{display:block;margin:1px 0;font:700 1.12rem/1.3 Gabarito,Figtree,sans-serif}
+.setup .icon{position:absolute;right:12px;top:14px;color:var(--accent)}
+#open-library{padding:0 20px;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair)}
 #home.tabbed .deck{padding-top:calc(var(--horizon) - 66px)}
 .card{width:100%;padding:14px 16px 16px;border-radius:24px;background:var(--raised);box-shadow:0 2px 10px var(--hair);text-align:left}
 .card header{gap:8px;min-height:36px}
@@ -168,16 +178,12 @@ a{color:inherit;text-underline-offset:3px}
 .five{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:8px 0 14px;padding:0;list-style:none}
 .five li{height:44px;display:grid;place-items:center;border:2px dashed color-mix(in srgb,var(--ink) 30%,transparent);border-radius:13px;color:var(--good);font:700 1.2rem/1 Figtree,sans-serif}
 .five .done{border:none;background:var(--tint)}
-.chip{display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-4px -6px -4px 0;padding:0 10px 0 14px;border:none;border-radius:99px;background:var(--tint);font-size:.92rem;font-weight:700;white-space:nowrap}
-.tricky{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:8px 8px 8px 14px;border-radius:18px;background:var(--tint)}
+.tricky{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 8px 8px 16px;border-radius:22px;background:var(--raised);box-shadow:0 2px 10px var(--hair);text-align:left}
+.tricky small{color:var(--soft);font-size:.84rem}
 .tricky small,.tricky .han{display:block}
 .tricky .han{font-size:1.45rem;line-height:1.2;white-space:nowrap}
 .tricky b{margin-right:14px;font-weight:400}
 .tricky .btn{padding:0 14px;font-size:.92rem;white-space:nowrap}
-.pair{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:12px}
-.pair .btn{min-height:52px;padding:0 16px;font-size:1rem;white-space:nowrap}
-.pair .btn.primary{font-size:1.15rem}
-.group{margin:4px 0 0;font:700 1.05rem/1.3 Gabarito,Figtree,sans-serif}
 .notice{grid-column:1/-1;justify-self:center;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair);color:var(--miss);white-space:normal}
 #splash .deck{gap:16px;padding-bottom:28px}
 .loadbar{width:200px;height:6px;border-radius:9px;background:var(--hair);overflow:hidden}
@@ -408,10 +414,19 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .scores .han{display:block;font-size:clamp(1.15rem,5.4vw,1.7rem);line-height:1.25;white-space:nowrap}
 .scores small{font-size:.95rem;font-weight:700}
 .scores .bonus{background:#c62f2a;color:#fff}
-.spread-out > div{display:flex;align-items:flex-end;gap:3px;height:clamp(64px,14svh,130px)}
-.spread-out i{flex:1;border-radius:4px 4px 0 0;background:var(--grid)}
-.spread-out .me{background:var(--accent)}
-.spread-out p{display:flex;justify-content:space-between;padding-top:4px;border-top:1px solid var(--hair);color:var(--soft);font-size:.86rem}
+/* The curve of everyone's points. What's coloured is everyone the player did better than. */
+.curve{position:relative;height:clamp(84px,14svh,120px);margin-top:26px}
+.curve svg{display:block;width:100%;height:100%;overflow:visible}
+.curve .all{fill:var(--tint)}
+.curve .below{fill:color-mix(in srgb,var(--accent) 30%,transparent)}
+.curve .edge{fill:none;stroke:color-mix(in srgb,var(--ink) 35%,transparent);stroke-width:2;vector-effect:non-scaling-stroke}
+.curve i{position:absolute;width:14px;height:14px;border-radius:50%;border:3px solid var(--raised);background:var(--accent);translate:-50% -50%}
+.curve b{position:absolute;translate:-50% calc(-100% - 11px);font-size:.95rem;line-height:1}
+.standing p{display:flex;justify-content:space-between;padding-top:4px;border-top:1px solid var(--hair);color:var(--soft);font-size:.86rem}
+.names summary{display:flex;align-items:center;min-height:44px;margin:4px 0 -8px;font-weight:600;color:var(--soft);cursor:pointer;list-style:none}
+.names summary::-webkit-details-marker{display:none}
+.names summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 auto;border:solid;border-width:0 2.2px 2.2px 0;rotate:45deg}
+.names[open] summary::after{margin-top:4px;rotate:225deg}
 .board{list-style:none;margin:12px -16px -16px;padding:0;border-top:1px solid var(--hair);border-radius:0 0 24px 24px;overflow:hidden}
 .board li{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 16px}
 .board li + li{border-top:1px solid var(--hair)}
@@ -423,7 +438,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .week b{display:grid;place-items:center;height:40px;margin-top:2px;border-radius:11px;border:2px dashed color-mix(in srgb,var(--ink) 22%,transparent);color:var(--ink);font-size:1rem;font-variant-numeric:tabular-nums}
 .week .played b{border:none;background:var(--tint)}
 .week .today b{border-color:var(--daily)}
-.week .today.played b{background:var(--daily);color:#fff}
+.week .today.played b{border:2px solid var(--daily)}
 
 /* ---------- All words ---------- */
 #library .topbar{position:sticky;top:0;z-index:5;margin:calc(-16px - env(safe-area-inset-top,0px)) -24px 0;padding:calc(env(safe-area-inset-top,0px) + 8px) 24px 8px;background:var(--paper)}
@@ -480,20 +495,25 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   .slot{width:46px;height:46px}
   .pad-area{width:clamp(164px,min(100%,100svh - 358px),580px)}
   #practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,100svh - 396px),580px)}
-  #home:not(.tabbed){--horizon:max(38svh,240px)}
+  #home:not(.tabbed){--horizon:50svh}
+  #home .deck{gap:10px}
+  #home #start{margin-top:0}
   .five{display:none}
   .card .btn.primary{min-height:52px;margin-top:6px}
-  .pair .btn.primary{margin-top:0}
   #summary{--horizon:31svh}
   #summary .speech{display:none}
   .wall{padding:10px 0}
+}
+/* With tabs as well, the smallest phones have room for Practice only if it's packed closer. */
+@media (max-height:620px) and (min-height:501px){
+  #home.tabbed{--horizon:300px}
+  #home.tabbed .deck{padding-top:calc(var(--horizon) - 84px)}
+  .tabbed .setup .more{display:none}
 }
 @media (max-width:400px), (max-height:500px){
   #practice .actions .quiet{padding:0 10px}
   .actions{flex-wrap:wrap}
   .pill{padding:0 11px}
-  .pair .btn{padding:0 12px}
-  .pair .btn.primary{font-size:1.05rem}
   .tricky b{margin-right:8px}
   .tricky .btn{padding:0 11px;font-size:.86rem}
   .prompt-py:not(.long) > span{font-size:2rem}
@@ -501,6 +521,9 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 }
 /* No room beside the text, so the button takes its own line. */
 @media (max-width:385px){
+  .setup button{padding:11px 8px 11px 13px}
+  .setup .icon{right:8px}
+  .setup strong{font-size:1rem}
   /* Leaves the name clear of a three- or four-digit streak. */
   .scene .mark{font-size:1.3rem;gap:8px}
   .mark img{width:32px;height:32px}
@@ -545,17 +568,19 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   #summary :is(.birds,.lanterns){display:none}
   /* Everything on one screen: Momo talks to the side, and the choices share a row with Start. */
   main:has(#home){max-width:760px}
-  #home{--horizon:clamp(104px,100svh - 232px,186px)}
+  #home{--horizon:min(186px,100svh - 180px)}
   #home.tabbed{--horizon:clamp(152px,100svh - 200px,186px)}
   #home.tabbed .deck{padding-top:calc(var(--horizon) - 24px)}
   #home .speech{bottom:auto;top:36px;left:calc(100% - 8px);max-width:min(280px,calc(50vw - 62px));padding-inline:14px}
   #home .offer{top:0;max-width:none;gap:6px 8px;padding:9px 12px;font-size:.95rem}
   #home .speech::after{left:-6px;bottom:auto;top:calc(50% - 7px);margin:0}
-  #home .deck{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
-  #home .deck:not(:has(> :nth-child(2))){grid-template-columns:1fr}
+  #home .deck{grid-template-columns:2fr 1fr;gap:10px}
+  #home .daily-deck{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  #home .daily-deck:not(:has(> :nth-child(2))){grid-template-columns:1fr}
+  #home #start{height:100%;margin:0;border-radius:22px}
+  #open-library,.tricky{grid-column:1/-1}
   .five{display:none}
   .tabs{position:absolute;top:0;left:50%;width:min(260px,38vw);margin:0;translate:-50% 0;padding:0}
-  .daily-side .deck{align-items:start!important}
   #daily-board{grid-row:span 2}
   .wu-card svg{height:112px;aspect-ratio:auto}
   .warmup .wu-cards{margin-top:12px}

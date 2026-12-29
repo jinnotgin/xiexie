@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { barOf, MAX_POINTS, standingLine } from "../../../lib/daily";
+import { standingLine } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
+import DailyStanding from "./DailyStanding.vue";
 import { useTimers } from "../../../composables/useTimers";
 
 defineProps<{ endsIn: string }>();
@@ -12,11 +13,8 @@ const { later } = useTimers();
 const r = computed(() => daily.saved.result!);
 const s = computed(() => r.value.standing);
 const tiles = computed(() => [...r.value.words, ...(r.value.bonus === null ? [] : [r.value.bonus])].map((score, i) => ({ score, w: daily.words[i].w })));
-const onBoard = computed(() => s.value?.top.some(t => t.you));
 const best = computed(() => Math.max(...daily.saved.past.map(p => p.match)));
-const line = computed(() => {
-  return standingLine(s.value) ?? (daily.saved.past.length > 1 ? (best.value > r.value.match ? `Your best is ${best.value}%` : "Your best so far") : "Your first one done");
-});
+const line = computed(() => daily.saved.past.length > 1 ? (best.value > r.value.match ? `Your best is ${best.value}%` : "Your best so far") : "Your first one done");
 
 const copied = ref(false);
 async function share() {
@@ -39,24 +37,20 @@ onMounted(() => { daily.load(true); });
 <template>
   <section class="card" id="daily-result" aria-labelledby="daily-title">
     <h2 id="daily-title"><strong>{{ r.match }}%</strong> match</h2>
-    <p>{{ line }}</p>
+    <p>{{ line }} · New words in {{ endsIn }}</p>
     <ul class="scores" aria-label="Your words">
       <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === 5 }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="i === 5" class="unseen"> for the secret word</span></small></li>
     </ul>
-    <button class="btn primary big" id="share" @click="share">{{ copied ? "Copied" : "Share" }}</button>
+    <button class="btn big" id="share" @click="share">{{ copied ? "Copied" : "Share" }}</button>
   </section>
   <section class="card" id="daily-board" aria-labelledby="board-title">
-    <header><h2 id="board-title">Leaderboard</h2><small v-if="s">New words in {{ endsIn }}</small></header>
     <template v-if="s">
-      <div class="spread-out" role="img" :aria-label="`Everyone's points today. You have ${r.points} of ${MAX_POINTS}.`">
-        <div><i v-for="(n, i) in s.bars" :key="i" :class="{ me: i === barOf(r.points) }" :style="{ height: n ? Math.max(4, n) + '%' : '2px' }"></i></div>
-        <p><span>0</span><span>You: {{ r.points }} points</span><span>{{ MAX_POINTS }}</span></p>
-      </div>
-      <ol class="board" aria-label="Today's leaderboard">
-        <li v-for="t in s.top" :key="t.rank + t.name + t.you" :class="{ you: t.you }"><span>{{ t.rank }}</span><b>{{ t.you ? "You, " : "" }}{{ t.name }}</b><em v-if="t.bonus" class="han" title="Found the secret word">密</em><strong>{{ t.points }}</strong></li>
-        <li v-if="!onBoard" class="you apart"><span>{{ s.rank }}</span><b>You, {{ r.name }}</b><em v-if="r.bonus !== null" class="han" title="Found the secret word">密</em><strong>{{ r.points }}</strong></li>
-      </ol>
+      <header><h2 id="board-title">{{ standingLine(s) }}</h2></header>
+      <DailyStanding :result="r" />
     </template>
-    <p v-else class="note">You're <b>{{ r.name }}</b>. It opens once a few more people have written today's words.</p>
+    <template v-else>
+      <header><h2 id="board-title">Where you stand</h2></header>
+      <p class="note">You're <b>{{ r.name }}</b>. This opens once a few more people have written today's words.</p>
+    </template>
   </section>
 </template>

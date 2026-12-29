@@ -131,7 +131,6 @@ const strict = computed(() => learner.meta.relaxed === false);
 const levels = computed(() => LEVELS.filter(L => learner.meta.levels.includes(L.id)));
 const LEVEL_KIND: Record<string, string> = { pri: "Primary", sec: "Secondary" };
 const levelTitle = computed(() => levels.value.map(L => LEVEL_KIND[stage.value.id] ? `${LEVEL_KIND[stage.value.id]} ${L.name.replace(/\D/g, "")}` : L.name).join(" + "));
-const levelShort = computed(() => levels.value.map(L => L.name).join(" + "));
 const levelNote = computed(() => `${levels.value.map(L => L.sub).join(" + ")} · ${learner.meta.levels.flatMap(wordsIn).length} words`);
 const growth = computed(() => learner.growth());
 const shares = computed(() => sharesFor(growth.value));
@@ -139,8 +138,8 @@ const coming = computed(() => nextPart(growth.value));
 const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0);
 const dueCount = computed(() => learner.due().length);
 
-// Everything that isn't "write" lives in a sheet: one for how practice goes, one for progress.
-const sheet = ref<"practice" | "you" | "install" | null>(null);
+// Everything that isn't "write" lives in a sheet: the two choices behind a round, and progress.
+const sheet = ref<"level" | "mode" | "you" | "install" | null>(null);
 
 // After a reset, sign-in or sign-out, show Momo, who says what just happened.
 const timers = useTimers();
@@ -303,7 +302,7 @@ async function signOut() {
         <Momo :class="{ cheer: celebrating }" :key="'momo' + fresh" id="momo-big" :mood="celebrating ? 'wow' : 'happy'" />
       </button><i></i>
     </div>
-    <div class="deck">
+    <div :class="['deck', { 'daily-deck': tab === 'daily' }]">
       <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
       <template v-if="tab === 'daily'">
         <p v-if="daily.status !== 'ready'" class="card note" id="daily-offline">{{ daily.status === "loading" ? "Getting today's five…" : "Today's five needs a connection." }}</p>
@@ -317,24 +316,28 @@ async function signOut() {
         <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />
       </template>
 
-      <section v-else class="card" id="practice-card" aria-labelledby="practice-title">
-        <header><h2 id="practice-title">Practice</h2>
-          <button class="chip" id="open-settings" aria-haspopup="dialog" :aria-label="`Practice settings: ${levelTitle}, ${strict ? 'stroke by stroke' : 'relaxed'}`" @click="sheet = 'practice'">{{ levelShort }} · {{ strict ? "Strokes" : "Relaxed" }}<Icon name="down" /></button>
-        </header>
+      <template v-else>
         <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to practice</button></div>
-        <div class="pair">
-          <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Practise 10 words" }}</button>
-          <button class="btn" id="open-library" @click="router.push({ name: 'library' })">All words</button>
+        <div class="setup">
+          <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
+            <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />
+          </button>
+          <button id="open-mode" aria-haspopup="dialog" @click="sheet = 'mode'">
+            <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Relaxed" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
+          </button>
         </div>
-      </section>
+        <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
+        <button class="quiet" id="open-library" @click="router.push({ name: 'library' })"><Icon name="words" />Browse all words</button>
+      </template>
     </div>
 
     <Transition name="sheet">
-      <BottomSheet v-if="sheet === 'practice'" title="Practice settings" @close="sheet = null">
-        <h3 class="group">Level</h3>
+      <BottomSheet v-if="sheet === 'level'" title="Level" @close="sheet = null">
         <LevelPicker :level="learner.meta.levels[0]" @pick="pickLevel" />
         <p class="note">{{ levelNote }}</p>
-        <h3 class="group">How to write</h3>
+      </BottomSheet>
+
+      <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
         <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
         <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> Today's five is always Relaxed, so scores are fair.</template></p>
       </BottomSheet>
