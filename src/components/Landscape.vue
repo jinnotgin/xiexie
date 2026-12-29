@@ -3,7 +3,7 @@
  * The view behind home and the summary (rules in lib/world.ts): sky and hills above, water below.
  * With `from`, it opens as it was then, and the sun and new colour move to where they are now.
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { PARTS, grownSince, sharesFor, sunFor, thingsFor, type Growth, type Thing } from "../lib/world";
 
 const props = withDefaults(defineProps<{ growth: Growth | null; from?: Growth | null }>(), { from: null });
@@ -15,6 +15,19 @@ const share = computed(() => {
   const shares = at.value ? sharesFor(at.value) : [];
   return Object.fromEntries(PARTS.map((p, i) => [p.id, shares[i] ?? 0]));
 });
+// Masking a whole layer is heavy work for a phone, so once the colour has stopped spreading, a part that is all in
+// colour (or has none) goes without its mask.
+const SPREAD_MS = 2000;   // as in .view .spread
+const still = ref(true);
+let stop: ReturnType<typeof setTimeout> | undefined;
+watch(share, (now, before) => {
+  if (PARTS.every(p => now[p.id] === before[p.id])) return;
+  still.value = false;
+  clearTimeout(stop);
+  stop = setTimeout(() => { still.value = true; }, SPREAD_MS + 100);
+}, { flush: "sync" });
+onBeforeUnmount(() => clearTimeout(stop));
+const rest = (part: string) => still.value && { whole: share.value[part] === 1, bare: share.value[part] === 0 };
 const things = computed(() => at.value ? Object.values(thingsFor(at.value)).map(t => t.id) : []);
 const has = (...ids: Thing["id"][]) => ids.some(id => things.value.includes(id));
 
@@ -48,23 +61,25 @@ const RANGES = [
 
 <template>
   <div class="view" aria-hidden="true">
-    <div class="sky"><i class="spread up" :style="{ '--share': share.sky }"></i>
+    <div class="sky"><i :class="['spread up', rest('sky')]" :style="{ '--share': share.sky }"></i>
       <!-- Sized by height only, so the sun and hills sit in the same place at any width. -->
       <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet">
         <defs>
-          <linearGradient v-for="r in RANGES" :id="'mist-' + r.id" :key="r.id" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#fff" :stop-opacity="r.id === 'near' ? .8 : .12" />
-          </linearGradient>
+          <!-- The ranges thin out into mist towards the bottom: once as a pale wash, once in colour. -->
+          <template v-for="r in RANGES" :key="r.id">
+            <linearGradient v-for="kind in ['wash', 'tint']" :id="`${kind}-${r.id}`" :key="kind" :class="[kind, r.id]" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" /><stop offset="1" :stop-opacity="r.id === 'near' ? .8 : .12" />
+            </linearGradient>
+          </template>
           <radialGradient id="glow"><stop offset="0" stop-opacity=".95" /><stop offset=".3" stop-opacity=".6" /><stop offset=".62" stop-opacity=".2" /><stop offset="1" stop-opacity="0" /></radialGradient>
           <clipPath id="peak"><path :d="RANGES[0].d" /></clipPath>
-          <mask v-for="r in RANGES" :id="'fade-' + r.id" :key="r.id"><path :d="r.d" :fill="`url(#mist-${r.id})`" /></mask>
         </defs>
         <g class="sun" :style="{ transform: `translateY(${sunY}px)` }"><circle class="halo" cx="785" cy="0" r="92" /><circle class="halo" cx="785" cy="0" r="70" /><circle cx="785" cy="0" r="50" /></g>
       </svg>
       <!-- Each range is its own layer, and its colour one more on top, so the colour can spread out from Momo's boat. -->
       <template v-for="r in RANGES" :key="r.id">
-        <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet"><g :mask="`url(#fade-${r.id})`"><path :d="r.d" class="base" /><path :d="r.d" :class="['ink', r.id]" /></g></svg>
-        <div class="spread" :style="{ '--share': share[r.id] }"><svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet"><path :d="r.d" :class="['tint', r.id]" :mask="`url(#fade-${r.id})`" /></svg></div>
+        <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet"><path :d="r.d" :fill="`url(#wash-${r.id})`" /></svg>
+        <div :class="['spread', rest(r.id)]" :style="{ '--share': share[r.id] }"><svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet"><path :d="r.d" :fill="`url(#tint-${r.id})`" /></svg></div>
       </template>
       <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax meet">
         <g v-if="onlyColour" class="glow wide"><circle v-for="n in 3" :key="n" cx="600" cy="560" r="300" /></g>
@@ -92,7 +107,7 @@ const RANGES = [
         </g>
       </g>
     </svg>
-    <div class="water"><i class="spread" :style="{ '--share': share.water }"></i>
+    <div class="water"><i :class="['spread', rest('water')]" :style="{ '--share': share.water }"></i>
       <svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMin meet" :class="{ bloom: isNew('lotus') }">
         <path class="ripple" d="M352 34h70M790 26h86M470 74h52M716 84h72M330 112h48M836 120h60" />
         <g class="lotus">
