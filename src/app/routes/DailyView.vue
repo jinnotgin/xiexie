@@ -12,7 +12,6 @@ import { charData } from "../../lib/chardata";
 import { confetti, reduceMotion } from "../../lib/dom";
 import { speak, speechOk } from "../../lib/speech";
 import { track } from "../../lib/analytics";
-import { homeTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useSessionStore } from "../../features/practice/stores/session";
@@ -194,7 +193,6 @@ const resized = new ResizeObserver(() => {
 });
 
 onMounted(() => {
-  homeTab.value = "daily";
   resized.observe(padArea.value!);
   if (!daily.saved.attempts.length) track("daily_started");
   next();

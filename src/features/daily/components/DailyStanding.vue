@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Where the day's points stand: a curve of everyone's, coloured up to the player's own. The names are a tap away. */
+/** Where the day's points stand: a curve of everyone's, coloured up to the player's own. The names are a tap away, on days with enough of them. */
 import { computed } from "vue";
 import { BARS, MAX_POINTS, standingLine, type DailyResult } from "../../../lib/daily";
 
@@ -33,7 +33,7 @@ const x = computed(() => Math.max(0, props.result.points - from.value) / (MAX_PO
     </div>
     <p><span>{{ from }}</span><span>{{ MAX_POINTS }} points</span></p>
   </div>
-  <details class="names">
+  <details v-if="s.top.length" class="names">
     <summary>Today's top {{ s.top.length }}</summary>
     <ol class="board">
       <li v-for="t in s.top" :key="t.rank + t.name + t.you" :class="{ you: t.you }"><span>{{ t.rank }}</span><b>{{ t.you ? "You, " : "" }}{{ t.name }}</b><em v-if="t.bonus" class="han" title="Found the secret word">密</em><strong>{{ t.points }}</strong></li>

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import HomeView from "./routes/HomeView.vue";
+import { homeTab } from "./homeTab";
 import { useProgressStore } from "../stores/progress";
 import { useSessionStore } from "../features/practice/stores/session";
 import { useDailyStore } from "../features/daily/stores/daily";
@@ -33,6 +34,7 @@ export const router = createRouter({
 router.beforeEach((to, from) => {
   if (from.name === "library") useLibraryStore().libScroll = window.scrollY;
   if (to.name === "home") return true;
+  if (to.name === "daily") homeTab.value = "daily";   // a shared link lands on the daily's side of home
   if (useProgressStore().status !== "ready") return { name: "home" };
   if ((to.name === "practice" || to.name === "summary") && !useSessionStore().active()) return { name: "home" };
   if (to.name === "daily" && (useDailyStore().status !== "ready" || useDailyStore().done)) return { name: "home" };

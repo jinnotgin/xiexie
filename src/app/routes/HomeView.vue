@@ -73,9 +73,10 @@ const endsIn = computed(() => {
   return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
 });
 const tick = () => { if (document.hidden) return; now.value = Date.now(); daily.load(); };
+const back = () => { if (document.hidden) return; now.value = Date.now(); daily.catchUp(); };
 const clock = setInterval(tick, 30000);
-onMounted(() => { daily.load(); document.addEventListener("visibilitychange", tick); });
-onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", tick); });
+onMounted(() => { back(); document.addEventListener("visibilitychange", back); });
+onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", back); });
 /** The two lowest of today's five, to offer for practice. */
 const tricky = computed(() => {
   const r = daily.saved.result;

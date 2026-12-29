@@ -20,7 +20,7 @@ const copied = ref(false);
 async function share() {
   const day = new Date(r.value.day + "T00:00:00Z").toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: "UTC" });
   const marks = r.value.words.map(n => n >= 85 ? "🟩" : n > 0 ? "🟨" : "⬜").join("") + (r.value.bonus === null ? "" : " 密");
-  const text = [`写写 Daily, ${day}`, `${r.value.match}% match${s.value && s.value.better >= 20 ? `, better than ${s.value.better}%` : ""}`, marks, location.origin].join("\n");
+  const text = [`写写 Daily, ${day}`, `${r.value.match}% match${s.value && s.value.better >= 20 ? `, better than ${s.value.better}%` : ""}`, marks, location.origin + "/daily"].join("\n");
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try { await navigator.share({ text }); track("daily_shared", { how: "sheet" }); } catch { /* closed without sharing */ }
     return;
@@ -50,7 +50,7 @@ onMounted(() => { daily.load(true); });
     </template>
     <template v-else>
       <header><h2 id="board-title">Where you stand</h2></header>
-      <p class="note">You're <b>{{ r.name }}</b>. This opens once a few more people have written today's words.</p>
+      <p class="note">You're one of the first, <b>{{ r.name }}</b>. This fills in once there are more rounds to compare yours with.</p>
     </template>
   </section>
 </template>

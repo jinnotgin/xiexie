@@ -16,6 +16,12 @@ const MOVING: Record<number, string[]> = {
   2035: ["02-08", "04-05", "06-10", "09-16", "12-22"],
 };
 
+/** Holidays whose dates are only settled the year before: Hari Raya Puasa, Hari Raya Haji, Vesak Day, Deepavali.
+ *  Add a year here once the Ministry of Manpower announces it (mom.gov.sg, around June). Until then they're ordinary days. */
+const ANNOUNCED: Record<number, string[]> = {
+  2027: ["03-10", "05-17", "05-20", "10-28"],
+};
+
 const SETS: Record<string, [string, string, string][]> = {
   newYear: [["新年", "xīn nián", "new year"], ["开始", "kāi shǐ", "to begin; start"], ["希望", "xī wàng", "to hope; hope"], ["日历", "rì lì", "calendar"], ["愿望", "yuàn wàng", "wish"], ["烟花", "yān huā", "fireworks"]],
   cnyEve: [["家人", "jiā rén", "family members"], ["晚饭", "wǎn fàn", "dinner"], ["打扫", "dǎ sǎo", "to clean; to sweep"], ["火锅", "huǒ guō", "hotpot"], ["团圆", "tuán yuán", "to reunite as a family"], ["除夕", "chú xī", "Lunar New Year's Eve"]],
@@ -33,6 +39,13 @@ const SETS: Record<string, [string, string, string][]> = {
   solstice: [["冬天", "dōng tiān", "winter"], ["冬至", "dōng zhì", "Winter Solstice"], ["季节", "jì jié", "season"], ["温暖", "wēn nuǎn", "warm"], ["寒冷", "hán lěng", "cold; frigid"], ["饺子", "jiǎo zi", "dumpling"]],
   christmasEve: [["雪人", "xuě rén", "snowman"], ["分享", "fēn xiǎng", "to share"], ["交换", "jiāo huàn", "to exchange"], ["派对", "pài duì", "party"], ["装饰", "zhuāng shì", "to decorate; decoration"], ["铃铛", "líng dang", "small bell"]],
   christmas: [["快乐", "kuài lè", "happy"], ["礼物", "lǐ wù", "gift; present"], ["雪花", "xuě huā", "snowflake"], ["圣诞", "shèng dàn", "Christmas"], ["祝福", "zhù fú", "blessing; to wish well"], ["驯鹿", "xùn lù", "reindeer"]],
+  hariRayaPuasa: [["新衣", "xīn yī", "new clothes"], ["朋友", "péng you", "friend"], ["原谅", "yuán liàng", "to excuse; to forgive"], ["团聚", "tuán jù", "to get together again"], ["开斋", "kāi zhāi", "to break a fast"], ["佳节", "jiā jié", "festive day"]],
+  hariRayaHaji: [["帮助", "bāng zhù", "to help; help"], ["邻居", "lín jū", "neighbour"], ["善良", "shàn liáng", "good and honest; kindhearted"], ["感恩", "gǎn ēn", "to be grateful"], ["祈祷", "qí dǎo", "to pray"], ["朝圣", "cháo shèng", "to go on a pilgrimage"]],
+  vesak: [["花朵", "huā duǒ", "flower; blossom"], ["和平", "hé píng", "peace"], ["莲花", "lián huā", "lotus flower"], ["宁静", "níng jìng", "tranquil"], ["智慧", "zhì huì", "wisdom; intelligence"], ["慈悲", "cí bēi", "compassion"]],
+  deepavali: [["灯光", "dēng guāng", "light from a lamp"], ["彩色", "cǎi sè", "colourful; multicoloured"], ["油灯", "yóu dēng", "oil lamp"], ["胜利", "shèng lì", "victory"], ["黑暗", "hēi àn", "dark"], ["灿烂", "càn làn", "brilliant; dazzling"]],
+  goodFriday: [["春天", "chūn tiān", "spring (season)"], ["唱歌", "chàng gē", "to sing a song"], ["安静", "ān jìng", "quiet; peaceful"], ["教堂", "jiào táng", "church"], ["信心", "xìn xīn", "faith; confidence"], ["牺牲", "xī shēng", "to sacrifice; sacrifice"]],
+  fathers: [["爸爸", "bà ba", "dad"], ["父亲", "fù qīn", "father"], ["辛苦", "xīn kǔ", "exhausting; hard"], ["依靠", "yī kào", "to rely on; to depend on"], ["肩膀", "jiān bǎng", "shoulder"], ["榜样", "bǎng yàng", "role model"]],
+  harmony: [["不同", "bù tóng", "different; distinct"], ["语言", "yǔ yán", "language"], ["文化", "wén huà", "culture"], ["尊重", "zūn zhòng", "to respect"], ["和谐", "hé xié", "harmonious; harmony"], ["包容", "bāo róng", "to accept others as they are"]],
 };
 
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -43,10 +56,20 @@ const nth = (year: number, month: number, weekday: number, n: number) => {
   return iso(Date.UTC(year, month - 1, 1 + (weekday - first + 7) % 7 + (n - 1) * 7));
 };
 
+/** Easter Sunday (the anonymous Gregorian algorithm). */
+const easter = (y: number) => {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
+  const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  return iso(Date.UTC(y, Math.floor(n / 31) - 1, n % 31 + 1));
+};
+
 /** Every special day in a year, as [day, name of its set]. Festivals that move are known from 2027 to 2035. */
 export function specialDays(year: number): [day: string, set: string][] {
   const out: [string, string][] = [
     [`${year}-01-01`, "newYear"], [`${year}-05-01`, "labour"], [nth(year, 5, 0, 2), "mothers"], [`${year}-08-09`, "national"],
+    [shift(easter(year), -2), "goodFriday"], [nth(year, 6, 0, 3), "fathers"], [`${year}-07-21`, "harmony"],
     [nth(year, 9, 5, 1), "teachers"], [nth(year, 10, 5, 1), "children"], [`${year}-12-24`, "christmasEve"], [`${year}-12-25`, "christmas"],
   ];
   if (MOVING[year]) {
@@ -54,6 +77,7 @@ export function specialDays(year: number): [day: string, set: string][] {
     out.push([shift(cny, -1), "cnyEve"], [cny, "cny"], [shift(cny, 1), "cnyTwo"], [shift(cny, 14), "lantern"],
       [qingming, "qingming"], [dragonBoat, "dragonBoat"], [midAutumn, "midAutumn"], [solstice, "solstice"]);
   }
+  ANNOUNCED[year]?.forEach((d, i) => out.push([`${year}-${d}`, ["hariRayaPuasa", "hariRayaHaji", "vesak", "deepavali"][i]]));
   return out;
 }
 

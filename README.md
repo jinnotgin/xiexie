@@ -64,8 +64,10 @@ Progress is saved against the word itself. Changing its level, pinyin or meaning
 ## The daily five
 
 Everyone gets the same five words each day, changing at midnight in Singapore, with one go at each. Writing all five
-without Show me or Skip opens a secret sixth. Results show how close the writing came and, once 20 people have played,
-where it stands. Players are anonymous: a random id on their device and a made-up name.
+without Show me or Skip opens a secret sixth. Results show how close the writing came and where that stands: against
+everyone today once 20 have played, before that against everyone in the past month, and nothing until there are 20 real
+rounds to compare with. Players are anonymous: a made-up name, and an id that is random for a guest or made from the
+account when signed in, so an account gets one go across all its devices. A guest gets one per browser.
 
 - **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on Daily until the
   day's five are done, then on Practice. Both count towards the one day streak.
@@ -75,7 +77,8 @@ where it stands. Players are anonymous: a random id on their device and a made-u
 - **Words:** `server/dailyWords.ts` works them out from the date and a private seed (`DAILY_SEED`, a secret on
   Cloudflare), so a date always gives the same words but nobody can look up the sixth. The first visitor of the day
   saves them to the database, so an update can't change them mid-day. Festivals and holidays have words of their own
-  (`server/specialDays.ts`), with dates known to 2035.
+  (`server/specialDays.ts`), with
+  lunar dates known to 2035. Hari Raya, Vesak Day and Deepavali need adding each year once MOM announces them.
 - **After editing `words.json`:** run `node scripts/daily-medians.mjs`, which gives the server the stroke data to score with.
 
 To run it locally: `npm run build`, `npm run daily:local` once, then `npm run preview:cloudflare`.

@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
+import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
 import words from "../../src/data/words.json";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
@@ -49,10 +51,11 @@ describe("daily rules", () => {
     expect(Math.max(...s.bars)).toBe(100);
   });
   it("doesn't rub in a low standing", () => {
-    const s = { bars: [], top: [] };
+    const s = { recent: false, bars: [], top: [] };
     expect(standingLine({ ...s, rank: 1, better: 100 })).toContain("Top");
     expect(standingLine({ ...s, rank: 4, better: 70 })).toBe("Better than 70% today");
     expect(standingLine({ ...s, rank: 40, better: 0 })).not.toContain("0%");
+    expect(standingLine({ ...s, recent: true, rank: 4, better: 70 })).not.toContain("today");
     expect(standingLine(null)).toBeNull();
   });
   it("gives a player the same name every time", () => {
@@ -69,7 +72,7 @@ describe("daily words", () => {
     expect(a).toEqual(again);
     expect(a.every(six => six.length === 6)).toBe(true);
     expect(a[60]).not.toEqual(a[61]);
-    expect(a.filter((six, i) => six[5].w === b[i][5].w).length).toBeLessThan(40);
+    expect(a.filter((six, i) => !specialWords(days[i]) && six[5].w === b[i][5].w).length).toBeLessThan(20);
   });
   it("don't come back for months", async () => {
     const a = await of("a");
@@ -106,7 +109,7 @@ describe("special days", () => {
   it("fall on the right dates", async () => {
     // Public holidays in Singapore, and the Friday Teachers' Day and Children's Day.
     const on = Object.fromEntries(specialDays(2027).map(([d, k]) => [k, d]));
-    expect(on).toMatchObject({ cnyEve: "2027-02-05", cny: "2027-02-06", lantern: "2027-02-20", dragonBoat: "2027-06-09", midAutumn: "2027-09-15", mothers: "2027-05-09", teachers: "2027-09-03", children: "2027-10-01" });
+    expect(on).toMatchObject({ cnyEve: "2027-02-05", cny: "2027-02-06", lantern: "2027-02-20", dragonBoat: "2027-06-09", midAutumn: "2027-09-15", goodFriday: "2027-03-26", fathers: "2027-06-20", hariRayaPuasa: "2027-03-10", deepavali: "2027-10-28", mothers: "2027-05-09", teachers: "2027-09-03", children: "2027-10-01" });
     expect(specialWords("2027-02-06")![0].w).toBe("红包");
     expect((await wordsFor("2027-12-25", "a")).map(w => w.w)).toContain("礼物");
     expect(specialWords("2027-03-02")).toBeNull();
@@ -175,6 +178,23 @@ describe("daily server", () => {
     expect(JSON.stringify(result)).not.toContain("a".repeat(20));
     expect(JSON.stringify(result)).not.toContain("total");
   });
+  it("compares with the past month while today has few players, and with nobody until there are enough", async () => {
+    const past = (ago: number, points: number, n: number) => env.DB.raw.prepare("INSERT INTO tally VALUES (?, ?, ?)").run(new Date(Date.parse(day) - ago * 86400000).toISOString().slice(0, 10), points, n);
+    past(40, 100, 9);   // too long ago to count
+    const five = WORDS.slice(0, 5).map(w => wrote(w));
+    expect((await send(five)).result.standing).toBeNull();
+    past(3, 300, 3); past(5, 600, 1);
+    expect((await send(five)).result.standing).toMatchObject({ recent: true, better: 75, rank: 2, top: [] });
+  });
+  it("hands a guest's go to their account, unless the account has had one", async () => {
+    const hand = async (player: string, was: string) => (await (await onRequestPost({ env, request: new Request("http://x/api/daily", { method: "POST", body: JSON.stringify({ day, player, was }) }) })).json()) as { result: DailyResult | null };
+    const guest = "g".repeat(20), other = "h".repeat(20);
+    await send(WORDS.slice(0, 5).map(w => wrote(w)), guest);
+    expect((await hand(me, guest)).result?.points).toBe(500);
+    expect((await send(WORDS.map(w => wrote(w)))).result.points).toBe(500);
+    await send(WORDS.map(w => wrote(w)), other);
+    expect((await hand(me, other)).result?.points).toBe(500);
+  });
   it("answers the app's other addresses and nobody else's", async () => {
     env.DAILY_ORIGINS = "https://a.example https://b.example";
     const from = async (Origin: string) => (await onRequestGet({ env, request: { url: "http://x/api/daily", headers: new Headers({ Origin }) } as Request })).headers.get("Access-Control-Allow-Origin");
@@ -198,5 +218,56 @@ describe("daily server", () => {
     expect((await get()).daily.words).toHaveLength(5);
     await send(WORDS.slice(0, 5).map(w => wrote(w)));
     expect((await get("?player=" + me)).result?.points).toBe(500);
+  });
+
+  describe("one go each", () => {
+    const five = WORDS.slice(0, 5).map(w => ({ ...wrote(w), score: 100 }));
+    /** The app opened in a browser with this storage. */
+    function open(storage: Map<string, string>) {
+      vi.stubGlobal("localStorage", { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v); } });
+      vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (init?.method === "POST" ? onRequestPost : onRequestGet)({ env, request: new Request("http://x" + url, init) }));
+      setActivePinia(createPinia());
+      return useDailyStore();
+    }
+    const play = async (d: ReturnType<typeof useDailyStore>) => { five.forEach(a => d.add(a)); d.passBonus(); return d.send(); };
+    const players = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM scores").get()!.n;
+
+    it("holds in one browser after a reload, for a guest", async () => {
+      const browser = new Map<string, string>();
+      const d = open(browser);
+      await d.load(); await play(d);
+      const again = open(browser);
+      await again.load();
+      expect(again.done).toBe(true);
+    });
+    it("holds across an account's devices, and for a guest who then signs in", async () => {
+      const phone = open(new Map());
+      await phone.load(); await play(phone);
+      await phone.playAs("jin");
+      expect(phone.saved.claim).toBe(false);
+      const laptop = open(new Map());
+      await laptop.playAs("jin");
+      expect(laptop.done).toBe(true);
+      expect(laptop.saved.player).not.toContain("jin");
+      expect(players()).toBe(1);
+    });
+    it("is noticed on a device that was already open", async () => {
+      const a = open(new Map()), b = open(new Map());
+      await a.playAs("jin"); await b.playAs("jin");
+      await play(a);
+      expect(b.done).toBe(false);
+      await b.catchUp();
+      expect(b.done).toBe(true);
+    });
+    it("isn't reset by signing out, but the next account on the device gets its own", async () => {
+      const d = open(new Map());
+      await d.playAs("jin"); await play(d);
+      await d.playAs(null);
+      expect(d.done).toBe(true);
+      await d.playAs("sam");
+      expect(d.done).toBe(false);
+      await play(d);
+      expect(players()).toBe(2);
+    });
   });
 });
