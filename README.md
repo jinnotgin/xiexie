@@ -67,6 +67,8 @@ Everyone gets the same five words each day, changing at midnight in Singapore, w
 without Show me or Skip opens a secret sixth. Results show how close the writing came and, once 20 people have played,
 where it stands. Players are anonymous: a random id on their device and a made-up name.
 
+- **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on Daily until the
+  day's five are done, then on Practice. Both count towards the one day streak.
 - **Rules and scoring:** `src/lib/daily.ts`, on top of the relaxed checker.
 - **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink
   itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.

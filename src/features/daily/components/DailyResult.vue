@@ -1,15 +1,13 @@
 <script setup lang="ts">
-/** How today's five went, and where that stands. Also reached later from home, with the standings brought up to date. */
+/** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
-import { barOf, MAX_POINTS, standingLine } from "../../lib/daily";
-import { track } from "../../lib/analytics";
-import { useDailyStore } from "../../features/daily/stores/daily";
-import { useTimers } from "../../composables/useTimers";
-import Icon from "../../components/Icon.vue";
+import { barOf, MAX_POINTS, standingLine } from "../../../lib/daily";
+import { track } from "../../../lib/analytics";
+import { useDailyStore } from "../stores/daily";
+import { useTimers } from "../../../composables/useTimers";
 
+defineProps<{ endsIn: string }>();
 const daily = useDailyStore();
-const router = useRouter();
 const { later } = useTimers();
 const r = computed(() => daily.saved.result!);
 const s = computed(() => r.value.standing);
@@ -39,15 +37,16 @@ onMounted(() => { daily.load(true); });
 </script>
 
 <template>
-  <section id="daily-result">
-    <div class="topbar"><button class="close" aria-label="Back home" @click="router.push({ name: 'home' })"><Icon name="close" /></button></div>
-    <header>
-      <h1><strong>{{ r.match }}%</strong> match</h1>
-      <p>{{ line }}</p>
-    </header>
+  <section class="card" id="daily-result" aria-labelledby="daily-title">
+    <h2 id="daily-title"><strong>{{ r.match }}%</strong> match</h2>
+    <p>{{ line }}</p>
     <ul class="scores" aria-label="Your words">
       <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === 5 }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="i === 5" class="unseen"> for the secret word</span></small></li>
     </ul>
+    <button class="btn primary big" id="share" @click="share">{{ copied ? "Copied" : "Share" }}</button>
+  </section>
+  <section class="card" id="daily-board" aria-labelledby="board-title">
+    <header><h2 id="board-title">Leaderboard</h2><small v-if="s">New words in {{ endsIn }}</small></header>
     <template v-if="s">
       <div class="spread-out" role="img" :aria-label="`Everyone's points today. You have ${r.points} of ${MAX_POINTS}.`">
         <div><i v-for="(n, i) in s.bars" :key="i" :class="{ me: i === barOf(r.points) }" :style="{ height: n ? Math.max(4, n) + '%' : '2px' }"></i></div>
@@ -58,7 +57,6 @@ onMounted(() => { daily.load(true); });
         <li v-if="!onBoard" class="you apart"><span>{{ s.rank }}</span><b>You, {{ r.name }}</b><em v-if="r.bonus !== null" class="han" title="Found the secret word">密</em><strong>{{ r.points }}</strong></li>
       </ol>
     </template>
-    <p v-else class="note early">You're <b>{{ r.name }}</b> on the leaderboard. It opens once a few more people have written today's words.</p>
-    <div class="dock"><button class="btn primary big" id="share" @click="share">{{ copied ? "Copied" : "Share" }}</button><button class="quiet" id="home-btn" @click="router.push({ name: 'home' })">Done</button></div>
+    <p v-else class="note">You're <b>{{ r.name }}</b>. It opens once a few more people have written today's words.</p>
   </section>
 </template>

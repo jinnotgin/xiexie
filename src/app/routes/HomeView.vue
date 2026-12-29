@@ -12,10 +12,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
-import { COUNT, endOfDaily, standingLine } from "../../lib/daily";
+import { COUNT, endOfDaily, nameOf } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
+import { homeTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useAccountStore } from "../../features/account/stores/account";
@@ -32,6 +33,8 @@ import GoogleMark from "../../components/GoogleMark.vue";
 import Icon from "../../components/Icon.vue";
 import InstallButton from "../../components/InstallButton.vue";
 import InstallSteps from "../../components/InstallSteps.vue";
+import DailyResult from "../../features/daily/components/DailyResult.vue";
+import DailyWeek from "../../features/daily/components/DailyWeek.vue";
 import StylePicker from "../../features/practice/components/StylePicker.vue";
 import WarmupSheet from "../../features/practice/components/WarmupSheet.vue";
 
@@ -52,10 +55,18 @@ async function warmupChose(strict: boolean) {
   startSession();
 }
 
-// The daily leads until it's done, then practice does. Someone who has never practised starts there instead.
+// Home has two sides: the daily, then practice. It opens on the daily until that's done, then on practice. Someone who
+// has never practised starts there instead. After that it stays where it was left, until there are new words.
 const daily = useDailyStore();
 const newcomer = computed(() => !learner.progress.size);
 const dailyLeads = computed(() => daily.status === "ready" && !daily.done && !newcomer.value);
+const hasDaily = computed(() => daily.status !== "off");
+const tab = computed(() => hasDaily.value ? homeTab.value ?? "practice" : "practice");
+function openTab(t: "daily" | "practice") {
+  homeTab.value = t;
+  said.value = "";
+  window.scrollTo(0, 0);
+}
 const now = ref(Date.now());
 const endsIn = computed(() => {
   const mins = Math.max(0, Math.ceil((endOfDaily(daily.saved.daily!.day) - now.value) / 60000));
@@ -82,7 +93,7 @@ async function addTricky() {
 
 // Momo greets each visit, and answers a tap. `said` is a passing remark over the greeting.
 const said = ref("");
-const greeting = computed(() => pick(dailyLeads.value ? LINES.daily : daily.done && !newcomer.value ? LINES.dailyDone : learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
+const greeting = computed(() => pick(tab.value === "daily" ? (daily.done ? LINES.dailyDone : LINES.daily) : learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
 const speech = computed(() => said.value || greeting.value);
 // Back home after a finished round, Momo may offer to go on the home screen. Starting another round leaves it for next time.
 const offer = ref(askDue());
@@ -104,6 +115,9 @@ const loadingLine = ref(pick(LINES.loading));
 const loadingTurn = setInterval(() => { if (ready.value) clearInterval(loadingTurn); else loadingLine.value = pick(LINES.loading); }, 2200);
 onBeforeUnmount(() => clearInterval(loadingTurn));
 const ready = computed(() => learner.status === "ready" && !splashHeld.value);
+// Chosen as home appears, so a slow connection can't swap sides under someone's finger.
+watch(ready, r => { if (r) homeTab.value ??= dailyLeads.value ? "daily" : "practice"; }, { immediate: true });
+watch(() => daily.saved.daily?.day, (day, before) => { if (ready.value && before && day !== before) homeTab.value = dailyLeads.value ? "daily" : "practice"; });
 const failed = computed(() => learner.status === "error");
 const pct = computed(() => learner.loaded === null ? null : Math.round(learner.loaded * 100));
 const unpacking = computed(() => pct.value === null || pct.value >= 100);
@@ -263,7 +277,7 @@ async function signOut() {
     </div>
   </section>
 
-  <section v-else id="home" class="scene">
+  <section v-else id="home" :class="['scene', { tabbed: hasDaily, 'daily-side': tab === 'daily' }]">
     <Landscape :growth="growth" />
     <header>
       <h1 class="mark"><img src="/icon.svg" alt="" width="36" height="36">Xiě Xiě</h1>
@@ -274,7 +288,10 @@ async function signOut() {
         <button v-if="canSignIn" class="pill" id="sign-in-top" :disabled="account.state === 'busy'" @click="signIn"><GoogleMark />Sign in</button>
       </div>
     </header>
-    <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
+    <nav v-if="hasDaily" class="tabs" aria-label="Daily or practice">
+      <button id="tab-daily" :aria-pressed="tab === 'daily'" @click="openTab('daily')">Daily<template v-if="daily.status === 'ready' && !daily.done"><i class="dot"></i><span class="unseen">, not played yet</span></template></button>
+      <button id="tab-practice" :aria-pressed="tab === 'practice'" @click="openTab('practice')">Practice</button>
+    </nav>
     <div class="boat">
       <div role="status" class="announcement"><Transition name="line" mode="out-in"><p v-if="!offering" :key="speech" class="speech" id="home-bubble">{{ speech }}</p></Transition></div>
       <div v-if="offering" class="speech offer" id="install-offer" role="group" aria-labelledby="offer-text">
@@ -287,30 +304,26 @@ async function signOut() {
       </button><i></i>
     </div>
     <div class="deck">
-      <section v-if="daily.status === 'ready'" :class="['card', { slim: !dailyLeads }]" id="daily-card" aria-labelledby="daily-title">
-        <button v-if="daily.done" class="card-row" id="daily-result-link" @click="router.push({ name: 'daily-result' })">
-          <span class="seal han" aria-hidden="true">{{ daily.saved.result!.bonus === null ? "写" : "密" }}</span>
-          <span><strong id="daily-title">{{ daily.saved.result!.match }}% match</strong><small>{{ standingLine(daily.saved.result!.standing) ?? "See your words" }}</small></span><Icon name="chevron" class="go" />
-        </button>
-        <button v-else-if="!dailyLeads" class="card-row" id="daily-start" @click="router.push({ name: 'daily' })">
-          <span class="seal han" aria-hidden="true">五</span>
-          <span><strong id="daily-title">Today's five</strong><small>Same words for everyone, one go</small></span><Icon name="chevron" class="go" />
-        </button>
-        <template v-else>
+      <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
+      <template v-if="tab === 'daily'">
+        <p v-if="daily.status !== 'ready'" class="card note" id="daily-offline">{{ daily.status === "loading" ? "Getting today's five…" : "Today's five needs a connection." }}</p>
+        <DailyResult v-else-if="daily.done" :ends-in="endsIn" />
+        <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
           <header><h2 id="daily-title">Today's five</h2><small>Ends in {{ endsIn }}</small></header>
           <ol class="five" aria-hidden="true"><li v-for="n in COUNT" :key="n" :class="['han', { done: daily.saved.attempts[n - 1] }]">{{ daily.saved.attempts[n - 1] ? "✓" : "" }}</li></ol>
-          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? "Carry on" : "Write today's five" }}</button>
-        </template>
-      </section>
-      <p v-else-if="daily.status === 'offline'" class="note" id="daily-offline">Today's five needs a connection.</p>
+          <p v-if="!daily.saved.past.length" class="note">Everyone gets the same words, one go each. You'll be <b>{{ nameOf(daily.saved.player) }}</b> on the leaderboard.</p>
+          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? "Carry on" : "Play" }}</button>
+        </section>
+        <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />
+      </template>
 
-      <section class="card" id="practice-card" aria-labelledby="practice-title">
+      <section v-else class="card" id="practice-card" aria-labelledby="practice-title">
         <header><h2 id="practice-title">Practice</h2>
           <button class="chip" id="open-settings" aria-haspopup="dialog" :aria-label="`Practice settings: ${levelTitle}, ${strict ? 'stroke by stroke' : 'relaxed'}`" @click="sheet = 'practice'">{{ levelShort }} · {{ strict ? "Strokes" : "Relaxed" }}<Icon name="down" /></button>
         </header>
         <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to practice</button></div>
         <div class="pair">
-          <button :class="['btn', { 'primary big': !dailyLeads }]" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Practise 10 words" }}</button>
+          <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Practise 10 words" }}</button>
           <button class="btn" id="open-library" @click="router.push({ name: 'library' })">All words</button>
         </div>
       </section>

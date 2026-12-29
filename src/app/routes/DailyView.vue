@@ -12,6 +12,7 @@ import { charData } from "../../lib/chardata";
 import { confetti, reduceMotion } from "../../lib/dom";
 import { speak, speechOk } from "../../lib/speech";
 import { track } from "../../lib/analytics";
+import { homeTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useSessionStore } from "../../features/practice/stores/session";
@@ -153,7 +154,7 @@ async function finish() {
   if (sent !== "ok") { phase.value = sent; return; }
   const r = daily.saved.result!;
   track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null });
-  router.replace({ name: "daily-result" });
+  router.replace({ name: "home" });
 }
 
 let peek: Timer | undefined;
@@ -193,6 +194,7 @@ const resized = new ResizeObserver(() => {
 });
 
 onMounted(() => {
+  homeTab.value = "daily";
   resized.observe(padArea.value!);
   if (!daily.saved.attempts.length) track("daily_started");
   next();
@@ -201,7 +203,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); session.start([],
 </script>
 
 <template>
-  <section id="practice" class="daily-round">
+  <section id="practice" class="daily-side">
     <div class="topbar">
       <button class="close" id="quit" aria-label="Back home. Today's words are kept" @click="router.replace({ name: 'home' })"><Icon name="close" /></button>
       <div v-if="!onBonus" class="round"><span>{{ at + 1 }} / {{ COUNT }}</span><div class="bar" role="progressbar" aria-label="Today's five" :aria-valuenow="daily.saved.attempts.length * 20"><i :style="{ width: daily.saved.attempts.length * 20 + '%' }"></i></div></div>

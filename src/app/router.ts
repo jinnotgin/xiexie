@@ -17,7 +17,6 @@ export const router = createRouter({
     { path: "/practice", name: "practice", component: () => import("./routes/PracticeView.vue") },
     { path: "/summary", name: "summary", component: () => import("./routes/SummaryView.vue") },
     { path: "/daily", name: "daily", component: () => import("./routes/DailyView.vue") },
-    { path: "/daily/result", name: "daily-result", component: () => import("./routes/DailyResultView.vue") },
     { path: "/library", name: "library", component: () => import("./routes/LibraryView.vue") },
     { path: "/:rest(.*)*", redirect: "/" },
   ],
@@ -37,6 +36,5 @@ router.beforeEach((to, from) => {
   if (useProgressStore().status !== "ready") return { name: "home" };
   if ((to.name === "practice" || to.name === "summary") && !useSessionStore().active()) return { name: "home" };
   if (to.name === "daily" && (useDailyStore().status !== "ready" || useDailyStore().done)) return { name: "home" };
-  if (to.name === "daily-result" && !useDailyStore().done) return { name: "home" };
   return true;
 });
