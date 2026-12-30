@@ -123,3 +123,32 @@ it("exits cleanly when an explicit --buckets file is missing", () => {
     expect(result.stderr).not.toContain("Error:");
   });
 });
+
+it("cuts real writing short with --unfinished, expecting every cut to be rejected and skipping diagnostic buckets", () => {
+  withTempDir(dir => {
+    const inputPath = join(dir, "samples.jsonl");
+    const bucketsPath = join(dir, "buckets.json");
+    const rows = [
+      { target: "大", accept: true, group: "raw", sample: "s1", ink: screenInk("大") },  // 3 strokes: one cut
+      { target: "国", accept: true, group: "raw", sample: "s2", ink: screenInk("国") },  // 8 strokes: both cuts
+      { target: "人", accept: true, group: "raw", sample: "s3", ink: screenInk("人") },  // 2 strokes: too short to cut
+      { target: "国", accept: true, group: "raw", sample: "s4", ink: screenInk("国") },
+    ];
+    writeFileSync(inputPath, rows.map(r => JSON.stringify(r)).join("\n") + "\n");
+    writeFileSync(bucketsPath, JSON.stringify({
+      order: ["neat", "casual", "messy"], diagnostic: ["messy"],
+      samples: { s1: "casual", s2: "neat", s3: "neat", s4: "messy" },
+    }));
+    const args = ["--experimental-strip-types", "scripts/bench-relaxed.mjs", "--unfinished"];
+    const res = spawnSync(process.execPath, [...args, "--input", inputPath, "--buckets", bucketsPath, "--json"], { encoding: "utf8" });
+    expect(res.status).toBe(0);
+    const out = JSON.parse(res.stdout) as { summary: { group: string; expected: string; total: number }[] };
+    expect(out.summary.map(r => [r.group, r.expected, r.total])).toEqual([
+      ["neat -1 stroke", "reject", 1], ["neat -2 strokes", "reject", 1], ["casual -1 stroke", "reject", 1],
+    ]);
+
+    const mixed = spawnSync(process.execPath, [...args, "--synthetic"], { encoding: "utf8" });
+    expect(mixed.status).toBe(1);
+    expect(mixed.stderr).toContain("--unfinished");
+  });
+});

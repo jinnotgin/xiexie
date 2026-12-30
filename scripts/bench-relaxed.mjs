@@ -11,6 +11,7 @@ const { values } = parseArgs({ options: {
   all: { type: "boolean" },
   synthetic: { type: "boolean" },
   casia: { type: "boolean" },
+  unfinished: { type: "boolean" },
   buckets: { type: "string" },
   bucket: { type: "string" },
   count: { type: "string", default: "32" },
@@ -20,6 +21,11 @@ const { values } = parseArgs({ options: {
 
 if (values.input && (values.synthetic || values.casia)) {
   console.error("Cannot combine --input with --synthetic or --casia.");
+  process.exit(1);
+}
+
+if (values.unfinished && values.synthetic) {
+  console.error("Cannot combine --unfinished with --synthetic: it cuts real handwriting short.");
   process.exit(1);
 }
 
@@ -35,10 +41,10 @@ if (values.input) {
     process.exit(1);
   }
 } else {
-  const explicitSuite = Boolean(values.synthetic || values.casia);
+  const explicitSuite = Boolean(values.synthetic || values.casia || values.unfinished);
   runSynthetic = explicitSuite ? Boolean(values.synthetic) : true;
-  const wantCasia = explicitSuite ? Boolean(values.casia) : true;
-  const requireCasia = Boolean(values.casia || (!explicitSuite && values.all));
+  const wantCasia = explicitSuite ? Boolean(values.casia || values.unfinished) : true;
+  const requireCasia = Boolean(values.casia || values.unfinished || (!explicitSuite && values.all));
   if (wantCasia && !existsSync(casiaPath)) {
     if (requireCasia) {
       console.error(`Handwriting dataset not found at ${casiaPath}`);
@@ -155,26 +161,23 @@ function* suite() {
   if (runCasia) yield* external(casiaPath);
 }
 
+// Real writing with its last pen strokes still to come: a pass here is a character accepted too early.
+// Very short ink is skipped, as what's left of it says little.
+function* cutShort(ink) {
+  if (ink.length >= 3) yield { suffix: " -1 stroke", ink: ink.slice(0, -1) };
+  if (ink.length >= 5) yield { suffix: " -2 strokes", ink: ink.slice(0, -2) };
+}
+
 checker.warm(Infinity);
 const results = [], groups = new Map(), errors = new Map(), seenGroups = new Set(), skippedDefaultBuckets = new Set();
-for (const { target, source, sample, group: rawGroup, accept, ink } of suite()) {
-  const hasBucket = Boolean(bucketMap && typeof sample === "string" && Object.hasOwn(bucketMap.samples, sample));
-  const group = hasBucket ? bucketMap.samples[sample] : rawGroup;
-  seenGroups.add(group);
-  if (bucketFilter) {
-    if (!bucketFilter.has(group)) continue;
-  } else if (hasBucket && !includeAllBuckets && bucketMap.default.size > 0 && !bucketMap.default.has(group)) {
-    skippedDefaultBuckets.add(group);
-    continue;
-  }
-  const diagnostic = Boolean(bucketMap?.diagnostic.has(group));
+function run({ target, source, sample, group, bucket, accept, ink, diagnostic, hasBucket }) {
   const expected = diagnostic ? "diagnostic" : (accept ? "pass" : "reject");
   const start = performance.now();
   const { ok, best, score, incomplete } = checker.check(ink, target);
   const ms = performance.now() - start;
   results.push({ target, source, sample, group, expected, accept, ok, best, score, incomplete, ms });
   const key = JSON.stringify([group, expected, hasBucket]);
-  if (!groups.has(key)) groups.set(key, { group, expected, total: 0, accepted: 0, errors: 0, incomplete: 0, bucketed: hasBucket });
+  if (!groups.has(key)) groups.set(key, { group, expected, total: 0, accepted: 0, errors: 0, incomplete: 0, bucketed: hasBucket, bucket });
   const row = groups.get(key);
   if (accept || source) {
     row.top1 = (row.top1 ?? 0) + Number(best === (accept ? target : source));
@@ -188,8 +191,25 @@ for (const { target, source, sample, group: rawGroup, accept, ink } of suite()) 
   }
 }
 
+for (const { target, source, sample, group: rawGroup, accept, ink } of suite()) {
+  const hasBucket = Boolean(bucketMap && typeof sample === "string" && Object.hasOwn(bucketMap.samples, sample));
+  const group = hasBucket ? bucketMap.samples[sample] : rawGroup;
+  seenGroups.add(group);
+  if (bucketFilter) {
+    if (!bucketFilter.has(group)) continue;
+  } else if (hasBucket && !includeAllBuckets && bucketMap.default.size > 0 && !bucketMap.default.has(group)) {
+    skippedDefaultBuckets.add(group);
+    continue;
+  }
+  const diagnostic = Boolean(bucketMap?.diagnostic.has(group));
+  if (!values.unfinished) run({ target, source, sample, group, bucket: group, accept, ink, diagnostic, hasBucket });
+  else if (accept && !diagnostic) {
+    for (const cut of cutShort(ink)) run({ target, sample, group: group + cut.suffix, bucket: group, accept: false, ink: cut.ink, diagnostic, hasBucket });
+  }
+}
+
 if (results.length === 0) {
-  console.error(`No samples matched --bucket ${values.bucket}. Available groups: ${[...seenGroups].sort().join(", ")}`);
+  console.error(`No samples matched${values.bucket === undefined ? "" : ` --bucket ${values.bucket}`}. Available groups: ${[...seenGroups].sort().join(", ")}`);
   process.exit(1);
 }
 
@@ -199,12 +219,13 @@ const orderIndex = g => {
   return idx === -1 ? bucketOrder.length : idx;
 };
 const orderedGroups = [...groups.values()].map((r, i) => ({ r, i }))
-  .sort((a, b) => Number(a.r.bucketed) - Number(b.r.bucketed) || (a.r.bucketed ? orderIndex(a.r.group) - orderIndex(b.r.group) : 0) || a.i - b.i)
+  .sort((a, b) => Number(a.r.bucketed) - Number(b.r.bucketed) || (a.r.bucketed ? orderIndex(a.r.bucket) - orderIndex(b.r.bucket) : 0) || a.i - b.i)
   .map(({ r }) => r);
 
 const summary = orderedGroups.map(r => {
   const row = { ...r, acceptedPct: +(100 * r.accepted / r.total).toFixed(2) };
   delete row.bucketed;
+  delete row.bucket;
   return row;
 });
 const times = results.map(r => r.ms).sort((a, b) => a - b);
@@ -232,6 +253,10 @@ if (values.json) {
       parts.push(`diagnostic (${diagGroups.map(r => r.group).join(", ")}): ${acc}/${tot} = ${(100 * acc / tot).toFixed(2)}% accepted`);
     }
     if (parts.length > 0) console.log(parts.join(" | "));
+  }
+  if (values.unfinished) {
+    const early = results.filter(r => r.ok).length;
+    console.log(`Accepted too early: ${early}/${results.length} = ${(100 * early / results.length).toFixed(2)}% (lower is better)`);
   }
   if (skippedDefaultBuckets.size > 0) {
     console.log(`Skipped non-default bucket(s): ${[...skippedDefaultBuckets].join(", ")} (use --all, npm run bench:casia:all, or npm run bench:all to include)`);

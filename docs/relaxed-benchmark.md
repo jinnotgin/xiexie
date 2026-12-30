@@ -8,6 +8,7 @@ Use Node 22.18+ or 24. Run from the repository root.
 | `npm run bench:all` | Synthetic + phone suite and all 4 CASIA buckets including `cursive` (requires local CASIA). |
 | `npm run bench:synthetic` | Built-in synthetic + phone suite only (151 checks by default). |
 | `npm run bench:casia` | Local CASIA default buckets only: `neat`, `casual`, and `messy` diagnostic guardrail (629 checks). |
+| `npm run bench:unfinished` | Local CASIA `neat` and `casual` with the last one or two pen strokes removed (953 checks): how often a character is accepted too early. |
 | `npm run bench:casia:all` | All 1,020 local CASIA samples across `neat`, `casual`, `cursive`, and `messy`. |
 
 ```sh
@@ -55,6 +56,18 @@ Default CASIA pass baseline (`neat + casual`): **380/546 (69.60%)**. Overall all
 Synthetic target bars: `phone` **100%**, `usual` & `joined` **≥ 95%**, `mixed` **≥ 90%** (currently 53.13%), `unfinished` **≤ 5–10%** (currently 9.68%), `wrong` **0%** (hard cap).
 
 CASIA makes the data available for academic research under its [agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html). Check eligibility before downloading. Keep the data local and out of releases. Cite C.-L. Liu et al., *CASIA Online and Offline Chinese Handwriting Databases*, ICDAR 2011, pp. 37–41.
+
+### Accepted too early
+
+`npm run bench:unfinished` replays each passing-bucket sample without its last pen stroke (samples of 3+ strokes) and without its last two (5+ strokes). Every cut should be rejected, so lower is better. Run it alongside `npm run bench:casia`: loosening the missing-stroke rules raises both. Zero isn't realistic, as some last strokes are tiny or stray marks that leave a readable character. It takes `--bucket`, `--all` and `--input` like the other suites, and always skips diagnostic buckets.
+
+| Group | Before (a0dd766) | One-to-one strokes and nudged fits (637859d) |
+|---|---:|---:|
+| `neat` -1 stroke | 6/61 (9.84%) | 4/61 (6.56%) |
+| `neat` -2 strokes | 3/49 (6.12%) | 0/49 (0%) |
+| `casual` -1 stroke | 52/471 (11.04%) | 41/471 (8.70%) |
+| `casual` -2 strokes | 15/372 (4.03%) | 5/372 (1.34%) |
+| All | 76/953 (7.97%) | 50/953 (5.25%) |
 
 ### Restore the exact sample
 
