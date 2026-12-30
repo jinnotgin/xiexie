@@ -72,15 +72,13 @@ a{color:inherit;text-underline-offset:3px}
 .view svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .view .sun .halo{opacity:.13}
 .view .sun{fill:var(--sun);transition:transform 2.4s cubic-bezier(.3,0,.2,1)}
-.view .base{fill:var(--sky)}
 /* A part that hasn't got its colour back is a pale wash of it. */
-.view .ink{opacity:.36}
-.view .ink.peaks{fill:var(--peaks)}
-.view .ink.hills{fill:var(--hills);opacity:.42}
-.view .ink.near{fill:var(--near);opacity:.42}
-.view .peaks.tint{fill:var(--peaks)}
-.view .hills.tint{fill:var(--hills)}
-.view .near.tint{fill:var(--near)}
+.view .ink.peaks{stop-color:color-mix(in srgb,var(--peaks) 36%,var(--sky))}
+.view .ink.hills{stop-color:color-mix(in srgb,var(--hills) 42%,var(--sky))}
+.view .ink.near{stop-color:color-mix(in srgb,var(--near) 42%,var(--sky))}
+.view .tint.peaks{stop-color:var(--peaks)}
+.view .tint.hills{stop-color:var(--hills)}
+.view .tint.near{stop-color:var(--near)}
 .view .water{position:absolute;inset:calc(var(--horizon) - 1px) 0 0;background:linear-gradient(color-mix(in srgb,var(--water-on) 48%,var(--water)),var(--water) 70%)}
 .view .water svg{left:50%;width:880px;height:220px;translate:-50% 0}
 .view .ripple{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;opacity:.1}
