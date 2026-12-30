@@ -295,7 +295,16 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .momo-glyph{font-size:1.3rem;line-height:1;margin:0 3px;color:var(--accent)}
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
 .btn-set{display:flex;gap:8px}
-.actions.split{justify-content:space-between;flex-wrap:wrap}
+.actions.split{container-type:inline-size;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#practice .actions.split .icon-btn{padding:0;width:44px}
+@container (max-width:390px){
+  .split .btn-set:last-child{flex:1}
+  #practice .actions.split .btn-set:last-child .quiet{flex:1 0 auto;padding:0 4px}
+}
+@container (max-width:330px){
+  .split .btn-set{gap:4px}
+  #practice .actions.split .btn-set:last-child .quiet{font-size:.9rem;padding:0 2px}
+}
 .actions .icon-btn{padding:0;font-size:1.1rem}
 #next-wrap{flex-direction:row-reverse;gap:8px}
 #next{flex:1;max-width:220px;min-height:52px}
