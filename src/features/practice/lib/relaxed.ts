@@ -3,16 +3,24 @@
    joined-up (cursive) strokes still count. Pure functions: the
    stroke data is passed in, so the rules can be unit-tested.
 
-   Stroke order and direction don't matter. For each candidate
-   character the ink's strokes are first put into that character's
-   order and turned to run its way (canonicalised). Then the pen's
-   whole journey, including the jumps between strokes, becomes one
-   path, and so does the reference, from its stroke medians.
-   Cursive writing is the reference path with some jumps inked in,
-   so the two line up under dynamic time warping (DTW). The ink
-   passes when the target fits it better than (or nearly as well
-   as) every other character we know, and better than the target
-   with any one stroke left out (so it waits for the last stroke).
+   The pen's whole journey, including the jumps between strokes,
+   becomes one path, and so does each reference, from its stroke
+   medians. Cursive writing is the reference path with some jumps
+   inked in, so the two line up under dynamic time warping (DTW).
+   Stroke order and direction don't matter: the ink is also tried
+   with its strokes matched one to one to the reference's, put in
+   that order and turned to run that way. A second measure, how much
+   ink runs which way in each part of the character, ignores order
+   altogether.
+
+   A check runs in three steps:
+   1. Sweep every character cheaply and keep a shortlist.
+   2. Fit the shortlist, then nudge the ink (shift, stretch, slant)
+      towards each of the best and fit again, so everyday slant and
+      proportions cost little. Bigger nudges cost more.
+   3. The ink passes when the target fits it better than (or nearly
+      as well as) every other character, and none of the target's
+      strokes looks unwritten (so it waits for the last stroke).
    ========================================================= */
 
 /** Points as [x, y]. Ink is in screen space (y down); medians are Make Me a Hanzi space (y up). */
@@ -31,249 +39,534 @@ export interface Verdict {
   clean: boolean;     // passed with room to spare: a close fit, and clearly not the look-alike
 }
 
-const N = 64;          // points per path for the final scoring
-const N_COARSE = 24;   // points per path for the first sweep over every character
-const SHORTLIST = 24;  // characters re-scored at full resolution
-const BAND = 0.25;     // DTW warping window, as a fraction of the path
-const ANGLE_WEIGHT = 0.15;
-const SPLIT_STEP = 0.025;             // corner detection works on points this far apart (unit box)
-const SPLIT_SPAN = 2;                 // ...comparing the heading this many points before and after
-const SPLIT_TURN = Math.PI * 0.3;     // a turn sharper than 54° splits the stroke
-// Acceptance, calibrated on simulated relaxed writing (see tests/unit/relaxed.test.ts).
+const N = 64;          // points per path for the proper fits
+const N_COARSE = 20;   // points per path for the first sweep over every character
+const BAND = 0.3;      // DTW warping window, as a fraction of the path
+const BAND_COARSE = 0.25;
+// Shortlist: the best few by each measure of the sweep, then the best of those get the nudged fit.
+const SHORT_PATH = 20, SHORT_DIR = 16, SHORT_UNDIRECTED = 12;
+const FINALISTS = 14;
+// What a pair of aligned points costs, besides the distance between them.
+const ANGLE_WEIGHT = 0.18;    // per radian between their headings
+const OFFSET_WEIGHT = 0.5;    // per unit between their offsets from the path around them (local shape)
+const AIR_LENGTH = 0.4;       // jumps are shortened to this: where the pen flies matters less than what it draws
+const AIR_AIR = 0.5;          // both in the air: only this much of the distance counts
+const AIR_OVER_INK = 0.12;    // the ink jumps where the reference draws: something may be missing
+const INK_OVER_AIR = 0.024;   // the ink draws where the reference jumps: just a joined-up stroke
+const DIR_WEIGHT = 0.14;      // the direction maps' share of the score
+// Acceptance, calibrated on CASIA handwriting and simulated writing (docs/relaxed-benchmark.md).
+const SCORE_SCALE = 0.73; // brings the raw cost onto the scale the limits here and in inkCheck.ts use
 const MAX_SCORE = 0.15;   // beyond this the ink is a different shape altogether
 const NEAR_BEST = 1.03;   // the target may trail the best fit by this factor...
 const NEAR_RANK = 3;      // ...if it is still among the top few
-const PARTIAL_FIT = 0.85; // the target minus a stroke fitting this much better than the whole means it isn't finished
-// A clean pass, the bar for full marks: on simulated writing, neat ink clears it ~94% of the time
-// and sloppy ink about half the time. Real cursive passes score ~0.08-0.09.
+// A clean pass, the bar for full marks.
 const CLEAN_SCORE = 0.1;  // the target fits at least this well...
 const CLEAN_MARGIN = 1.1; // ...and the nearest look-alike fits this much worse
-// Stricter, for looksFinished: on sloppy simulated writing, any stroke-short fit beating the whole
-// catches ~99% of ink with a stroke missing, and still clears ~40-75% of complete joined-up ink.
-const FINISHED_FIT = 1;
+const EXACT = 0.01;       // a (raw) fit this close is the reference itself: ratios between fits mean nothing
+const FINISHED_FIT = 0.9; // for looksFinished: a stroke-short fit beating the whole by this much means unfinished
 
-/** A resampled path: x, y, heading at each point, and the reference stroke it belongs to (-1 = pen in the air). */
-interface Path { x: Float32Array; y: Float32Array; a: Float32Array; s: Int16Array }
+/** A resampled path: position, heading, offset from the path around it, and the stroke it belongs to (-1 = pen in the air). */
+interface Path { x: Float32Array; y: Float32Array; a: Float32Array; ox: Float32Array; oy: Float32Array; s: Int16Array }
 
-/** Fits strokes into a unit box centred on 0, keeping the aspect ratio, y up. Idempotent. */
+/** A stroke at a few evenly spaced points, with its unit heading at each. */
+interface Sampled { x: Float32Array; y: Float32Array; ux: Float32Array; uy: Float32Array }
+
+/** How much ink runs in each of 8 directions (and 4, ignoring which way round) in each part of the character. Unit length. */
+interface DirMap { d8: Float32Array; d4: Float32Array }
+
+/** Everything the fits need to know about a set of normalised strokes. */
+interface Shape { strokes: Pt[][]; samples: Sampled[]; path: Path; dirs: DirMap }
+
+const dist = (p: Pt, q: Pt) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+function dot(a: Float32Array, b: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+  return sum;
+}
+
+const ASPECT = 0.65;     // how far width and height are evened out: 0 keeps the proportions, 1 makes a square
+const HALVES = 0.3;      // how far the two halves either side of the centre are evened out
+const MIN_SPREAD = 0.25; // a flat character (一) keeps at least this share of its size the other way
+
+/**
+ * Centres strokes on their centre of mass and scales them by how far the ink spreads, y up.
+ * Unlike a bounding box, one long tail or stray flick hardly moves it. Proportions are partly
+ * evened out, across the whole character and between its halves.
+ */
 function normalize(strokes: Pt[][], flipY: boolean): Pt[][] {
-  const flipped = flipY ? strokes.map(s => s.map(([x, y]): Pt => [x, -y])) : strokes;
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const s of flipped) for (const [x, y] of s) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  const size = Math.max(x1 - x0, y1 - y0) || 1, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  return flipped.map(s => s.map(([x, y]): Pt => [(x - cx) / size, (y - cy) / size]));
+  const pts = flipY ? strokes.map(s => s.map(([x, y]): Pt => [x, -y])) : strokes;
+  let total = 0, cx = 0, cy = 0;
+  for (const s of pts) {
+    if (s.length === 1) { total += 1e-3; cx += s[0][0] * 1e-3; cy += s[0][1] * 1e-3; }
+    for (let i = 1; i < s.length; i++) {
+      const len = dist(s[i - 1], s[i]);
+      total += len;
+      cx += (s[i][0] + s[i - 1][0]) / 2 * len;
+      cy += (s[i][1] + s[i - 1][1]) / 2 * len;
+    }
+  }
+  if (!total) return pts.map(s => s.map((): Pt => [0, 0]));
+  cx /= total; cy /= total;
+  /** Spread along one axis, and the factors that scale each side of the centre. */
+  const spread = (axis: 0 | 1, c: number) => {
+    const sq = [0, 0], w = [0, 0];
+    for (const s of pts) for (let i = 1; i < s.length; i++) {
+      const p = s[i - 1][axis] - c, q = s[i][axis] - c, len = dist(s[i - 1], s[i]), side = p + q < 0 ? 0 : 1;
+      sq[side] += len * (p * p + p * q + q * q) / 3;
+      w[side] += len;
+    }
+    const all = Math.sqrt((sq[0] + sq[1]) / total);
+    const sides = sq.map((v, k) => Math.pow(clamp(all / ((w[k] > 1e-6 && Math.sqrt(v / w[k])) || all || 1), 0.65, 1.55), HALVES));
+    return { all, sides };
+  };
+  const X = spread(0, cx), Y = spread(1, cy);
+  const size = Math.sqrt((X.all ** 2 + Y.all ** 2) / 2) || 1;
+  // sqrt(12): an even spread of ink then fills about a unit box.
+  const scale = (all: number) => 1 / (Math.sqrt(12) * Math.pow(Math.max(all, MIN_SPREAD * size), ASPECT) * Math.pow(size, 1 - ASPECT));
+  const kx = scale(X.all), ky = scale(Y.all);
+  return pts.map(s => s.map(([x, y]): Pt => [
+    (x - cx) * kx * X.sides[x < cx ? 0 : 1],
+    (y - cy) * ky * Y.sides[y < cy ? 0 : 1],
+  ]));
 }
 
-function toPath(strokes: Pt[][], n: number, flipY: boolean): Path {
-  const pts: { x: number; y: number; s: number }[] = [];
-  normalize(strokes, flipY).forEach((st, i) => {
+function toPath(strokes: Pt[][], n: number): Path {
+  const segs: { p: Pt; q: Pt; s: number; from: number; to: number }[] = [];
+  let cum = 0, last: Pt | null = null;
+  const add = (p: Pt, q: Pt, s: number, len: number) => { segs.push({ p, q, s, from: cum, to: cum + len }); cum += len; };
+  strokes.forEach((st, s) => {
     if (!st.length) return;
-    if (pts.length) pts.push({ ...pts[pts.length - 1], s: -1 }, { x: st[0][0], y: st[0][1], s: -1 });
-    for (const [x, y] of st) pts.push({ x, y, s: i });
+    if (last) {
+      const len = dist(last, st[0]) * AIR_LENGTH;
+      if (len > 1e-9) add(last, st[0], -1, len);
+    }
+    if (st.length === 1) add(st[0], st[0], s, 1e-4);
+    for (let i = 1; i < st.length; i++) {
+      const len = dist(st[i - 1], st[i]);
+      if (len > 1e-9) add(st[i - 1], st[i], s, len);
+    }
+    last = st[st.length - 1];
   });
-  // Resample to n points evenly spaced along the path.
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-  const total = cum[cum.length - 1] || 1;
-  const out: Path = { x: new Float32Array(n), y: new Float32Array(n), a: new Float32Array(n), s: new Int16Array(n) };
-  let j = 0;
+  const f = () => new Float32Array(n);
+  const out: Path = { x: f(), y: f(), a: f(), ox: f(), oy: f(), s: new Int16Array(n) };
+  if (!segs.length) return out;
+  const { x, y, a, s } = out;
+  for (let k = 0, j = 0; k < n; k++) {
+    const d = cum * k / (n - 1);
+    while (j < segs.length - 1 && segs[j].to < d) j++;
+    const { p, q, from, to } = segs[j], r = (d - from) / ((to - from) || 1);
+    x[k] = p[0] + (q[0] - p[0]) * r;
+    y[k] = p[1] + (q[1] - p[1]) * r;
+    a[k] = Math.atan2(q[1] - p[1], q[0] - p[0]);
+    s[k] = segs[j].s;
+  }
+  const w = Math.max(2, Math.round(n * 0.1));
   for (let k = 0; k < n; k++) {
-    const d = total * k / (n - 1);
-    while (j < pts.length - 2 && cum[j + 1] < d) j++;
-    const p = pts[j], q = pts[Math.min(j + 1, pts.length - 1)];
+    // Heading over the neighbouring points of the same stroke, so jitter doesn't sway it.
+    const prev = k > 0 && s[k - 1] === s[k] ? k - 1 : k, next = k < n - 1 && s[k + 1] === s[k] ? k + 1 : k;
+    const dx = x[next] - x[prev], dy = y[next] - y[prev];
+    if (dx * dx + dy * dy > 1e-10) a[k] = Math.atan2(dy, dx);
+    const lo = Math.max(0, k - w), hi = Math.min(n - 1, k + w);
+    let mx = 0, my = 0;
+    for (let t = lo; t <= hi; t++) { mx += x[t]; my += y[t]; }
+    out.ox[k] = x[k] - mx / (hi - lo + 1);
+    out.oy[k] = y[k] - my / (hi - lo + 1);
+  }
+  return out;
+}
+
+const GRID = 8, GRID_HALF = 0.55; // the direction map's cells per side, and how far from the centre it reaches
+
+function dirMap(strokes: Pt[][]): DirMap {
+  const cells = GRID * GRID, raw = new Float32Array(cells * 8);
+  const toCell = (v: number) => clamp((v + GRID_HALF) * (GRID - 1) / (2 * GRID_HALF), 0, GRID - 1.0001);
+  for (const s of strokes) for (let i = 1; i < s.length; i++) {
+    const [x0, y0] = s[i - 1], dx = s[i][0] - x0, dy = s[i][1] - y0, len = Math.hypot(dx, dy);
+    if (len < 1e-6) continue;
+    // Each bit of ink is shared between the two nearest directions and the four nearest cells.
+    const dir = (Math.atan2(dy, dx) / (2 * Math.PI) + 1) * 8, d0 = Math.floor(dir), fd = dir - d0, b0 = d0 % 8, b1 = (d0 + 1) % 8;
+    const steps = Math.ceil(len / 0.03), w = len / steps;
+    for (let t = 0; t < steps; t++) {
+      const u = (t + 0.5) / steps, gx = toCell(x0 + dx * u), gy = toCell(y0 + dy * u);
+      const ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy;
+      const put = (cell: number, share: number) => {
+        raw[cell * 8 + b0] += share * w * (1 - fd);
+        raw[cell * 8 + b1] += share * w * fd;
+      };
+      put(iy * GRID + ix, (1 - fx) * (1 - fy));
+      put(iy * GRID + ix + 1, fx * (1 - fy));
+      put((iy + 1) * GRID + ix, (1 - fx) * fy);
+      put((iy + 1) * GRID + ix + 1, fx * fy);
+    }
+  }
+  // Square roots, so one long stroke doesn't drown out the short ones.
+  const d8 = raw.map(Math.sqrt), d4 = new Float32Array(cells * 4);
+  for (let c = 0; c < cells; c++) for (let b = 0; b < 4; b++) d4[c * 4 + b] = Math.sqrt(raw[c * 8 + b] + raw[c * 8 + b + 4]);
+  const unit = (v: Float32Array) => { const k = 1 / (Math.sqrt(dot(v, v)) || 1); return v.map(e => e * k); };
+  return { d8: unit(d8), d4: unit(d4) };
+}
+
+const SAMPLES = 6; // points per stroke when matching strokes one to one
+
+function sampleStroke(st: Pt[]): Sampled {
+  const f = () => new Float32Array(SAMPLES), out: Sampled = { x: f(), y: f(), ux: f(), uy: f() };
+  if (st.length === 1) { out.x.fill(st[0][0]); out.y.fill(st[0][1]); return out; }
+  const cum = [0];
+  for (let i = 1; i < st.length; i++) cum.push(cum[i - 1] + dist(st[i - 1], st[i]));
+  for (let k = 0, j = 0; k < SAMPLES; k++) {
+    const d = cum[cum.length - 1] * k / (SAMPLES - 1);
+    while (j < st.length - 2 && cum[j + 1] < d) j++;
     const r = (d - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
-    out.x[k] = p.x + (q.x - p.x) * r;
-    out.y[k] = p.y + (q.y - p.y) * r;
-    out.a[k] = Math.atan2(q.y - p.y, q.x - p.x);
-    out.s[k] = p.s === -1 || q.s === -1 ? -1 : q.s;
+    out.x[k] = st[j][0] + (st[j + 1][0] - st[j][0]) * r;
+    out.y[k] = st[j][1] + (st[j + 1][1] - st[j][1]) * r;
+  }
+  for (let k = 0; k < SAMPLES; k++) {
+    const p = Math.max(0, k - 1), q = Math.min(SAMPLES - 1, k + 1);
+    const dx = out.x[q] - out.x[p], dy = out.y[q] - out.y[p], len = Math.hypot(dx, dy) || 1;
+    out.ux[k] = dx / len; out.uy[k] = dy / len;
   }
   return out;
 }
 
-const pointCost = (A: Path, i: number, B: Path, j: number) => {
-  let da = Math.abs(A.a[i] - B.a[j]);
-  if (da > Math.PI) da = 2 * Math.PI - da;
-  const dx = A.x[i] - B.x[j], dy = A.y[i] - B.y[j];
-  return Math.sqrt(dx * dx + dy * dy) + ANGLE_WEIGHT * da;
-};
+const shapeOf = (strokes: Pt[][]): Shape =>
+  ({ strokes, samples: strokes.map(sampleStroke), path: toPath(strokes, N), dirs: dirMap(strokes) });
 
-let table = new Float64Array(N * N);
-
-/** Cumulative DTW cost table; row i, column j = cost of aligning A[0..i] with B[0..j]. Reused between calls. */
-function dtwTable(A: Path, B: Path): Float64Array {
-  const n = A.x.length, m = B.x.length, w = Math.ceil(Math.max(n, m) * BAND);
-  if (table.length < n * m) table = new Float64Array(n * m);
-  const D = table;
-  D.fill(Infinity, 0, n * m);
-  for (let i = 0; i < n; i++) {
-    const jc = Math.round(i * (m - 1) / Math.max(1, n - 1));
-    for (let j = Math.max(0, jc - w); j <= Math.min(m - 1, jc + w); j++) {
-      const prev = i === 0 && j === 0 ? 0 : Math.min(
-        i > 0 ? D[(i - 1) * m + j] : Infinity,
-        j > 0 ? D[i * m + j - 1] : Infinity,
-        i > 0 && j > 0 ? D[(i - 1) * m + j - 1] : Infinity);
-      D[i * m + j] = prev + pointCost(A, i, B, j);
-    }
-  }
-  return D;
-}
-
-const dtw = (A: Path, B: Path) => dtwTable(A, B)[A.x.length * B.x.length - 1] / (A.x.length + B.x.length);
-
-/**
- * A quick order- and direction-free distance for the first sweep: each inked point is
- * matched to the nearest inked point of the other path with a similar heading (either
- * way round), both ways. Pen-up jumps are left out.
- */
-function chamfer(A: Path, B: Path): number {
-  const half = (P: Path, Q: Path) => {
-    let sum = 0, n = 0;
-    for (let i = 0; i < P.x.length; i++) {
-      if (P.s[i] < 0) continue;
-      let best = Infinity;
-      for (let j = 0; j < Q.x.length; j++) {
-        if (Q.s[j] < 0) continue;
-        let da = Math.abs(P.a[i] - Q.a[j]) % Math.PI;
-        if (da > Math.PI / 2) da = Math.PI - da;
-        const dx = P.x[i] - Q.x[j], dy = P.y[i] - Q.y[j];
-        const c = Math.sqrt(dx * dx + dy * dy) + ANGLE_WEIGHT * da;
-        if (c < best) best = c;
+/** The Hungarian algorithm: the cheapest way to give every row its own column (rows <= cols). Returns each row's column. */
+function assign(cost: Float64Array, rows: number, cols: number): Int32Array {
+  const u = new Float64Array(rows + 1), v = new Float64Array(cols + 1);
+  const rowOf = new Int32Array(cols + 1), way = new Int32Array(cols + 1); // 1-based; 0 = none
+  for (let i = 1; i <= rows; i++) {
+    const min = new Float64Array(cols + 1).fill(Infinity), used = new Uint8Array(cols + 1);
+    rowOf[0] = i;
+    let j0 = 0;
+    do {
+      used[j0] = 1;
+      const i0 = rowOf[j0];
+      let delta = Infinity, j1 = 0;
+      for (let j = 1; j <= cols; j++) {
+        if (used[j]) continue;
+        const c = cost[(i0 - 1) * cols + j - 1] - u[i0] - v[j];
+        if (c < min[j]) { min[j] = c; way[j] = j0; }
+        if (min[j] < delta) { delta = min[j]; j1 = j; }
       }
-      sum += best; n++;
+      for (let j = 0; j <= cols; j++) {
+        if (used[j]) { u[rowOf[j]] += delta; v[j] -= delta; } else min[j] -= delta;
+      }
+      j0 = j1;
+    } while (rowOf[j0]);
+    while (j0) { rowOf[j0] = rowOf[way[j0]]; j0 = way[j0]; }
+  }
+  const out = new Int32Array(rows);
+  for (let j = 1; j <= cols; j++) if (rowOf[j]) out[rowOf[j] - 1] = j - 1;
+  return out;
+}
+
+const HEADING_WEIGHT = 0.12;  // matching strokes: what pointing the opposite way costs, halved
+const REVERSE_MARGIN = 0.02;  // ...and how much better a stroke must fit backwards to be turned round
+
+/**
+ * Puts ink strokes into the reference's order and direction, by matching them one to one with
+ * its strokes. Ink with more strokes than the reference sends the spare ones to their nearest.
+ */
+function canonicalize(strokes: Pt[][], ink: Sampled[], ref: Sampled[]): { strokes: Pt[][]; turned: boolean } {
+  const m = ink.length, n = ref.length;
+  const cost = new Float64Array(m * n), backwards = new Uint8Array(m * n);
+  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) {
+    const A = ink[i], B = ref[j];
+    let fwd = 0, rev = 0;
+    for (let k = 0; k < SAMPLES; k++) {
+      const r = SAMPLES - 1 - k;
+      fwd += Math.hypot(A.x[k] - B.x[k], A.y[k] - B.y[k]) + HEADING_WEIGHT * (1 - A.ux[k] * B.ux[k] - A.uy[k] * B.uy[k]);
+      rev += Math.hypot(A.x[k] - B.x[r], A.y[k] - B.y[r]) + HEADING_WEIGHT * (1 + A.ux[k] * B.ux[r] + A.uy[k] * B.uy[r]);
     }
-    return n ? sum / n : Infinity;
+    const turn = rev / SAMPLES + REVERSE_MARGIN < fwd / SAMPLES;
+    cost[i * n + j] = (turn ? rev : fwd) / SAMPLES;
+    backwards[i * n + j] = Number(turn);
+  }
+  let refOf: Int32Array;
+  if (m <= n) refOf = assign(cost, m, n);
+  else {
+    const flipped = new Float64Array(n * m);
+    for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) flipped[j * m + i] = cost[i * n + j];
+    refOf = new Int32Array(m).fill(-1);
+    assign(flipped, n, m).forEach((i, j) => { refOf[i] = j; });
+    for (let i = 0; i < m; i++) if (refOf[i] < 0) {
+      let best = 0;
+      for (let j = 1; j < n; j++) if (cost[i * n + j] < cost[i * n + best]) best = j;
+      refOf[i] = best;
+    }
+  }
+  let turned = false;
+  const sorted = strokes.map((st, i) => {
+    const turn = !!backwards[i * n + refOf[i]];
+    turned ||= turn;
+    return { st: turn ? [...st].reverse() : st, key: refOf[i] };
+  }).sort((a, b) => a.key - b.key).map(o => o.st);
+  return { strokes: sorted, turned };
+}
+
+// Shared by every DTW call: the cost table, and the step taken into each cell (1 both, 2 ink, 3 reference).
+const table = new Float64Array(N * N), steps = new Uint8Array(N * N);
+
+/** The DTW cost of lining the ink's path up with the reference's, per point. Leaves the alignment in `steps`. */
+function dtw(ink: Path, ref: Path, band = BAND): number {
+  const n = ink.x.length, m = ref.x.length, w = Math.ceil(Math.max(n, m) * band);
+  table.fill(Infinity, 0, n * m);
+  for (let i = 0; i < n; i++) {
+    const mid = Math.round(i * (m - 1) / (n - 1)), row = i * m;
+    const x = ink.x[i], y = ink.y[i], a = ink.a[i], ox = ink.ox[i], oy = ink.oy[i], air = ink.s[i] < 0;
+    for (let j = Math.max(0, mid - w); j <= Math.min(m - 1, mid + w); j++) {
+      const dx = x - ref.x[j], dy = y - ref.y[j], refAir = ref.s[j] < 0;
+      let cost = Math.sqrt(dx * dx + dy * dy);
+      if (air && refAir) cost *= AIR_AIR;
+      else {
+        let da = Math.abs(a - ref.a[j]);
+        if (da > Math.PI) da = 2 * Math.PI - da;
+        const dox = ox - ref.ox[j], doy = oy - ref.oy[j];
+        cost += ANGLE_WEIGHT * da + OFFSET_WEIGHT * Math.sqrt(dox * dox + doy * doy);
+        if (air) cost += AIR_OVER_INK; else if (refAir) cost += INK_OVER_AIR;
+      }
+      if (!i && !j) { table[0] = cost; steps[0] = 0; continue; }
+      const both = i && j ? table[row - m + j - 1] : Infinity;
+      const up = i ? table[row - m + j] : Infinity;
+      const left = j ? table[row + j - 1] : Infinity;
+      if (both <= up && both <= left) { table[row + j] = both + cost; steps[row + j] = 1; }
+      else if (up <= left) { table[row + j] = up + cost; steps[row + j] = 2; }
+      else { table[row + j] = left + cost; steps[row + j] = 3; }
+    }
+  }
+  return table[n * m - 1] / (n + m);
+}
+
+/** A small shift, stretch and slant about a centre. */
+interface Nudge { cx: number; cy: number; tx: number; ty: number; sx: number; sy: number; hx: number; hy: number }
+
+/** The nudge that best brings the ink onto the reference, given the last dtw() of the two. Held back, and limited. */
+function nudgeTowards(ink: Path, ref: Path): Nudge | null {
+  const m = ref.x.length, pairs: [number, number][] = [];
+  for (let i = ink.x.length - 1, j = m - 1; ;) {
+    if (ink.s[i] >= 0 && ref.s[j] >= 0) pairs.push([i, j]);
+    const step = steps[i * m + j];
+    if (!step) break;
+    if (step !== 3) i--;
+    if (step !== 2) j--;
+  }
+  const n = pairs.length;
+  if (n < 6) return null;
+  let cx = 0, cy = 0, rx = 0, ry = 0;
+  for (const [i, j] of pairs) { cx += ink.x[i] / n; cy += ink.y[i] / n; rx += ref.x[j] / n; ry += ref.y[j] / n; }
+  let xx = 0, yy = 0, xX = 0, yY = 0, xY = 0, yX = 0; // ink by ink, and ink by reference (capitals)
+  for (const [i, j] of pairs) {
+    const x = ink.x[i] - cx, y = ink.y[i] - cy, X = ref.x[j] - rx, Y = ref.y[j] - ry;
+    xx += x * x; yy += y * y; xX += x * X; yY += y * Y; xY += x * Y; yX += y * X;
+  }
+  let xy = 0;
+  for (const [i] of pairs) xy += (ink.x[i] - cx) * (ink.y[i] - cy);
+  const holdS = 0.06 * n, holdH = 0.1 * n;
+  const sx = clamp((xX + holdS) / (xx + holdS), 0.75, 1.35), sy = clamp((yY + holdS) / (yy + holdS), 0.75, 1.35);
+  return {
+    cx, cy, sx, sy,
+    tx: clamp((rx - cx) * 0.85, -0.14, 0.14), ty: clamp((ry - cy) * 0.85, -0.14, 0.14),
+    hx: clamp((yX - sx * xy) / (yy + holdH), -0.25, 0.25),
+    hy: clamp((xY - sy * xy) / (xx + holdH), -0.3, 0.3),
   };
-  return (half(A, B) + half(B, A)) / 2;
+}
+
+const nudged = (strokes: Pt[][], t: Nudge) => strokes.map(st => st.map(([px, py]): Pt => {
+  const x = px - t.cx, y = py - t.cy;
+  return [t.cx + t.tx + t.sx * x + t.hx * y, t.cy + t.ty + t.sy * y + t.hy * x];
+}));
+
+/** How the ink fits one reference. Costs are raw (see SCORE_SCALE). */
+interface Fit {
+  plain: number;     // before any nudging
+  cost: number;      // the best fit found, nudges paid for
+  aligned: number;   // that fit without what the nudges cost
+  strokes: Pt[][];   // the ink as it was for that fit: ordered, turned and nudged
+  path: Path;
+}
+
+const dirCost = (a: Float32Array, b: Float32Array) => DIR_WEIGHT * Math.max(0, 1 - dot(a, b));
+
+/** Fits the ink as written, and with its strokes in the reference's order and direction, keeping the better. */
+function plainFit(ink: Shape, ref: Shape): Fit {
+  const asWritten = dtw(ink.path, ref.path);
+  const sorted = canonicalize(ink.strokes, ink.samples, ref.samples);
+  const sortedPath = toPath(sorted.strokes, N), asSorted = dtw(sortedPath, ref.path);
+  const better = asSorted < asWritten;
+  const d8 = better && sorted.turned ? dirMap(sorted.strokes).d8 : ink.dirs.d8;
+  const cost = Math.min(asWritten, asSorted) + dirCost(d8, ref.dirs.d8);
+  return { plain: cost, cost, aligned: cost, strokes: better ? sorted.strokes : ink.strokes, path: better ? sortedPath : ink.path };
+}
+
+/** Nudges the ink towards the reference, twice, and keeps the best fit once the nudges are paid for. */
+function nudgedFit(start: Fit, ref: Shape): Fit {
+  let best = start, { strokes, path } = start;
+  let tx = 0, ty = 0, sx = 1, sy = 1, hx = 0, hy = 0;
+  for (let round = 0; round < 2; round++) {
+    dtw(path, ref.path);
+    const t = nudgeTowards(path, ref.path);
+    if (!t) break;
+    strokes = nudged(strokes, t);
+    path = toPath(strokes, N);
+    let cost = dtw(path, ref.path);
+    if (round === 0) {
+      // Now that the ink sits better, its strokes may match up differently.
+      const again = canonicalize(strokes, strokes.map(sampleStroke), ref.samples).strokes, againPath = toPath(again, N);
+      const againCost = dtw(againPath, ref.path);
+      if (againCost < cost) { strokes = again; path = againPath; cost = againCost; }
+    }
+    tx += t.tx; ty += t.ty; sx *= t.sx; sy *= t.sy; hx += t.hx; hy += t.hy;
+    const aligned = cost + dirCost(dirMap(strokes).d8, ref.dirs.d8);
+    const paid = aligned + 0.25 * (tx * tx + ty * ty) + 0.14 * ((sx - 1) ** 2 + (sy - 1) ** 2) + 0.1 * (hx * hx + hy * hy);
+    if (paid < best.cost) best = { plain: start.plain, cost: paid, aligned, strokes, path };
+  }
+  return best;
+}
+
+const REACH = 0.11;       // ink this near a reference point, running much the same way, covers it
+const SHORT_STROKE = 0.14; // a dot this short is covered by ink running almost any way
+
+/** Points every 0.04 along each stroke, with their unit headings. */
+function inkPoints(strokes: Pt[][]) {
+  return strokes.map(st => {
+    let len = 0;
+    for (let i = 1; i < st.length; i++) len += dist(st[i - 1], st[i]);
+    const short = len < SHORT_STROKE, pts: { x: number; y: number; ux: number; uy: number; short: boolean }[] = [];
+    if (st.length === 1) pts.push({ x: st[0][0], y: st[0][1], ux: 0, uy: 0, short });
+    for (let i = 1; i < st.length; i++) {
+      const d = dist(st[i - 1], st[i]), n = Math.ceil(d / 0.04);
+      if (d < 1e-6) continue;
+      const dx = st[i][0] - st[i - 1][0], dy = st[i][1] - st[i - 1][1];
+      for (let t = 0.5; t < n; t++) pts.push({ x: st[i - 1][0] + dx * t / n, y: st[i - 1][1] + dy * t / n, ux: dx / d, uy: dy / d, short });
+    }
+    return { pts, len };
+  });
 }
 
 /**
- * Splits normalised strokes at sharp corners, so a joined-up stroke (an L drawn for the left
- * side and the bottom of 西) can be put back as the separate strokes it stands for. A turning
- * stroke that really is one stroke just gets rejoined, as its pieces sort next to each other.
+ * How much of each reference stroke has ink of its own, 0 to 1, and how long the stroke is. Each
+ * bit of ink counts towards the one stroke it lies closest to, so a neighbour can't stand in for
+ * a stroke that was never written.
  */
-function splitCorners(strokes: Pt[][]): Pt[][] {
-  const out: Pt[][] = [];
-  for (const st of strokes) {
-    // Simplify to points at least SPLIT_STEP apart, so jitter doesn't read as a corner.
-    const pts: Pt[] = [st[0]];
-    for (const p of st) if (Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1]) >= SPLIT_STEP) pts.push(p);
-    const w = SPLIT_SPAN;
-    if (pts.length < 2 * w + 1) { out.push(st); continue; }
-    // How sharply the stroke turns at each point, judged over w points either side, so a
-    // rounded corner (fast writing) counts as much as a crisp one.
-    const turn = pts.map((p, i) => {
-      if (i < w || i >= pts.length - w) return 0;
-      const a = Math.atan2(p[1] - pts[i - w][1], p[0] - pts[i - w][0]);
-      const b = Math.atan2(pts[i + w][1] - p[1], pts[i + w][0] - p[0]);
-      const t = Math.abs(a - b);
-      return t > Math.PI ? 2 * Math.PI - t : t;
-    });
-    // Split at the sharpest point of each turn.
-    let start = 0;
-    for (let i = w; i < pts.length - w; i++) {
-      if (turn[i] <= SPLIT_TURN || turn[i] < turn[i - 1] || turn[i] < turn[i + 1] || i - start < w) continue;
-      out.push(pts.slice(start, i + 1));
-      start = i;
+function coverage(ink: Pt[][], ref: Pt[][]): { covered: number; len: number }[] {
+  const strokes = inkPoints(ref).map(s => ({ ...s, hit: new Uint8Array(s.pts.length) }));
+  for (const p of inkPoints(ink).flatMap(s => s.pts)) {
+    let best = REACH + 0.06, near: number[] = [], own: Uint8Array | null = null;
+    for (const { pts, hit } of strokes) {
+      let closest = Infinity;
+      const reached: number[] = [];
+      pts.forEach((q, i) => {
+        const d2 = (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+        if (d2 >= REACH * REACH) return;
+        const along = Math.abs(p.ux * q.ux + p.uy * q.uy);
+        if (along < (p.short || q.short ? 0.3 : 0.55)) return;
+        reached.push(i);
+        closest = Math.min(closest, Math.sqrt(d2) + 0.12 * (1 - along));
+      });
+      if (closest < best) { best = closest; near = reached; own = hit; }
     }
-    out.push(pts.slice(start));
+    if (own) for (const i of near) own[i] = 1;
+  }
+  return strokes.map(({ hit, len }) => ({ covered: hit.length ? hit.reduce((a, b) => a + b, 0) / hit.length : 1, len }));
+}
+
+/** The indexes of the k smallest values, best first. */
+function smallest(vals: Float64Array, k: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < vals.length; i++) {
+    if (out.length === k && vals[i] >= vals[out[k - 1]]) continue;
+    let j = out.length < k ? out.length : k - 1;
+    for (; j > 0 && vals[i] < vals[out[j - 1]]; j--) out[j] = out[j - 1];
+    out[j] = i;
   }
   return out;
 }
 
-/**
- * Puts normalised ink strokes into the reference's order and direction. Each ink point is
- * matched to the nearest reference point of similar heading (either way round); a stroke
- * sorts by where along the reference its points land, and is reversed if they land backwards.
- */
-function canonicalize(ink: Pt[][], ref: Path): Pt[][] {
-  const where = (p: Pt, q: Pt) => {
-    const a = Math.atan2(q[1] - p[1], q[0] - p[0]);
-    let best = 0, bestC = Infinity;
-    for (let j = 0; j < ref.x.length; j++) {
-      if (ref.s[j] < 0) continue;
-      let da = Math.abs(a - ref.a[j]) % Math.PI;
-      if (da > Math.PI / 2) da = Math.PI - da;
-      const dx = p[0] - ref.x[j], dy = p[1] - ref.y[j];
-      const c = Math.sqrt(dx * dx + dy * dy) + ANGLE_WEIGHT * da;
-      if (c < bestC) { bestC = c; best = j; }
-    }
-    return best;
-  };
-  return ink.map(st => {
-    // Sample the stroke at up to 12 segments; a dot (one point) just uses its position.
-    const step = Math.max(1, Math.floor(st.length / 12));
-    const ks: number[] = [];
-    for (let i = 0; i + step < st.length; i += step) ks.push(where(st[i], st[i + step]));
-    if (!ks.length) ks.push(where(st[0], st[0]));
-    const sorted = [...ks].sort((a, b) => a - b);
-    // Least-squares slope of reference position against point order: negative = drawn backwards.
-    const mean = ks.reduce((a, b) => a + b, 0) / ks.length, mid = (ks.length - 1) / 2;
-    let slope = 0;
-    ks.forEach((k, i) => { slope += (i - mid) * (k - mean); });
-    return { st: slope < 0 ? [...st].reverse() : st, key: sorted[sorted.length >> 1] };
-  }).sort((a, b) => a.key - b.key).map(o => o.st);
-}
+/** The strokes without the k-th. */
+const without = (strokes: Pt[][], k: number) => strokes.filter((_, i) => i !== k);
 
 export function makeChecker(data: Record<string, CharMedians>) {
   const chars = Object.keys(data);
-  const fine = new Map<string, Path>(), coarse = new Map<string, Path>();
-  const ref = (c: string, n: number) => {
-    const cache = n === N ? fine : coarse;
-    let p = cache.get(c);
-    if (!p) { p = toPath(data[c].medians, n, false); cache.set(c, p); }
-    return p;
+  const refs = new Map<string, { shape: Shape; coarse: Path }>();
+  const ref = (c: string) => {
+    let r = refs.get(c);
+    if (!r) {
+      const shape = shapeOf(normalize(data[c].medians, false));
+      r = { shape, coarse: toPath(shape.strokes, N_COARSE) };
+      refs.set(c, r);
+    }
+    return r;
   };
+
+  /** How well the ink fits some of a character's strokes, seen as a character of their own. */
+  const partFit = (ink: Shape, medians: Pt[][]) => plainFit(ink, shapeOf(normalize(medians, false))).cost;
 
   /**
-   * How well reference paths fit the ink. Each is scored on the ink as written and on the ink
-   * put into its own stroke order, keeping the better: joined-up writing follows the usual order
-   * and lines up as written, while strokes written in another order or direction line up once
-   * sorted. Sorting is tried on the strokes split at their corners and on the strokes whole: a
-   * split can send the two legs of one stroke (女's 𡿨) to either side of another stroke.
+   * Whether some of the target's strokes look unwritten, for ink that otherwise fits it. No real
+   * character is "the target minus a stroke", so unfinished ink still beats every rival. Three
+   * signs are weighed: how much better the ink fits without the stroke, as a character of its own
+   * (`alone`) and in the place it has in the whole (`inPlace`), and how much ink covers it.
    */
-  function fitter(strokes: Pt[][]) {
-    const norm = normalize(strokes, true), pieces = splitCorners(norm), split = pieces.length > norm.length;
-    const asWritten = toPath(norm, N, false);
-    const sortedFit = (s: Pt[][], r: Path) => dtw(toPath(canonicalize(s, r), N, false), r);
-    return { norm, fitPath: (r: Path) => Math.min(dtw(asWritten, r), sortedFit(pieces, r), split ? sortedFit(norm, r) : Infinity) };
+  function missesStroke(ink: Shape, target: string, fit: Fit): boolean {
+    const meds = data[target].medians, whole = ref(target).shape.strokes, last = meds.length - 1;
+    if (!last || fit.plain < EXACT) return false;
+    const d8 = dirMap(fit.strokes).d8;
+    const alone = (part: Pt[][]) => partFit(ink, part) / fit.plain;
+    const inPlace = (part: Pt[][]) =>
+      (dtw(fit.path, toPath(part, N)) + dirCost(d8, dirMap(part).d8)) / Math.max(fit.aligned, EXACT);
+    // Two strokes short is easier to see than one, so it gets the wider net.
+    if (last >= 3 && Math.min(alone(meds.slice(0, -2)), inPlace(whole.slice(0, -2))) < 0.89) return true;
+    const cover = coverage(fit.strokes, whole);
+    return meds.some((_, k) => {
+      const a = alone(without(meds, k));
+      if (a < 0.72) return true;
+      const b = inPlace(without(whole, k)), { covered, len } = cover[k];
+      if (a < 0.85 && b < 0.88 && covered < 0.65) return true;
+      if (covered === 0 && len >= 0.15 && a < 0.94 && b < 0.95) return true;
+      // The last stroke is the one usually still to come, so it takes less to wait for it.
+      return k === last && ((a < 0.92 && b < 0.92) || (covered < 0.25 && Math.min(a, b) < 0.98));
+    });
   }
-
-  /** Whether the target with some stroke left out fits the ink better than the whole target, by `margin`. */
-  const missesStroke = (fitPath: (r: Path) => number, target: string, score: number, margin: number) => {
-    const meds = data[target].medians;
-    return meds.length > 1 && meds.some((_, k) => fitPath(toPath(meds.filter((_, i) => i !== k), N, false)) < score * margin);
-  };
 
   /** Scores the ink against every known character and decides whether it is `target`. */
   function check(ink: Pt[][], target: string): Verdict {
     const strokes = ink.filter(s => s.length > 0);
     if (!data[target] || !strokes.length) return { ok: false, rank: Infinity, score: Infinity, best: "", bestScore: Infinity, rival: "", rivalScore: Infinity, incomplete: false, clean: false };
-    const { norm, fitPath } = fitter(strokes);
-    const asWrittenCoarse = toPath(norm, N_COARSE, false);
-    const fit = (c: string) => fitPath(ref(c, N));
-    // Sweep every character cheaply (as written, and order-free), then score a shortlist properly.
-    const top = (d: (r: Path) => number) =>
-      chars.map(c => ({ c, d: d(ref(c, N_COARSE)) })).sort((a, b) => a.d - b.d).slice(0, SHORTLIST).map(r => r.c);
-    const short = new Set([...top(r => dtw(asWrittenCoarse, r)), ...top(r => chamfer(asWrittenCoarse, r)), target]);
-    const scored = [...short].map(c => ({ c, d: fit(c) })).sort((a, b) => a.d - b.d);
+    const shape = shapeOf(normalize(strokes, true)), coarse = toPath(shape.strokes, N_COARSE);
+    // Sweep every character cheaply, by its path and by where its ink runs which way.
+    const all = chars.length, byPath = new Float64Array(all), byDir = new Float64Array(all), byUndirected = new Float64Array(all);
+    chars.forEach((c, i) => {
+      const r = ref(c);
+      byPath[i] = dtw(coarse, r.coarse, BAND_COARSE);
+      byDir[i] = -dot(shape.dirs.d8, r.shape.dirs.d8);
+      byUndirected[i] = -dot(shape.dirs.d4, r.shape.dirs.d4);
+    });
+    const short = new Set([...smallest(byPath, SHORT_PATH), ...smallest(byDir, SHORT_DIR), ...smallest(byUndirected, SHORT_UNDIRECTED)].map(i => chars[i]));
+    short.add(target);
+    const scored = [...short].map(c => ({ c, fit: plainFit(shape, ref(c).shape) }))
+      .sort((a, b) => a.fit.cost - b.fit.cost)
+      .filter((r, i) => i < FINALISTS || r.c === target)
+      .map(({ c, fit }) => { const f = nudgedFit(fit, ref(c).shape); return { c, fit: f, d: f.cost * SCORE_SCALE }; })
+      .sort((a, b) => a.d - b.d);
     const rank = scored.findIndex(r => r.c === target) + 1;
-    const score = scored[rank - 1].d, bestScore = scored[0].d;
+    const { fit, d: score } = scored[rank - 1], bestScore = scored[0].d;
     const close = score <= MAX_SCORE && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
-    // No real character is "the target minus a stroke", so unfinished ink still beats every
-    // rival. Score it against the target with each stroke left out too (only when it would pass).
-    const incomplete = close && missesStroke(fitPath, target, score, PARTIAL_FIT);
+    const incomplete = close && missesStroke(shape, target, fit);
     const rival = scored.find(r => r.c !== target), rivalScore = rival?.d ?? Infinity;
     const ok = close && !incomplete;
     const clean = ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
     return { ok, rank, score, best: scored[0].c, bestScore, rival: rival?.c ?? "", rivalScore, incomplete, clean };
   }
 
-  /** Builds the reference paths ahead of time, a slice per call, so the first check doesn't stall. */
+  /** Builds the references ahead of time, a slice per call, so the first check doesn't stall. */
   function warm(budgetMs = 8): boolean {
     const t = performance.now();
     for (const c of chars) {
-      if (coarse.has(c) && fine.has(c)) continue;
-      ref(c, N_COARSE); ref(c, N);
+      if (refs.has(c)) continue;
+      ref(c);
       if (performance.now() - t > budgetMs) return false;
     }
     return true;
@@ -281,15 +574,19 @@ export function makeChecker(data: Record<string, CharMedians>) {
 
   /**
    * Whether the ink looks like the whole of `target` rather than part of it, however many pen
-   * lifts it took: the target is a plausible shape for it (`score`, from check) and no
-   * stroke-short version of the target fits it better. Lets joined-up writing, which is short
-   * of the target's stroke count by design, be told apart from ink that is still unfinished.
+   * lifts it took: the target is a plausible shape for it (`score`, from check) and no version of
+   * the target a stroke or two short fits it better. Lets joined-up writing, which is short of the
+   * target's stroke count by design, be told apart from ink that is still unfinished.
    */
   function looksFinished(ink: Pt[][], target: string, score: number): boolean {
     const strokes = ink.filter(s => s.length > 0), meds = data[target]?.medians;
     if (!meds || !strokes.length || !(score <= MAX_SCORE)) return false;
     if (meds.length < 2) return true;
-    return !missesStroke(fitter(strokes).fitPath, target, score, FINISHED_FIT);
+    const shape = shapeOf(normalize(strokes, true)), whole = partFit(shape, meds);
+    if (whole < EXACT) return true;
+    const parts = meds.map((_, k) => without(meds, k));
+    if (meds.length >= 4) parts.push(meds.slice(0, -2));
+    return parts.every(p => partFit(shape, p) >= whole * FINISHED_FIT);
   }
 
   const strokeCount = (c: string) => data[c]?.medians.length ?? 0;
