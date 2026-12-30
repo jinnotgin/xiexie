@@ -2,24 +2,34 @@
 
 Use Node 22.18+ or 24. Run from the repository root.
 
+| Command | What it runs |
+|---|---|
+| `npm run bench` | Default project bar: synthetic + phone suite, plus CASIA `neat`, `casual`, and `messy` guardrail if installed locally (otherwise runs synthetic only with a note on stderr). |
+| `npm run bench:all` | Synthetic + phone suite and all 4 CASIA buckets including `cursive` (requires local CASIA). |
+| `npm run bench:synthetic` | Built-in synthetic + phone suite only (151 checks by default). |
+| `npm run bench:casia` | Local CASIA default buckets only: `neat`, `casual`, and `messy` diagnostic guardrail (629 checks). |
+| `npm run bench:casia:all` | All 1,020 local CASIA samples across `neat`, `casual`, `cursive`, and `messy`. |
+
 ```sh
-npm run bench:relaxed
-npm run bench:relaxed -- --count 256
-npm run -s bench:relaxed -- --json > /tmp/relaxed-before.json
-npm run bench:relaxed -- --input /path/to/reviewed.jsonl
+npm run bench
+npm run bench:synthetic -- --count 256
+npm run -s bench:synthetic -- --json > /tmp/bench-before.json
+npm run bench:casia -- --bucket neat,casual
+npm run bench:casia -- --bucket all
+node --experimental-strip-types scripts/bench-relaxed.mjs --input /path/to/reviewed.jsonl
 ```
 
 The runner warms the reference paths and measures local checker.check calls only. Google, tap handling, UI delays and startup are excluded. Compare runs with the same data, count and Node version. Timing varies by machine. JSON includes each verdict in input order without the ink. Errors are disagreements with expected outcomes. For reviewed cases, higher acceptance is better for pass rows and worse for reject rows. CASIA labels identify the intended character and do not grade legibility. The target list ranks raw error counts.
 
-## Baseline on feat/relaxed-tap-navigation at 735551e
+## Synthetic baseline on feat/relaxed-tap-navigation at 735551e
 
-The default suite took about six seconds for 151 checks. It accepted all three phone traces, 30/32 usual, 17/32 mixed and 30/31 joined attempts. It incorrectly accepted 3/31 unfinished attempts and 0/22 wrong characters.
+The default synthetic suite took about six seconds for 151 checks. It accepted all three phone traces, 30/32 usual, 17/32 mixed and 30/31 joined attempts. It incorrectly accepted 3/31 unfinished attempts and 0/22 wrong characters.
 
-The default samples 32 evenly spaced characters from the bundled reference data. Set --count 3502 for every character. A deterministic seed per character changes width, stroke position and point jitter. Mixed reverses stroke order and every other stroke direction. Joined connects adjacent stroke pairs. Unfinished removes the final stroke. Single-stroke characters skip the last two groups. Wrong tests 11 fixed pairs in both directions. The three phone traces are shared with the unit tests. Synthetic results measure sensitivity to these transformations and cannot estimate real learner accuracy.
+The default samples 32 evenly spaced characters from the bundled reference data. Set `--count 3502` for every character. A deterministic seed per character changes width, stroke position and point jitter. Mixed reverses stroke order and every other stroke direction. Joined connects adjacent stroke pairs. Unfinished removes the final stroke. Single-stroke characters skip the last two groups. Wrong tests 11 fixed pairs in both directions. The three phone traces are shared with the unit tests. Synthetic results measure sensitivity to these transformations and cannot estimate real learner accuracy.
 
 ## Additional handwriting
 
---input replaces the suite with one JSON object per line. Use a known target, a group name, a reviewed boolean acceptance label and nonempty strokes of finite [x,y] screen coordinates with y increasing downward. Optionally include source for the character actually written.
+`--input` replaces the built-in and CASIA suites with one JSON object per line (cannot be combined with `--synthetic` or `--casia`). Use a known target, a group name, a reviewed boolean acceptance label and nonempty strokes of finite `[x,y]` screen coordinates with y increasing downward. Optionally include `source` for the character actually written.
 
 ```json
 {"group":"manual","target":"一","accept":true,"ink":[[[0,10],[100,10]]]}
@@ -29,18 +39,32 @@ Keep raw samples outside the repository. Use separate files for development and 
 
 ## Real handwriting from CASIA-OLHWDB 1.1
 
-Run `npm run bench:casia` to evaluate the local sample in `~/.cache/xiexie/casia-test.jsonl`. See the [usage notice and credit](../tests/fixtures/casia/README.md). The data is excluded from Git. If the sample is missing, this command exits with status 1 and points here. The built-in suite runs independently. The top1 column counts correct first choices. The accepted column reflects the full relaxed verdict including the completion check. Every CASIA row is a labeled positive, so this run alone cannot measure false acceptance.
+Run `npm run bench:casia` to evaluate the default buckets (`neat`, `casual`, and the `messy` diagnostic guardrail) from `~/.cache/xiexie/casia-test.jsonl` and `~/.cache/xiexie/casia-buckets.json`. See the [usage notice and credit](../tests/fixtures/casia/README.md). The data is excluded from Git. If the sample is missing, `npm run bench:casia` and `npm run bench:all` exit with status 1 and point here; `npm run bench:synthetic` runs independently, and plain `npm run bench` falls back to synthetic with a note on stderr.
+
+When `~/.cache/xiexie/casia-buckets.json` is present, results are split into four blind visual legibility buckets and `messy` is marked `diagnostic` (excluded from error counts). By default, `cursive` is skipped as a non-default stretch bucket; pass `--all`, `--bucket all`, or run `npm run bench:casia:all` / `npm run bench:all` to include it. Override the bucket file with `--buckets <path>` or select specific buckets with `--bucket <list>`.
+
+| Bucket | Default? | Role / target | Baseline (a676534) | Top-1 | Incomplete |
+|---|---|---|---:|---:|---:|
+| `neat` | yes | Clean, print-like strokes (target ≥ 95%) | 53/64 (82.81%) | 49 (76.6%) | 0 |
+| `casual` | yes | Natural everyday writing (target ≥ 85–90%) | 327/482 (67.84%) | 314 (65.1%) | 17 |
+| `cursive` | no (`--all`) | Heavy 行书 joins, still readable (stretch ≥ 70–75%) | 224/391 (57.29%) | 207 (52.9%) | 12 |
+| `messy` *(diagnostic)* | yes | Barely legible, ambiguous, or wrong (ceiling ≤ ~40%) | 32/83 (38.55%) | 26 (31.3%) | 2 |
+
+Default CASIA pass baseline (`neat + casual`): **380/546 (69.60%)**. Overall all-bucket baseline: **636/1,020 (62.35%)**, **596/1,020 (58.43%)** ranked first, **31** flagged incomplete.
+
+Synthetic target bars: `phone` **100%**, `usual` & `joined` **≥ 95%**, `mixed` **≥ 90%** (currently 53.13%), `unfinished` **≤ 5–10%** (currently 9.68%), `wrong` **0%** (hard cap).
 
 CASIA makes the data available for academic research under its [agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html). Check eligibility before downloading. Keep the data local and out of releases. Cite C.-L. Liu et al., *CASIA Online and Offline Chinese Handwriting Databases*, ICDAR 2011, pp. 37–41.
 
 ### Restore the exact sample
 
-Authorized research group members with access to the private `xiexie-casia` repository can restore the sample without Python. From the Xiexie root, clone once alongside this checkout and extract the file. Skip the clone if the sibling checkout already exists.
+Authorized research group members with access to the private `xiexie-casia` repository can restore the sample without Python. From the Xiexie root, clone once alongside this checkout and extract the files. Skip the clone if the sibling checkout already exists.
 
 ```sh
 gh repo clone jinnotgin/xiexie-casia ../xiexie-casia
 mkdir -p "$HOME/.cache/xiexie"
 gzip -dc ../xiexie-casia/casia-test.jsonl.gz > "$HOME/.cache/xiexie/casia-test.jsonl"
+cp ../xiexie-casia/casia-buckets.json "$HOME/.cache/xiexie/casia-buckets.json"
 npm run bench:casia
 ```
 
@@ -56,9 +80,6 @@ npm run bench:casia
 ```
 
 The importer reads [POT records](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) directly from the ZIP. It filters unsupported labels and shuffles each writer's records using their file stem as seed. Change the sample size with `--per-writer 50` when importing. Reimporting replaces the local sample. JSON results identify each sample by writer and byte offset. Reserve these test writers for evaluation and use separate training writers for tuning. Pen-on-paper samples may differ from learner input on phones.
-
-Initial baseline at a676534 with 17 samples per writer across 60 writers (884 unique characters) was 636/1,020 accepted (62.35%), 596/1,020 ranked first (58.43%). The checker marked 31 of the 384 rejected samples incomplete.
-
 
 ## Interpreting results for learners
 

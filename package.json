@@ -7,8 +7,11 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
+    "bench": "node --experimental-strip-types scripts/bench-relaxed.mjs",
+    "bench:all": "node --experimental-strip-types scripts/bench-relaxed.mjs --all",
+    "bench:synthetic": "node --experimental-strip-types scripts/bench-relaxed.mjs --synthetic",
     "bench:casia": "node --experimental-strip-types scripts/bench-relaxed.mjs --casia",
-    "bench:relaxed": "node --experimental-strip-types scripts/bench-relaxed.mjs",
+    "bench:casia:all": "node --experimental-strip-types scripts/bench-relaxed.mjs --casia --all",
     "test": "vitest run",
     "lint": "eslint ."
   },
