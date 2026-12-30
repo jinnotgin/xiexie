@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import { BEYOND, dailyNumber, isRight, levelName, levelOf, standingLine } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
+import Icon from "../../../components/Icon.vue";
 import DailyLevel from "./DailyLevel.vue";
 import DailyStanding from "./DailyStanding.vue";
 import { useTimers } from "../../../composables/useTimers";
@@ -42,9 +43,9 @@ onMounted(() => { daily.load(true); });
     <ul class="scores" aria-label="Your words">
       <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === 5, missed: !isRight(t.score) }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="!isRight(t.score)" class="unseen">, not right</span></small></li>
     </ul>
-    <button class="btn big" id="share" @click="share">{{ copied ? "Copied" : "Share" }}</button>
+    <button class="btn primary big" id="share" @click="share"><Icon name="share" />{{ copied ? "Copied" : "Share my result" }}</button>
   </section>
   <section v-if="s" class="card" id="daily-board">
-    <details class="names"><summary>How did others do?</summary><p>{{ standingLine(s) }}</p><DailyStanding :result="r" /></details>
+    <details class="names" open><summary>How did others do?</summary><p v-if="standingLine(s)">{{ standingLine(s) }}</p><DailyStanding :result="r" /></details>
   </section>
 </template>

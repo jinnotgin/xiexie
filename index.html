@@ -27,6 +27,32 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f6f4ec" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15163a" media="(prefers-color-scheme: dark)">
+<script>
+// The app runs even if its stylesheet doesn't arrive (a dropped request, or a new version still reaching every server),
+// and would then stay unstyled until reloaded. So hide the page and ask again. The query steps round a bad cached answer.
+(function () {
+  var page = document.documentElement;
+  function check(e) {
+    var link = e.target;
+    if (!link || link.tagName !== "LINK" || link.rel !== "stylesheet" || link.href.indexOf(location.origin + "/") !== 0) return;
+    // A page sent in its place counts as loaded, but has no rules.
+    var ok = e.type === "load" && link.sheet && link.sheet.cssRules.length > 0;
+    var tries = Number(link.dataset.tries || 0) + 1;
+    if (ok || tries > 5) { page.style.visibility = ""; return; }
+    page.style.visibility = "hidden";
+    setTimeout(function () {
+      var again = document.createElement("link");
+      again.rel = "stylesheet";
+      again.dataset.tries = tries;
+      again.href = link.href.split("?")[0] + "?again=" + Date.now();
+      link.replaceWith(again);
+    }, 300 * tries * tries);
+  }
+  // On the document: a load event never gets as far as the window.
+  document.addEventListener("error", check, true);
+  document.addEventListener("load", check, true);
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700&family=Gabarito:wght@700&display=swap" rel="stylesheet">

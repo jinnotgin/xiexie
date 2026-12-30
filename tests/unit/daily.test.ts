@@ -23,7 +23,7 @@ describe("daily rules", () => {
     expect(dailyKey(Date.parse("2026-12-24T16:00:00Z"))).toBe("2026-12-25");
     expect(endOfDaily("2026-12-24")).toBe(Date.parse("2026-12-24T16:00:00Z"));
   });
-  it("writes the date as a class would", () => expect(dateInChinese("2026-12-30")).toEqual(["12月30日", "星期三"]));
+  it("writes the date as a class would", () => expect(dateInChinese("2026-12-30")).toEqual(["12月\u200930日", "星期三"]));
   it("turns closeness into a percentage", () => {
     expect(matchOf(0)).toBe(100);
     expect(matchOf(0.05)).toBeGreaterThanOrEqual(90);
@@ -54,7 +54,7 @@ describe("daily rules", () => {
     const s = { recent: false, bars: [] };
     expect(standingLine({ ...s, better: 100 })).toBe("The best so far today");
     expect(standingLine({ ...s, better: 70 })).toBe("Better than 70% today");
-    expect(standingLine({ ...s, better: 0 })).not.toContain("0%");
+    expect(standingLine({ ...s, better: 19 })).toBeNull();
     expect(standingLine({ ...s, recent: true, better: 70 })).not.toContain("today");
     expect(standingLine(null)).toBeNull();
   });

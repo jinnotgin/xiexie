@@ -213,7 +213,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
             </template>
             <template v-else-if="phase === 'done' && marked">
               <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i" :style="from(i)"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" :after="markAt(i)" /></div></div>
-              <div class="correct" :style="{ animationDelay: (marked.skipped ? 0 : answerAt) + 'ms' }"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" :write-after="marked.wrong.includes(i) ? answerAt + 150 : undefined" /></div></div>
+              <div :class="['correct', { boxed: marked.skipped }]" :style="{ animationDelay: (marked.skipped ? 0 : answerAt) + 'ms' }"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" :write-after="marked.wrong.includes(i) ? answerAt + 150 : undefined" /></div></div>
             </template>
           </div>
         </div>

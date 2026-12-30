@@ -38,10 +38,10 @@ const FIRST_DAY = "2026-12-30";
 /** Which 听写 a day is. It comes from the date alone, so everyone has the same number. */
 export const dailyNumber = (day: string) => Math.max(1, Math.round((Date.parse(day) - Date.parse(FIRST_DAY)) / DAY) + 1);
 
-/** The day as a class would write it: 12月30日, 星期三. */
+/** The day as a class would write it: 12月30日, 星期三. A thin space keeps the brush font's 月 off the number. */
 export function dateInChinese(day: string): [string, string] {
   const d = new Date(day + "T00:00:00Z");
-  return [`${d.getUTCMonth() + 1}月${d.getUTCDate()}日`, "星期" + "日一二三四五六"[d.getUTCDay()]];
+  return [`${d.getUTCMonth() + 1}月\u2009${d.getUTCDate()}日`, "星期" + "日一二三四五六"[d.getUTCDay()]];
 }
 
 /**
@@ -117,10 +117,10 @@ export function standingOf(tally: { points: number; n: number }[], points: numbe
   const most = Math.max(1, ...bars);
   return { total, better: total > 1 ? Math.floor(100 * below / (total - 1)) : 0, bars: bars.map(n => Math.round(100 * n / most)) };
 }
-/** The line under a result. A low standing isn't rubbed in: finishing is what counts then. */
+/** The line above the curve. A low standing isn't put into words. */
 export function standingLine(s: DailyResult["standing"]): string | null {
   if (!s) return null;
   if (s.better === 100) return s.recent ? "The best this past month" : "The best so far today";
-  return s.better >= 20 ? `Better than ${s.better}% ${s.recent ? "this past month" : "today"}` : "All five done, and that counts";
+  return s.better >= 20 ? `Better than ${s.better}% ${s.recent ? "this past month" : "today"}` : null;
 }
 export const barOf = (points: number) => Math.min(BARS - 1, Math.floor(points * BARS / MAX_POINTS));

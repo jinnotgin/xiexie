@@ -36,12 +36,11 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Pages: network first so a new deploy shows up straight away, cached shell when offline.
+  // Pages: network first so a new deploy shows up straight away, cached shell when offline. That shell is only ever the
+  // one stored with this version's files: a newer page would ask for files that aren't here.
   if (req.mode === "navigate") {
     e.respondWith(
-      fetch(req)
-        .then(res => { if (res.ok) caches.open(APP).then(c => c.put("./", res.clone())); return res; })
-        .catch(() => caches.match("./", { cacheName: APP })),
+      fetch(req).catch(() => caches.match("./", { cacheName: APP })),
     );
     return;
   }
