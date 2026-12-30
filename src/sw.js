@@ -6,7 +6,8 @@
 
 const APP = "xiexie-app-" + VERSION;
 const FONTS = "xiexie-fonts";
-const BIG = /\.(gz|woff2)$/;   // the stroke data and the brush font
+const BIG = /\.(gz|woff2)$/;   // the stroke data, the handwriting model and the brush font
+const HOST_WAIT_MS = 5000;     // as in src/lib/hosted.ts
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(APP).then(c => Promise.all([
@@ -18,8 +19,14 @@ self.addEventListener("install", e => {
 // Kept under this site's own address, so it is found whichever one the page asks for.
 async function storeFromHost(cache, file) {
   const url = new URL(file, self.location.href);
-  const res = await fetch(HOST + url.pathname).catch(() => null);
-  if (res && res.ok) await cache.put(url.href, res); else await cache.add(url.href);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), HOST_WAIT_MS);
+  try {
+    const res = await fetch(HOST + url.pathname, { signal: stop.signal });
+    clearTimeout(timer);
+    if (res.ok) return await cache.put(url.href, res);
+  } catch { /* unreachable, stuck or cut off: use this site's own copy */ }
+  clearTimeout(timer);
+  await cache.add(url.href);
 }
 
 // Drop caches from older builds, so old hashed bundles don't pile up.

@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, matchOf, packInk, wordScore, type Ink } from "../../lib/daily";
+import { COUNT, isFar, matchOf, packInk, wordScore, type Ink } from "../../lib/daily";
 import { closeness } from "../../features/practice/lib/closeness";
 import type { CharMedians } from "../../features/practice/lib/relaxed";
 import { relaxedChecker } from "../../features/practice/lib/checker";
@@ -124,7 +124,7 @@ async function submit() {
   if (!timers.alive() || daily.saved.attempts.length !== i) return;
   // The same sum the server does, so what is shown here is what counts.
   const matches = ink.map((d, k) => matchOf(closeness(d, (charData()[w[k]] as CharMedians).medians)));
-  const wrong = right.flatMap((ok, k) => ok ? [] : [k]);
+  const wrong = right.flatMap((ok, k) => ok && !isFar(matches[k]) ? [] : [k]);
   track("daily_word_marked", { word: w.join(""), wrong: wrong.length, matches });
   finishWord(ink, wrong, matches);
 }

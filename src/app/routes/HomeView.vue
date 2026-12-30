@@ -60,8 +60,13 @@ async function warmupChose(strict: boolean) {
 // has never practised starts there instead. After that it stays where it was left, until there are new words.
 const daily = useDailyStore();
 const hasDaily = computed(() => daily.status !== "off");
-const tab = computed(() => hasDaily.value ? homeTab.value : "practice");
+// If today's words can't be had, this visit starts on practice instead, unless a side was already picked.
+const picked = ref(false), stranded = ref(false);
+watch(() => daily.status, s => { if (s === "offline" && !picked.value) stranded.value = true; }, { immediate: true });
+const tab = computed(() => hasDaily.value && !stranded.value ? homeTab.value : "practice");
 function openTab(t: "daily" | "practice") {
+  picked.value = true;
+  stranded.value = false;
   homeTab.value = t;
   said.value = "";
   window.scrollTo(0, 0);

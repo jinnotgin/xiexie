@@ -10,8 +10,8 @@ import { relaxedChecker } from "./checker";
 import { googleHandwriting, recognize } from "./handwriting";
 import { assessInk, type Assessment } from "./inkCheck";
 
-// On CASIA's real handwriting, without Google, this marks 89% of neat characters right (83% on the checker's own bar),
-// and 12% of the ones written as their closest look-alike (9%).
+// On 2,520 samples of CASIA's real handwriting, without Google, this marks 84.7% right (84.5% on the checker's own bar),
+// and 1.4% of them as their closest look-alike (1.2%).
 const NEARLY = 1.1;      // the target may trail the best fit by this factor...
 const MAX_SCORE = 0.18;  // ...if it is this good a fit itself
 

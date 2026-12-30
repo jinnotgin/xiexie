@@ -1,5 +1,6 @@
 // Optional quantized int8 CNN for relaxed-mode handwriting recognition, loaded after stroke data.
 import modelUrl from "../data/relaxed-cnn.bin.gz?url";
+import { fetchHosted } from "./hosted";
 import { parseRelaxedModel, type RelaxedModel } from "./relaxedCnn";
 
 let MODEL: RelaxedModel | null = null;
@@ -11,7 +12,7 @@ export function loadRelaxedModel(url: string = modelUrl): Promise<RelaxedModel |
   if (loading) return loading;
   loading = (async () => {
     try {
-      const res = await fetch(url);
+      const res = await fetchHosted(url);
       if (!res.ok) return null;
       const bin = new Uint8Array(await res.arrayBuffer());
       // Some static hosts serve .gz with Content-Encoding: gzip, in which case fetch has already inflated it.

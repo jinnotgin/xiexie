@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
@@ -34,6 +34,16 @@ describe("daily rules", () => {
     expect(wordScore([90, 100], { wrong: [], skipped: false })).toBe(95);
     expect(wordScore([90, 100], { wrong: [0], skipped: false })).toBe(50);
     expect(wordScore([90, 100], { wrong: [], skipped: true })).toBe(0);
+  });
+  it("makes a word right exactly when every character is ticked, however messy", () => {
+    expect(isRight(wordScore([36, 40], { wrong: [], skipped: false }))).toBe(true);
+    expect(isRight(wordScore([100, 100], { wrong: [1], skipped: false }))).toBe(false);
+    expect(wordScore([90, 60], { wrong: [], skipped: false })).toBe(75);
+  });
+  it("gives nothing for ink that is hardly the character", () => {
+    expect(isFar(34)).toBe(true);
+    expect(isFar(35)).toBe(false);
+    expect(isRight(wordScore([100, 34], { wrong: [], skipped: false }))).toBe(false);
   });
   it("opens the bonus only when all five are right", () => {
     expect(bonusOpen([90, 80, 70, 60, 51])).toBe(true);

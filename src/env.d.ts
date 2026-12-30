@@ -16,7 +16,7 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID?: string;
   readonly VITE_POSTHOG_PROJECT_TOKEN?: string;
   readonly VITE_POSTHOG_HOST?: string;
-  /** Set in the build for the old address, xiexie.web.app: the new one, which serves its stroke file and the daily. */
+  /** Set in the build for the old address, xiexie.web.app: the new one, which serves its big files and the daily. */
   readonly VITE_CLOUDFLARE_HOST?: string;
   readonly VITE_GOOGLE_HANDWRITING?: string;
 }

@@ -27,6 +27,7 @@ export const COUNT = 5;
 export const MAX_POINTS = (COUNT + 1) * 100;
 export const BARS = 15;
 const HALF = 50;   // a word is right above this: with one of its two characters wrong it never gets there
+const FAR = 35;    // below this the ink is hardly the character at all. On real handwriting, 0.6% of what the checker passes is
 const DAY = 86400000, SGT = 8 * 3600000;
 
 /** The day in Singapore, wherever the player is: everyone's words change at the same moment. */
@@ -45,7 +46,7 @@ export function dateInChinese(day: string): [string, string] {
 }
 
 /**
- * A shape's cost (see `closeness` in features/practice/lib/relaxed.ts) as a percentage. On simulated writing neat
+ * A shape's cost (see `closeness` in features/practice/lib/closeness.ts) as a percentage. On simulated writing neat
  * ink costs 0.03 to 0.05 and comes to 90 or more; real joined-up writing costs about 0.08 and comes to about 80.
  */
 export function matchOf(cost: number): number {
@@ -53,10 +54,15 @@ export function matchOf(cost: number): number {
   return Math.max(0, Math.round(100 * (1 - (Math.max(0, cost - 0.02) / 0.2) ** 1.3)));
 }
 
+/** Too far from the character to be right, whatever the checker says. */
+export const isFar = (match: number) => match < FAR;
+/** What a right character is worth: always enough that a word with every character ticked is right, however messy. */
+const worth = (match: number) => isFar(match) ? 0 : Math.max(HALF + 1, match);
+
 /** A word's score: its characters' average, a wrong one being worth nothing. Nothing at all for a skip. */
 export function wordScore(matches: number[], a: Pick<Attempt, "wrong" | "skipped">): number {
   if (a.skipped || !matches.length) return 0;
-  return Math.round(matches.reduce((sum, n, i) => sum + (a.wrong.includes(i) ? 0 : n), 0) / matches.length);
+  return Math.round(matches.reduce((sum, n, i) => sum + (a.wrong.includes(i) ? 0 : worth(n)), 0) / matches.length);
 }
 export const isRight = (score: number) => score > HALF;
 
