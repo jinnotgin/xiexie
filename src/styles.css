@@ -432,6 +432,8 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .picks .slot.up{border-color:var(--accent);color:var(--accent);animation:up 1.4s ease-in-out infinite alternate}
 @keyframes up{to{background:color-mix(in srgb,var(--accent) 20%,transparent)}}
 .picks.off{visibility:hidden}
+#submit.busy{animation:busy .55s ease-in-out infinite alternate}
+@keyframes busy{to{opacity:.55}}
 #submit.waiting{background:var(--hair);color:var(--soft)}
 #practice.test .pad-area{width:clamp(164px,min(100%,100svh - 384px),520px)}
 @media (max-height:700px){

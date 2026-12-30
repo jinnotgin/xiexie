@@ -11,7 +11,7 @@ import { closeness, type CharMedians } from "../../features/practice/lib/relaxed
 import { relaxedChecker } from "../../features/practice/lib/checker";
 import { markInk } from "../../features/practice/lib/mark";
 import { charData } from "../../lib/chardata";
-import { confetti } from "../../lib/dom";
+import { confetti, reduceMotion } from "../../lib/dom";
 import { speak, speechOk } from "../../lib/speech";
 import { track } from "../../lib/analytics";
 import { useProgressStore } from "../../stores/progress";
@@ -50,6 +50,7 @@ const mountId = ref(0);
 const ci = ref(0);                       // which character the pad is for
 const drafts = ref<Ink[]>([]);           // the word as written so far, by character
 const marked = computed(() => daily.saved.attempts[at.value]);   // once it's submitted or skipped
+const settled = ref(false);              // the marks and the score are on the page
 let burst: HTMLElement | undefined;
 
 /** The word with what's on the pad right now, for the small copies of it. */
@@ -81,6 +82,7 @@ function startWord(i: number) {
   at.value = i;
   drafts.value = chars.value.map(() => []);
   phase.value = "writing";
+  settled.value = false;
   nextTick(() => openChar(0));
 }
 
@@ -125,11 +127,17 @@ async function submit() {
 }
 function skip() { if (phase.value === "writing") finishWord([], [], []); }
 
-async function finishWord(ink: Ink[], wrong: number[], matches: number[]) {
+function finishWord(ink: Ink[], wrong: number[], matches: number[]) {
   const skipped = !ink.length, a = { ink, wrong, skipped };
   const score = wordScore(matches, a);
   daily.add({ ...a, score });
   phase.value = "done";
+  if (skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
+}
+
+/** Marking is over: Submit's place is taken by the way on. */
+async function settle() {
+  settled.value = true;
   ignoreTapUntil = performance.now() + 400;
   await nextTick();
   nextBtn.value?.focus({ preventScroll: true });
@@ -215,10 +223,10 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       </div>
       <p class="unseen" role="status">{{ phase === "done" ? verdict : "" }}</p>
       <div class="actions" @click.capture="guardTap">
-        <template v-if="phase !== 'done'">
-          <button class="quiet icon-btn" aria-label="Undo" title="Undo" :disabled="phase === 'marking'" @click="inkPad?.undo()"><Icon name="undo" /></button>
-          <button class="quiet icon-btn" aria-label="Clear" title="Clear" :disabled="phase === 'marking'" @click="inkPad?.clear()"><Icon name="clear" /></button>
-          <button class="btn primary" id="submit" :class="{ waiting: !ready }" :disabled="phase === 'marking'" :aria-disabled="!ready" @click="submit">{{ phase === "marking" ? "Marking…" : "Submit" }}</button>
+        <template v-if="!settled">
+          <button class="quiet icon-btn" aria-label="Undo" title="Undo" :disabled="phase !== 'writing'" @click="inkPad?.undo()"><Icon name="undo" /></button>
+          <button class="quiet icon-btn" aria-label="Clear" title="Clear" :disabled="phase !== 'writing'" @click="inkPad?.clear()"><Icon name="clear" /></button>
+          <button class="btn primary" id="submit" :class="{ waiting: phase === 'writing' && !ready, busy: phase !== 'writing' }" :disabled="phase !== 'writing'" :aria-disabled="!ready" @click="submit">{{ phase === "writing" ? "Submit" : "Marking…" }}</button>
         </template>
         <button v-else class="btn primary" id="next" ref="nextBtn" @click="next">{{ nextLabel }}</button>
       </div>
