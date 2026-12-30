@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { BEYOND, dailyNumber, isRight, levelName, levelOf, shareText, standingLine } from "../../../lib/daily";
+import { BEYOND, dailyNumber, isRight, levelName, levelOf, shareText } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
 import Icon from "../../../components/Icon.vue";
@@ -45,6 +45,6 @@ onMounted(() => { daily.load(true); });
     <button class="btn primary big" id="share" @click="share"><Icon name="share" />{{ copied ? "Copied" : "Share my result" }}</button>
   </section>
   <section v-if="s" class="card" id="daily-board">
-    <details class="names" open><summary>How did others do?</summary><p v-if="standingLine(s)">{{ standingLine(s) }}</p><DailyStanding :result="r" /></details>
+    <details class="names" open><summary>How did others do?</summary><DailyStanding :result="r" /></details>
   </section>
 </template>
