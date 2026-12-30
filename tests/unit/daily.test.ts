@@ -57,13 +57,12 @@ describe("daily rules", () => {
     expect(all).toContain("I wrote beyond Primary 6 level");
     expect(all).toContain("🟩🟩🟩🟩🟩 密");
   });
-  it("doesn't rub in a low standing", () => {
+  it("puts a standing into words", () => {
     const s = { recent: false, bars: [] };
     expect(standingLine({ ...s, better: 100 })).toBe("The best so far today");
     expect(standingLine({ ...s, better: 70 })).toBe("Better than 70% today");
-    expect(standingLine({ ...s, better: 19 })).toBeNull();
-    expect(standingLine({ ...s, recent: true, better: 70 })).not.toContain("today");
-    expect(standingLine(null)).toBeNull();
+    expect(standingLine({ ...s, better: 2 })).toBe("Better than 2% today");
+    expect(standingLine({ ...s, recent: true, better: 70 })).toBe("Better than 70% this past month");
   });
 });
 

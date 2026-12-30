@@ -124,10 +124,9 @@ export function standingOf(tally: { points: number; n: number }[], points: numbe
   const most = Math.max(1, ...bars);
   return { total, better: total > 1 ? Math.floor(100 * below / (total - 1)) : 0, bars: bars.map(n => Math.round(100 * n / most)) };
 }
-/** The line above the curve. A low standing isn't put into words. */
-export function standingLine(s: DailyResult["standing"]): string | null {
-  if (!s) return null;
+/** The line above the curve. */
+export function standingLine(s: NonNullable<DailyResult["standing"]>): string {
   if (s.better === 100) return s.recent ? "The best this past month" : "The best so far today";
-  return s.better >= 20 ? `Better than ${s.better}% ${s.recent ? "this past month" : "today"}` : null;
+  return `Better than ${s.better}% ${s.recent ? "this past month" : "today"}`;
 }
 export const barOf = (points: number) => Math.min(BARS - 1, Math.floor(points * BARS / MAX_POINTS));
