@@ -10,6 +10,7 @@ Use Node 22.18+ or 24. Run from the repository root.
 | `npm run bench:casia` | Local CASIA default buckets only: `neat`, `casual`, and `messy` diagnostic guardrail (629 checks). |
 | `npm run bench:unfinished` | Local CASIA `neat` and `casual` with the last one or two pen strokes removed (953 checks): how often a character is accepted too early. |
 | `npm run bench:casia:all` | All 1,020 local CASIA samples across `neat`, `casual`, `cursive`, and `messy`. |
+| `npm run bench:overfit` | Disjoint synthetic stress suite (heavier shear/jitter + 11 new confusable pairs) plus sealed CASIA generalization-gap audit against `~/.cache/xiexie/casia-holdout.jsonl`. |
 
 ```sh
 npm run bench
@@ -105,7 +106,14 @@ python3 scripts/import-casia.py
 npm run bench:casia
 ```
 
-The importer reads [POT records](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) directly from the ZIP. It filters unsupported labels and shuffles each writer's records using their file stem as seed. Change the sample size with `--per-writer 50` when importing. Reimporting replaces the local sample. JSON results identify each sample by writer and byte offset. Reserve these test writers for evaluation and use separate training writers for tuning. Pen-on-paper samples may differ from learner input on phones.
+The importer reads [POT records](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) directly from the ZIP. It filters unsupported labels and shuffles each writer's records using their file stem as seed. Change the sample size with `--per-writer 50` when importing, or extract a disjoint slice with `--offset <n> --output <path>`. Reimporting with the defaults replaces `~/.cache/xiexie/casia-test.jsonl`. To build the sealed holdout for `npm run bench:overfit`, run:
+
+```sh
+python3 scripts/import-casia.py --offset 51 --per-writer 25 --output ~/.cache/xiexie/casia-holdout.jsonl
+npm run bench:overfit
+```
+
+JSON results identify each sample by writer and byte offset. Reserve these test writers for evaluation and use separate training writers for tuning. Pen-on-paper samples may differ from learner input on phones.
 
 ## Interpreting results for learners
 
