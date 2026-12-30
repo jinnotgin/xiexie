@@ -246,7 +246,7 @@ button.row:active{opacity:.6}
 /* One row: the way out, how far along the round is, and the count. */
 .topbar{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;min-height:44px}
 .topbar > :is(.quiet,.close){justify-self:start}
-.round{display:flex;flex-direction:row-reverse;align-items:center;gap:14px;color:var(--ink);font-size:1rem;font-weight:700;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.round{position:relative;display:flex;flex-direction:row-reverse;align-items:center;gap:14px;color:var(--ink);font-size:1rem;font-weight:700;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .bar{flex:1;height:10px;border-radius:9px;background:var(--hair);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:9px;background:var(--good);transition:width .4s ease}
 .topbar:has(.mode-switch) .round{grid-row:2;grid-column:1/-1}
@@ -269,6 +269,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .slot{width:48px;height:48px;padding:0;display:grid;place-items:center;border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);border-radius:14px;background:none;color:var(--ink);font-size:2rem;line-height:1;transition:transform .12s ease-out}
 .slot:active:not(:disabled){transform:scale(.94)}
 .slot.now{border:2.5px solid var(--accent);background:var(--square)}
+.slot.done:enabled{cursor:pointer}
 .slot.done{border:2px solid transparent;background:var(--square);cursor:default}
 /* The same size and place for every word: the box row always shows, and a rare second line of meaning grows up into the gap under the progress bar. */
 .pad-area{width:clamp(164px,min(100%,100svh - 360px),580px);align-self:center}
@@ -294,7 +295,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .momo-glyph{font-size:1.3rem;line-height:1;margin:0 3px;color:var(--accent)}
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
 .btn-set{display:flex;gap:8px}
-.actions.split{justify-content:space-between}
+.actions.split{justify-content:space-between;flex-wrap:wrap}
 .actions .icon-btn{padding:0;font-size:1.1rem}
 #next-wrap{flex-direction:row-reverse;gap:8px}
 #next{flex:1;max-width:220px;min-height:52px}

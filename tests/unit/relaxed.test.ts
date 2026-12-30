@@ -1,3 +1,4 @@
+import { relaxedHint } from "../../src/features/practice/lib/relaxedHint";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -137,5 +138,24 @@ describe("relaxed checker", () => {
   it("knows each character's stroke count", () => {
     expect(checker.strokeCount("字")).toBe(6);
     expect(checker.strokeCount("not a character")).toBe(0);
+  });
+});
+
+describe("relaxed stroke hints", () => {
+  const pad = (m: Pt[][]) => m.map(s => s.map(([x, y]): Pt => [21 + x / 4, 21 + (900 - y) / 4]));
+  it.each([["你", 2], ["好", 3], ["林", 4], ["明", 4]] as const)("waits for the right side of %s", (ch, count) => {
+    const m = DATA[ch].medians;
+    const ink = pad(m.slice(0, count)).reverse().map(s => s.reverse());
+    expect(relaxedHint(ink, m, 298)).toEqual({ next: count, partial: true });
+    expect(relaxedHint(pad(m), m, 298).partial).toBe(false);
+  });
+  it("finds a gap even when the learner wrote later strokes first", () => {
+    const m = DATA["好"].medians;
+    expect(relaxedHint(pad([m[2], m[0]]), m, 298).next).toBe(1);
+  });
+  it("starts at the first stroke for empty or unrelated ink", () => {
+    const m = DATA["你"].medians;
+    expect(relaxedHint([], m, 298).next).toBe(0);
+    expect(relaxedHint([...pad([m[0]]), [[0, 0], [298, 0]]], m, 298).next).toBe(0);
   });
 });

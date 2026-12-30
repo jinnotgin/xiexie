@@ -294,5 +294,6 @@ export function makeChecker(data: Record<string, CharMedians>) {
 
   const strokeCount = (c: string) => data[c]?.medians.length ?? 0;
 
-  return { check, looksFinished, strokeCount, warm };
+  const medians = (c: string) => data[c]?.medians ?? [];
+  return { check, looksFinished, strokeCount, warm, medians };
 }

@@ -45,7 +45,7 @@ const d = (s: Pt[]) => s.length === 1 ? `M${s[0][0]} ${s[0][1]}h0.1` : "M" + s.m
 
 /** Removes all ink, optionally fading it out first. `hold` keeps it dimmed (and locked) that long before the fade. */
 function clear(fade = false, hold = 0): Promise<void> {
-  if (!fade) { strokes.value = []; return Promise.resolve(); }
+  if (!fade) { active = null; strokes.value = []; return Promise.resolve(); }
   fading.value = true;
   held.value = hold > 0;
   return new Promise(res => setTimeout(() => {
@@ -64,7 +64,7 @@ function undo(): boolean {
 /** Puts back ink saved from an earlier pad (the box was resized and the pad remounted). */
 function load(ink: Pt[][]) { strokes.value = ink; }
 
-defineExpose({ strokes, clear, undo, load });
+defineExpose({ strokes, fading, clear, undo, load });
 </script>
 
 <template>

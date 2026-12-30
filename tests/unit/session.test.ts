@@ -45,6 +45,16 @@ describe("session store", () => {
     expect(s.queue).toHaveLength(2);
   });
 
+  it("reveals a relaxed give-up without asking for the word again", () => {
+    const s = round("你好", "小");
+    s.relaxed = true;
+    s.beginCard();
+    expect(s.finishCard(true)).toBe("again");
+    expect(s.cur).toMatchObject({ done: true, revealed: true, filled: [true, true] });
+    expect(s.queue).toHaveLength(2);
+    expect(s.requeued.size).toBe(0);
+  });
+
   it("marks a skipped word as revealed and filled in, and still fails it on the second go", () => {
     const s = round("大小");
     s.beginCard();
@@ -54,4 +64,27 @@ describe("session store", () => {
     expect(s.finishCard(true)).toBe("again");
     expect(s.queue).toHaveLength(2);
   });
+});
+
+it("restores words by position and returns to unfinished cards after jumping ahead", () => {
+  setActivePinia(createPinia());
+  const s = useSessionStore();
+  s.start(["你好", "明天", "你好"].map(word), "/", { relaxed: true, counts: true });
+  s.beginCard();
+  s.cur!.ci = 1;
+  s.cur!.filled[0] = true;
+  s.cur!.hints = 1;
+  s.idx = 2;
+  s.beginCard();
+  expect(s.cur!.hints).toBe(0);
+  s.finishCard(true);
+  expect(s.advance()).toBe(true);
+  s.beginCard();
+  expect(s.cur).toMatchObject({ ci: 1, filled: [true, false], hints: 1 });
+  s.finishCard();
+  expect(s.advance()).toBe(true);
+  s.beginCard();
+  s.finishCard();
+  expect(s.advance()).toBe(false);
+  expect(s.completedCount).toBe(3);
 });

@@ -1,6 +1,7 @@
 import { ref, type Ref } from "vue";
 import { LINES, pick } from "../../../lib/momo";
 import { track } from "../../../lib/analytics";
+import { relaxedHint } from "../lib/relaxedHint";
 import { relaxedChecker } from "../lib/checker";
 import { googleHandwriting, recognize } from "../lib/handwriting";
 import { assessInk, judgeInk } from "../lib/inkCheck";
@@ -9,6 +10,7 @@ import type { Say } from "./useMomoLine";
 import type { Timer, Timers } from "../../../composables/useTimers";
 import type InkPad from "../components/InkPad.vue";
 
+const NUDGE_DELAY_MS = 4000;
 const CHECK_DELAY_MS = 120;   // let the stroke paint before the check runs
 const RIVAL_HOLD_MS = 1400;   // how long a named look-alike stays drawn over the ink
 
@@ -34,18 +36,37 @@ export function useRelaxedInk(o: Options) {
   const { later, cancel } = o.timers;
 
   const rivalChar = ref("");   // the look-alike the ink matched, drawn faintly over it for a moment
+  let idleTimer: Timer | undefined;
+  let nudged = false;
+  function stopNudge() {
+    cancel(idleTimer);
+    idleTimer = undefined;
+  }
+
+  function suggestion() {
+    const c = session.cur!;
+    return relaxedHint(o.inkPad.value?.strokes ?? [], relaxedChecker().medians(c.word.w[c.ci]), o.writerSize.value);
+  }
+
   let checkTimer: Timer | undefined;
   let checkSeq = 0;            // bumped by every check and pen-down, so a late Google reply for older ink is dropped
   let fullMiss = false;        // the ink on the pad is a whole attempt that didn't pass: wiping it is starting over
   let stallLogged = false;     // one practice_relaxed_stall event per character
 
   function cancelCheck() {
+    stopNudge();
     checkSeq++;
     cancel(checkTimer);
     checkTimer = undefined;
   }
   function onInkEnd() {
     cancelCheck();
+    if (!o.inkPad.value?.strokes.length) return;
+    if (!nudged) idleTimer = later(() => {
+      if (session.cur?.done || o.charPassed.value || !o.inkPad.value?.strokes.length) return;
+      nudged = true;
+      o.say("hmm", "Need a hand? Tap Hint for one stroke.", { tone: "nudge" });
+    }, NUDGE_DELAY_MS);
     checkTimer = later(() => { checkTimer = undefined; checkInk(); }, CHECK_DELAY_MS);
   }
 
@@ -54,7 +75,7 @@ export function useRelaxedInk(o: Options) {
     cancelCheck();
     rivalChar.value = "";
     fullMiss = false;
-    if (!keepStall) stallLogged = false;
+    if (!keepStall) { stallLogged = false; nudged = false; }
   }
 
   /** Builds the checker's reference paths in small slices, so the first check is quick. */
@@ -71,6 +92,7 @@ export function useRelaxedInk(o: Options) {
     const ink = pad.strokes;
     const ch = c.word.w[c.ci];
     if (!ink.length) return;
+    if (suggestion().partial) { fullMiss = false; return; }
     const seq = ++checkSeq;
     const a = assessInk(relaxedChecker(), ink, ch, googleHandwriting);
     fullMiss = a.fullMiss;
@@ -101,6 +123,7 @@ export function useRelaxedInk(o: Options) {
           .map(([x, y]) => [Math.round(x), Math.round(y)])),
       });
     }
+    if (outcome.kind !== "wait") stopNudge();
     switch (outcome.kind) {
       case "wait": return;
       case "pass":
@@ -120,7 +143,7 @@ export function useRelaxedInk(o: Options) {
       pad.clear(true, RIVAL_HOLD_MS).then(() => { if (o.mountId.value === id) rivalChar.value = ""; });
       return;
     }
-    if (c.mistakes >= 3) o.say("hmm", "Stuck? Tap Show me for a peek.", { tone: "nudge" });
+    if (c.mistakes >= 3) o.say("hmm", "Stuck? Tap Hint for one stroke.", { tone: "nudge" });
     else o.say("hmm", pick(LINES.relaxedMiss));
     pad.clear(true);
   }
@@ -145,5 +168,5 @@ export function useRelaxedInk(o: Options) {
     o.inkPad.value?.clear();
   }
 
-  return { rivalChar, onInkStart: cancelCheck, onInkEnd, reset, warm, undo, clear };
+  return { suggestion, stopNudge, rivalChar, onInkStart: cancelCheck, onInkEnd, reset, warm, undo, clear };
 }
