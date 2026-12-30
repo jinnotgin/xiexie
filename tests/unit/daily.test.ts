@@ -51,10 +51,11 @@ describe("daily rules", () => {
   });
   it("dares friends without giving the words away", () => {
     const r: DailyResult = { day: "2020-01-01", match: 23, points: 113, words: [71, 0, 42, 0, 0], bonus: null, standing: null };
-    expect(shareText(r, "https://x.test/daily")).toBe("I reached Primary 1 in today's 听写 #1 ✍️\n🟩🟥🟥🟥🟥\nCan you beat me?\nhttps://x.test/daily");
+    expect(shareText(r, "https://x.test/daily")).toBe("I reached Primary 2 in today's 听写 #1 ✍️\n🟩🟥🟥🟥🟥\nCan you beat me?\nhttps://x.test/daily");
     const all = shareText({ ...r, words: [90, 90, 90, 90, 90], bonus: 80 }, "");
-    expect(all).toContain("I reached Primary 6 in");
+    expect(all).toContain("I went beyond Primary 6 in");
     expect(all).toContain("🟩🟩🟩🟩🟩 密");
+    expect(shareText({ ...r, words: [0, 0, 42, 0, 0] }, "")).toContain("I tried today's");
   });
   it("puts a standing into words", () => {
     const s = { bars: [] };
@@ -71,7 +72,7 @@ describe("daily words", () => {
     const [a, again, b] = await Promise.all([of("a"), of("a"), of("b")]);
     expect(a).toEqual(again);
     const levels = new Map(words.filter(w => w.l !== "biz").map(w => [w.w, w.l]));
-    expect(a.every(six => six.map(w => levels.get(w.w)).join() === "p1,p2,p3,p4,p5,p6")).toBe(true);
+    expect(a.every(six => six.map(w => levels.get(w.w)).join() === "p2,p3,p4,p5,p6,sec1")).toBe(true);
     expect(a.flat().filter(({ w, p }) => p.split(" ").length !== [...w].length)).toEqual([]);   // the button names each sound
     expect(a[60]).not.toEqual(a[61]);
     expect(a.filter((six, i) => six[5].w === b[i][5].w).length).toBeLessThan(20);
@@ -245,21 +246,21 @@ describe("daily server", () => {
 describe("the day's level", () => {
   const level = (right: number[], bonus: number | null = null, score = 70) => levelName(levelOf([1, 2, 3, 4, 5].map(n => right.includes(n) ? score : 0), bonus));
   it("is how far you got when the words are right in order", () => {
-    expect([[1], [1, 2], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5]].map(r => level(r))).toEqual([1, 2, 3, 4, 5].map(n => `Primary ${n}`));
+    expect([[1], [1, 2], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5]].map(r => level(r))).toEqual([2, 3, 4, 5, 6].map(n => `Primary ${n}`));
   });
   it("gives a harder word more", () => {
-    expect([level([2]), level([5]), level([1, 3, 5]), level([2, 3, 4, 5])]).toEqual(["Primary 1", "Primary 2", "Primary 3", "Primary 4"]);
+    expect([level([2]), level([5]), level([1, 3, 5]), level([2, 3, 4, 5])]).toEqual(["Primary 2", "Primary 3", "Primary 4", "Primary 5"]);
   });
-  it("isn't lowered by messy writing, and is nothing for wrong or skipped words", () => {
-    expect(level([1, 2, 3, 4, 5], null, 51)).toBe("Primary 5");
-    expect(levelOf([50, 50, 50, 0, 0], null)).toBe(0);
+  it("isn't lowered by messy writing, and is Primary 1 for wrong or skipped words", () => {
+    expect(level([1, 2, 3, 4, 5], null, 51)).toBe("Primary 6");
+    expect(levelOf([50, 50, 50, 0, 0], null)).toBe(1);
   });
   it("has a place within it that comes from the neatness of the right words", () => {
     expect([neatness([0, 0, 42, 0, 0]), neatness([75, 0, 42, 0, 0]), neatness([100, 100, 100, 100, 100])]).toEqual([0, .5, 1]);
   });
-  it("reaches Primary 6 only with the secret word", () => {
-    expect(level([1, 2, 3, 4, 5], 75)).toBe("Primary 6");
-    expect(level([1, 2, 3, 4, 5], 40)).toBe("Primary 5");
+  it("goes beyond Primary 6 only with the secret word", () => {
+    expect(level([1, 2, 3, 4, 5], 75)).toBe("beyond Primary 6");
+    expect(level([1, 2, 3, 4, 5], 40)).toBe("Primary 6");
   });
 });
 

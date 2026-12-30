@@ -3,14 +3,16 @@
 import { computed } from "vue";
 import { TOP } from "../../../lib/daily";
 
-const props = defineProps<{ level: number; neat: number }>();   // level 0 is none yet, at the start of the line
-const at = computed(() => props.level === TOP ? "100%" : (props.level && props.level - .92 + .84 * props.neat) / TOP * 100 + "%");
+const props = defineProps<{ level: number; neat: number }>();
+const YEARS = TOP - 1;
+// Primary 1 means nothing was right, so there's no neatness to go by: the middle of its year.
+const at = computed(() => props.level === TOP ? "100%" : (props.level - .92 + .84 * (props.level === 1 ? .5 : props.neat)) / YEARS * 100 + "%");
 </script>
 
 <template>
   <div :class="['ladder', { beyond: level === TOP }]" aria-hidden="true">
     <div class="track"><i :style="{ width: at }"></i></div>
-    <span v-for="n in TOP" :key="n" :class="{ here: n === level }">P{{ n }}</span>
+    <span v-for="n in YEARS" :key="n" :class="{ here: n === Math.min(level, YEARS) }">P{{ n }}</span>
     <em v-if="level < TOP" :style="{ left: at }"></em>
     <div v-else class="burst"><u v-for="n in 14" :key="n" :style="{ '--turn': n * 360 / 14 + 'deg', '--far': n % 2 ? '58px' : '40px' }"></u><b class="han">密</b></div>
   </div>

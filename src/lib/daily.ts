@@ -69,32 +69,35 @@ export function totals(scores: number[]) {
   return { words, match: Math.round(sum / COUNT), bonus: scores[COUNT] ?? null, points: sum + (scores[COUNT] ?? 0) };
 }
 
-/** The level only the secret word gives. */
-export const TOP = 6;
+/** The level only the secret word gives, one past Primary 6. */
+export const TOP = 7;
 /**
- * One day's level, 1 to 6, from that day's words alone, or 0 for none right. The five words come from Primary 1 to 5
- * and are worth 1 to 5 points, and 1, 3, 6, 10 and 15 points make a level: right up to P3 is P3, and a harder word
- * counts for more. Neatness never changes the level, only the place within it (`neatness`).
+ * One day's level from that day's words alone. Everyone starts at Primary 1. The five words come from Primary 2 to 6
+ * and are worth 1 to 5 points, and 1, 3, 6, 10 and 15 points reach Primary 2 to 6: right up to the P3 word is P3, and
+ * a harder word counts for more. Neatness never changes the level, only the place within it (`neatness`).
  */
 export function levelOf(words: number[], bonus: number | null): number {
   if (bonus !== null && isRight(bonus)) return TOP;
   let points = words.reduce((sum, n, i) => sum + (isRight(n) ? i + 1 : 0), 0), level = 0;
   while (points > level) points -= ++level;
-  return level;
+  return level + 1;
 }
 /** How neat the right words were, from 0 (only just right) to 1. */
 export function neatness(words: number[]): number {
   const right = words.filter(isRight);
   return right.length ? (right.reduce((a, b) => a + b, 0) / right.length - HALF) / (100 - HALF) : 0;
 }
-/** Rounds saved before levels were whole have a fraction, which isn't shown. */
-export const levelName = (level: number) => level >= 1 ? `Primary ${Math.floor(level)}` : "None yet";
+/** Rounds saved under earlier rules can have a fraction, which isn't shown, or be 0. */
+export const levelNumber = (level: number) => Math.max(1, Math.floor(level));
+/** As it reads within a sentence. */
+export const levelName = (level: number) => level >= TOP ? `beyond Primary ${TOP - 1}` : `Primary ${levelNumber(level)}`;
 
 /** What is sent to friends: the level, how each word went without giving any away, and a dare. */
 export function shareText(r: DailyResult, link: string): string {
   const level = levelOf(r.words, r.bonus);
   const marks = r.words.map(n => isRight(n) ? "🟩" : "🟥").join("") + (r.bonus === null ? "" : " 密");
-  return `I ${level ? `reached ${levelName(level)} in` : "tried"} today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
+  const did = level === TOP ? `went ${levelName(level)} in` : r.words.some(isRight) ? `reached ${levelName(level)} in` : "tried";
+  return `I ${did} today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
 }
 
 const BOX = 1000, STEP = 10, MAX_POINTS_PER_STROKE = 200;

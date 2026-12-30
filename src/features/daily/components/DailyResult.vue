@@ -36,7 +36,7 @@ onMounted(() => { daily.load(true); });
 
 <template>
   <section :class="['card', { beyond: level === TOP }]" id="daily-result" aria-labelledby="daily-title">
-    <h2 id="daily-title"><small><span class="han">{{ number }}</span>{{ level === TOP ? " Secret word found" : "" }}</small>{{ level ? levelName(level) : "Good try!" }}</h2>
+    <h2 id="daily-title"><small><span class="han">{{ number }}</span>{{ level === TOP ? " Secret word found" : "" }}</small>{{ level === TOP ? "Beyond Primary 6" : levelName(level) }}</h2>
     <p>{{ r.words.filter(isRight).length }} of {{ COUNT }} right · <span>New words in {{ endsIn }}</span></p>
     <DailyLevel :level="level" :neat="neatness(r.words)" />
     <ul class="scores" aria-label="Your words">

@@ -3,7 +3,7 @@ import words from "../src/data/words.json";
 import type { DailyWord } from "../src/lib/daily";
 import medians from "./medians.json";
 
-const SLOTS = ["p1", "p2", "p3", "p4", "p5", "p6"];   // the school level each word comes from, the bonus last
+const SLOTS = ["p2", "p3", "p4", "p5", "p6", "sec1"];   // the school level each word comes from, the bonus last
 const LEAVE_OUT = new Set(["萝莉"]);
 
 const usable = words.filter(({ w }) => [...w].length === 2 && !LEAVE_OUT.has(w) && [...w].every(c => c in medians));
