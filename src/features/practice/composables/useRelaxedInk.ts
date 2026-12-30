@@ -1,18 +1,19 @@
 import { ref, type Ref } from "vue";
 import { LINES, pick } from "../../../lib/momo";
 import { track } from "../../../lib/analytics";
-import { relaxedHint } from "../lib/relaxedHint";
+import { relaxedHint, relaxedHintPlan } from "../lib/relaxedHint";
 import { relaxedChecker } from "../lib/checker";
 import { googleHandwriting, recognize } from "../lib/handwriting";
-import { assessInk, judgeInk } from "../lib/inkCheck";
+import { assessInk, judgeIdle, judgeInk, type Assessment } from "../lib/inkCheck";
 import { useSessionStore } from "../stores/session";
 import type { Say } from "./useMomoLine";
 import type { Timer, Timers } from "../../../composables/useTimers";
 import type InkPad from "../components/InkPad.vue";
 
+const IDLE_RIVAL_DELAY_MS = 2200; // pause long enough to check whether the learner stopped on a wrong character
 const NUDGE_DELAY_MS = 4000;
-const CHECK_DELAY_MS = 120;   // let the stroke paint before the check runs
-const RIVAL_HOLD_MS = 1400;   // how long a named look-alike stays drawn over the ink
+const CHECK_DELAY_MS = 120;       // let the stroke paint before the check runs
+const RIVAL_HOLD_MS = 1400;       // how long a named look-alike stays drawn over the ink
 
 interface Options {
   inkPad: Ref<InstanceType<typeof InkPad> | undefined>;
@@ -29,7 +30,7 @@ interface Options {
 /**
  * Relaxed mode's writing loop: free ink on an InkPad, re-checked as a whole after every pen-up
  * until it's close enough (rules in lib/inkCheck.ts). Reports a pass through `pass`, and handles
- * misses, named look-alikes, undo and clear itself.
+ * misses, named look-alikes, idle rival feedback, hints, undo and clear itself.
  */
 export function useRelaxedInk(o: Options) {
   const session = useSessionStore();
@@ -37,10 +38,22 @@ export function useRelaxedInk(o: Options) {
 
   const rivalChar = ref("");   // the look-alike the ink matched, drawn faintly over it for a moment
   let idleTimer: Timer | undefined;
+  let idleRivalTimer: Timer | undefined;
+  let rivalGhostTimer: Timer | undefined;
   let nudged = false;
+  let hintStep = 0;
+
   function stopNudge() {
     cancel(idleTimer);
     idleTimer = undefined;
+    cancel(idleRivalTimer);
+    idleRivalTimer = undefined;
+  }
+
+  function clearGhost() {
+    cancel(rivalGhostTimer);
+    rivalGhostTimer = undefined;
+    if (!o.inkPad.value?.fading) rivalChar.value = "";
   }
 
   function suggestion() {
@@ -48,20 +61,38 @@ export function useRelaxedInk(o: Options) {
     return relaxedHint(o.inkPad.value?.strokes ?? [], relaxedChecker().medians(c.word.w[c.ci]), o.writerSize.value);
   }
 
+  /** Next stroke to highlight for Hint; repeated taps without new ink advance through missing strokes. */
+  function nextHint() {
+    const c = session.cur;
+    if (!c) return -1;
+    const meds = relaxedChecker().medians(c.word.w[c.ci]);
+    if (!meds.length) return -1;
+    const { missing } = relaxedHintPlan(o.inkPad.value?.strokes ?? [], meds, o.writerSize.value);
+    const pool = missing.length ? missing : meds.map((_, i) => i);
+    const idx = pool[hintStep % pool.length];
+    hintStep++;
+    return idx;
+  }
+
   let checkTimer: Timer | undefined;
   let checkSeq = 0;            // bumped by every check and pen-down, so a late Google reply for older ink is dropped
   let fullMiss = false;        // the ink on the pad is a whole attempt that didn't pass: wiping it is starting over
   let stallLogged = false;     // one practice_relaxed_stall event per character
+  let lastCheck: { seq: number; a: Assessment; google: string[] | null; askedGoogle: boolean } | null = null;
 
   function cancelCheck() {
     stopNudge();
+    clearGhost();
     checkSeq++;
+    lastCheck = null;
     cancel(checkTimer);
     checkTimer = undefined;
   }
   function onInkEnd() {
     cancelCheck();
+    hintStep = 0;
     if (!o.inkPad.value?.strokes.length) return;
+    idleRivalTimer = later(() => { idleRivalTimer = undefined; idleCheck(); }, IDLE_RIVAL_DELAY_MS);
     if (!nudged) idleTimer = later(() => {
       if (session.cur?.done || o.charPassed.value || !o.inkPad.value?.strokes.length) return;
       nudged = true;
@@ -75,6 +106,7 @@ export function useRelaxedInk(o: Options) {
     cancelCheck();
     rivalChar.value = "";
     fullMiss = false;
+    hintStep = 0;
     if (!keepStall) { stallLogged = false; nudged = false; }
   }
 
@@ -82,6 +114,18 @@ export function useRelaxedInk(o: Options) {
   function warm() {
     const step = () => { if (!relaxedChecker().warm()) later(step, 16); };
     later(step, 300);
+  }
+
+  function showRivalMiss(char: string, pad: InstanceType<typeof InkPad>) {
+    const c = session.cur;
+    if (!c) return;
+    c.mistakes++;
+    fullMiss = false;
+    o.shake();
+    o.say("wow", `Looks like ${char}, not this one.`, { tone: "nudge", glyph: char });
+    rivalChar.value = char;
+    const id = o.mountId.value;
+    pad.clear(true, RIVAL_HOLD_MS).then(() => { if (o.mountId.value === id) rivalChar.value = ""; });
   }
 
   /** Checks all the ink so far, asking Google first when the rules say to. */
@@ -123,29 +167,79 @@ export function useRelaxedInk(o: Options) {
           .map(([x, y]) => [Math.round(x), Math.round(y)])),
       });
     }
-    if (outcome.kind !== "wait") stopNudge();
-    switch (outcome.kind) {
-      case "wait": return;
-      case "pass":
-        // Only a clean pass keeps full marks; one that only just made it, or needed Google, is a wobble.
-        if (!outcome.clean) c.shaky++;
-        fullMiss = false;
-        return o.pass(outcome.clean);
+    if (outcome.kind === "wait") {
+      lastCheck = { seq, a, google, askedGoogle: !!a.sendAs };
+      return;
+    }
+    stopNudge();
+    if (outcome.kind === "pass") {
+      // Only a clean pass keeps full marks; one that only just made it, or needed Google, is a wobble.
+      if (!outcome.clean) c.shaky++;
+      fullMiss = false;
+      return o.pass(outcome.clean);
+    }
+    if (outcome.kind === "rival") {
+      showRivalMiss(outcome.char, pad);
+      return;
     }
     c.mistakes++;
     fullMiss = false;   // the pad clears itself, and the miss already counts
     o.shake();
-    if (outcome.kind === "rival") {
-      // Show the look-alike over the ink for a moment.
-      o.say("wow", `Looks like ${outcome.char}, not this one.`, { tone: "nudge", glyph: outcome.char });
-      rivalChar.value = outcome.char;
-      const id = o.mountId.value;
-      pad.clear(true, RIVAL_HOLD_MS).then(() => { if (o.mountId.value === id) rivalChar.value = ""; });
-      return;
-    }
     if (c.mistakes >= 3) o.say("hmm", "Stuck? Tap Hint for one stroke.", { tone: "nudge" });
     else o.say("hmm", pick(LINES.relaxedMiss));
     pad.clear(true);
+  }
+
+  /**
+   * Runs when the learner stops writing for a moment. Checks whether the ink on the pad matches
+   * a different character (including shorter look-alikes or offline full-length misses).
+   */
+  async function idleCheck() {
+    const c = session.cur;
+    const pad = o.inkPad.value;
+    if (!c || c.done || o.charPassed.value || !pad || pad.fading) return;
+    const ink = pad.strokes;
+    const ch = c.word.w[c.ci];
+    if (!ink.length) return;
+
+    const seq = checkSeq;
+    const checker = relaxedChecker();
+    const cached = lastCheck?.seq === seq ? lastCheck : null;
+    const a = cached ? cached.a : assessInk(checker, ink, ch, googleHandwriting);
+    let google = cached ? cached.google : null;
+    const askedGoogle = cached ? cached.askedGoogle : false;
+
+    if (!askedGoogle && googleHandwriting && (ink.length >= 2 || a.fullCount)) {
+      google = await recognize(ink, o.writerSize.value);
+      if (!o.timers.alive() || seq !== checkSeq || c !== session.cur || c.done || o.charPassed.value || !o.relaxed.value || o.inkPad.value !== pad || pad.fading) return;
+    }
+
+    const rivalFinished = !!(a.v.best && a.v.best !== ch && checker.looksFinished(ink, a.v.best, a.v.bestScore));
+    const idle = judgeIdle(a, google, ch, rivalFinished, ink.length);
+    if (idle.kind === "wait") return;
+
+    stopNudge();
+    if (idle.kind === "pass") {
+      if (!idle.clean) c.shaky++;
+      fullMiss = false;
+      return o.pass(idle.clean);
+    }
+
+    if (idle.clear) {
+      showRivalMiss(idle.char, pad);
+      return;
+    }
+
+    // Shorter wrong character (e.g. 次 for 资, 大 for 太): show the look-alike without wiping
+    // their strokes, in case they just paused mid-character.
+    nudged = true;
+    o.say("wow", `Looks like ${idle.char} — keep going, or Clear to try again.`, { tone: "nudge", glyph: idle.char });
+    rivalChar.value = idle.char;
+    const id = o.mountId.value;
+    rivalGhostTimer = later(() => {
+      rivalGhostTimer = undefined;
+      if (o.mountId.value === id && !pad.fading) rivalChar.value = "";
+    }, RIVAL_HOLD_MS);
   }
 
   /** Wiping out a whole attempt that didn't pass is starting the character over: no full marks. */
@@ -164,9 +258,10 @@ export function useRelaxedInk(o: Options) {
   function clear() {
     if (o.charPassed.value) return;
     cancelCheck();
+    hintStep = 0;
     wipedAttempt();
     o.inkPad.value?.clear();
   }
 
-  return { suggestion, stopNudge, rivalChar, onInkStart: cancelCheck, onInkEnd, reset, warm, undo, clear };
+  return { suggestion, nextHint, stopNudge, rivalChar, onInkStart: cancelCheck, onInkEnd, reset, warm, undo, clear };
 }

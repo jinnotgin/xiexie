@@ -416,7 +416,7 @@ function hint() {
   if (!writer || !c || c.done || charPassed.value) return;
   // Hint: trace just the next stroke to write, once, then it fades.
   const q = relaxed.value ? null : quizProgress(writer);
-  const next = relaxed.value ? ink.suggestion().next : q?.active && q.next < q.strokes ? q.next : -1;
+  const next = relaxed.value ? ink.nextHint() : q?.active && q.next < q.strokes ? q.next : -1;
   if (next < 0) return;
   ink.stopNudge();
   c.hints++;

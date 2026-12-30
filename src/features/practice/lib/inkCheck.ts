@@ -72,3 +72,33 @@ export function judgeInk(a: Assessment, google: string[] | null, ch: string): Ju
   const named = agreed || (v.best && v.best !== ch && v.bestScore < RIVAL_FIT);
   return { outcome: named ? { kind: "rival", char: v.best } : { kind: "miss" }, rescued, agreed };
 }
+
+export type IdleOutcome =
+  | { kind: "wait" }
+  | { kind: "pass"; clean: boolean }
+  | { kind: "rival"; char: string; clear: boolean };
+
+/**
+ * Feedback when the learner pauses after writing instead of continuing. Unlike the immediate
+ * post-stroke check, this can also name a clearly written shorter look-alike (like 次 on the way
+ * to 资, or 大 when missing the dot of 太) without wiping the pad, and can catch a full-length
+ * wrong character locally even if Google handwriting is unavailable.
+ */
+export function judgeIdle(
+  a: Assessment,
+  google: string[] | null,
+  ch: string,
+  rivalFinished: boolean,
+  strokeCount: number,
+): IdleOutcome {
+  const { v } = a;
+  if (v.ok) return { kind: "pass", clean: v.clean };
+  if (a.fullMiss && google?.[0] === ch) return { kind: "pass", clean: false };
+  // Don't name a lone first stroke (一, 丨, 丿) as a wrong character on multi-stroke targets.
+  if (strokeCount < 2 && !a.fullCount) return { kind: "wait" };
+  const agreed = agreedRival(google, v, ch);
+  const strongLocal = !!(v.best && v.best !== ch && v.bestScore < RIVAL_FIT && rivalFinished);
+  const rival = agreed || (strongLocal ? v.best : "");
+  if (!rival) return { kind: "wait" };
+  return { kind: "rival", char: rival, clear: a.fullCount };
+}
