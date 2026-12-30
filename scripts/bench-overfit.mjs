@@ -5,9 +5,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { parseArgs } from "node:util";
 import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
+import { parseRelaxedModel } from "../src/lib/relaxedCnn.ts";
 
 const { values } = parseArgs({ options: {
   "synthetic-only": { type: "boolean" },
+  heuristic: { type: "boolean" },
   count: { type: "string", default: "64" },
   seen: { type: "string" },
   holdout: { type: "string" },
@@ -83,7 +85,11 @@ function pct(num, den) {
   return den ? +(100 * num / den).toFixed(2) : 0;
 }
 
-const checker = makeChecker(data);
+const model = values.heuristic ? null : (() => {
+  const raw = gunzipSync(readFileSync("src/data/relaxed-cnn.bin.gz"));
+  return parseRelaxedModel(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+})();
+const checker = makeChecker(data, model);
 checker.warm(Infinity);
 
 // Part 1: Disjoint synthetic stress suite.

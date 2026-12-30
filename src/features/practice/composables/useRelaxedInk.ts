@@ -3,6 +3,7 @@ import { LINES, pick } from "../../../lib/momo";
 import { track } from "../../../lib/analytics";
 import { relaxedHint, relaxedHintPlan } from "../lib/relaxedHint";
 import { relaxedChecker } from "../lib/checker";
+import { loadRelaxedModel } from "../../../lib/relaxedModel";
 import { googleHandwriting, recognize } from "../lib/handwriting";
 import { assessInk, judgeIdle, judgeInk, type Assessment } from "../lib/inkCheck";
 import { useSessionStore } from "../stores/session";
@@ -112,6 +113,7 @@ export function useRelaxedInk(o: Options) {
 
   /** Builds the checker's reference paths in small slices, so the first check is quick. */
   function warm() {
+    void loadRelaxedModel();
     const step = () => { if (!relaxedChecker().warm()) later(step, 16); };
     later(step, 300);
   }

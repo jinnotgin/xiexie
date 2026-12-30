@@ -26,6 +26,8 @@
       strokes looks unwritten (so it waits for the last stroke).
    ========================================================= */
 
+import { predictRelaxedCnn, type RelaxedModel } from "../../../lib/relaxedCnn.ts";
+
 /** Points as [x, y]. Ink is in screen space (y down); medians are Make Me a Hanzi space (y up). */
 export type Pt = [number, number];
 export interface CharMedians { medians: Pt[][] }
@@ -71,6 +73,13 @@ const CLEAN_SCORE = 0.1;  // the target fits at least this well...
 const CLEAN_MARGIN = 1.1; // ...and the nearest look-alike fits this much worse
 const EXACT = 0.01;       // a (raw) fit this close is the reference itself: ratios between fits mean nothing
 const FINISHED_FIT = 0.9; // for looksFinished: a stroke-short fit beating the whole by this much means unfinished
+// Hybrid CNN + geometry scoring (used when a RelaxedModel is passed to makeChecker).
+const HYBRID_GEOM_W = 0.88;
+const HYBRID_CNN_W = 0.105;
+const HYBRID_NLL_CAP = 2.0;
+const HYBRID_GEOM_MAX = 0.170;
+const HYBRID_GEOM_TIE_PROB = 0.60; // when CNN top-1 confidence is below this, let geometry break top-3 ties symmetrically
+const HYBRID_GEOM_TIE_MAX = 0.115;
 
 /** A resampled path: position, unit heading, offset from the path around it, and the stroke it belongs to (-1 = pen in the air). */
 interface Path { x: Float32Array; y: Float32Array; ux: Float32Array; uy: Float32Array; ox: Float32Array; oy: Float32Array; s: Int16Array }
@@ -568,7 +577,7 @@ function smallest(vals: Float64Array, k: number): number[] {
 /** The strokes without the k-th. */
 const without = (strokes: Pt[][], k: number) => strokes.filter((_, i) => i !== k);
 
-export function makeChecker(data: Record<string, CharMedians>) {
+export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedModel | null) {
   const chars = Object.keys(data);
   const refs = new Map<string, { shape: Shape; coarse: Path }>();
   const ref = (c: string) => {
@@ -590,7 +599,7 @@ export function makeChecker(data: Record<string, CharMedians>) {
    * signs are weighed: how much better the ink fits without the stroke, as a character of its own
    * (`alone`) and in the place it has in the whole (`inPlace`), and how much ink covers it.
    */
-  function missesStroke(ink: Shape, target: string, fit: Fit): boolean {
+  function missesStroke(ink: Shape, target: string, fit: Fit, strict = false): boolean {
     const meds = data[target].medians, whole = ref(target).shape.strokes, last = meds.length - 1;
     if (!last || fit.plain < EXACT) return false;
     const d8 = dirMap(fit.strokes).d8;
@@ -600,15 +609,18 @@ export function makeChecker(data: Record<string, CharMedians>) {
     const cover = coverage(fit.strokes, whole);
     // Two strokes short is easier to see than one, so it gets the wider net unless both are well covered.
     if (last >= 3 && Math.min(cover[last].covered, cover[last - 1].covered) < 0.85
-      && Math.min(alone(meds.slice(0, -2)), inPlace(whole.slice(0, -2))) < 0.89) return true;
+      && Math.min(alone(meds.slice(0, -2)), inPlace(whole.slice(0, -2))) < (strict ? 0.92 : 0.89)) return true;
+    const missingLen = strict ? 0.22 : 0.30;
+    const lastRatio = strict ? 0.95 : 0.92;
+    const lastCov = strict ? 0.42 : 0.32;
     return meds.some((_, k) => {
       const a = alone(without(meds, k));
       if (a < 0.72) return true;
       const b = inPlace(without(whole, k)), { covered, len } = cover[k];
       if (a < 0.85 && b < 0.88 && covered < 0.65) return true;
-      if (covered === 0 && len >= 0.30 && a < 0.94 && b < 0.95) return true;
+      if (covered === 0 && len >= missingLen && a < 0.94 && b < 0.95) return true;
       // The last stroke is the one usually still to come, so it takes less to wait for it.
-      return k === last && ((a < 0.92 && b < 0.92 && covered < 0.85) || (covered < 0.32 && Math.min(a, b) < 0.98));
+      return k === last && ((a < lastRatio && b < lastRatio && covered < 0.85) || (covered < lastCov && Math.min(a, b) < 0.98));
     });
   }
 
@@ -616,7 +628,71 @@ export function makeChecker(data: Record<string, CharMedians>) {
   function check(ink: Pt[][], target: string): Verdict {
     const strokes = ink.filter(s => s.length > 0);
     if (!data[target] || !strokes.length) return { ok: false, rank: Infinity, score: Infinity, best: "", bestScore: Infinity, rival: "", rivalScore: Infinity, incomplete: false, clean: false };
-    const shape = shapeOf(normalize(strokes, true)), coarse = toPath(shape.strokes, N_COARSE);
+    const shape = shapeOf(normalize(strokes, true));
+    if (model) {
+      const cnn = predictRelaxedCnn(model, strokes, target);
+      const fitCache = new Map<string, Fit>();
+      const fitChar = (c: string): Fit => {
+        let cached = fitCache.get(c);
+        if (!cached) {
+          const r = ref(c).shape;
+          cached = nudgedFit(plainFit(shape, r), r);
+          fitCache.set(c, cached);
+        }
+        return cached;
+      };
+      const fit = fitChar(target);
+      const geomTarget = fit.cost * SCORE_SCALE;
+      let bestFit = cnn.best === target ? fit : (data[cnn.best] ? fitChar(cnn.best) : fit);
+      const bestGeom = data[cnn.best] ? bestFit.cost * SCORE_SCALE : Infinity;
+      const hybridScore = (g: number, l: number) => HYBRID_GEOM_W * g + HYBRID_CNN_W * Math.min(HYBRID_NLL_CAP, cnn.lse - l);
+
+      // Symmetric top-3 geometry tie-break when CNN top-1 confidence is low (handles e.g. CURSIVE_ZI and 甲 vs 申).
+      let rank = cnn.targetRank;
+      let best = cnn.best;
+      let score = hybridScore(geomTarget, cnn.targetLogit);
+      let bestScore = cnn.best === target ? score : hybridScore(bestGeom, cnn.bestLogit);
+      let rival = best === target ? cnn.second : best;
+      let rivalScore = rival && data[rival]
+        ? (rival === cnn.best ? bestScore : hybridScore(fitChar(rival).cost * SCORE_SCALE, cnn.secondLogit))
+        : Infinity;
+
+      if (cnn.bestProb < HYBRID_GEOM_TIE_PROB) {
+        const top3: { c: string; geom: number }[] = [];
+        for (const c of [cnn.best, cnn.second, cnn.third]) {
+          if (c && data[c] && !top3.some(t => t.c === c)) top3.push({ c, geom: fitChar(c).cost * SCORE_SCALE });
+        }
+        top3.sort((a, b) => a.geom - b.geom);
+        if (top3.length > 0 && top3[0].geom <= HYBRID_GEOM_TIE_MAX && top3[0].c !== cnn.best) {
+          best = top3[0].c;
+          bestFit = fitChar(best);
+          bestScore = top3[0].geom;
+          const tIdx = top3.findIndex(t => t.c === target);
+          rank = tIdx >= 0 ? tIdx + 1 : 99;
+          score = geomTarget;
+          rival = best === target ? (top3[1]?.c ?? "") : best;
+          rivalScore = best === target ? (top3[1]?.geom ?? Infinity) : bestScore;
+        }
+      }
+
+      const close = geomTarget <= HYBRID_GEOM_MAX && score <= MAX_SCORE
+        && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
+      const meds = data[target].medians;
+      let incomplete: boolean;
+      if (close) {
+        const confidentComplete = cnn.pComplete >= 0.92 && cnn.targetProb >= 0.92;
+        incomplete = (!confidentComplete && missesStroke(shape, target, fit, false))
+          || (cnn.pComplete < 0.40 && missesStroke(shape, target, fit, true))
+          || (cnn.pComplete < 0.06 && meds.length >= 4 && geomTarget > 0.115);
+      } else {
+        incomplete = geomTarget <= MAX_SCORE && meds.length > 1 && fit.plain >= EXACT
+          && meds.some((_, k) => partFit(shape, without(meds, k)) < Math.min(fit.plain * 0.75, bestFit.aligned * 0.70));
+      }
+      const ok = close && !incomplete;
+      const clean = ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
+      return { ok, rank, score, best, bestScore, rival, rivalScore, incomplete, clean };
+    }
+    const coarse = toPath(shape.strokes, N_COARSE);
     // Sweep every character cheaply, by its path and by where its ink runs which way.
     const all = chars.length, byPath = new Float64Array(all), byDir = new Float64Array(all), byUndirected = new Float64Array(all);
     chars.forEach((c, i) => {
@@ -648,6 +724,7 @@ export function makeChecker(data: Record<string, CharMedians>) {
 
   /** Builds the references ahead of time, a slice per call, so the first check doesn't stall. */
   function warm(budgetMs = 8): boolean {
+    if (model) return true;
     const t = performance.now();
     for (const c of chars) {
       if (refs.has(c)) continue;

@@ -4,9 +4,13 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { type CharMedians, type Pt, makeChecker } from "../../src/features/practice/lib/relaxed";
+import { parseRelaxedModel } from "../../src/lib/relaxedCnn";
 
 const DATA: Record<string, CharMedians> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
-const checker = makeChecker(DATA);
+const MODEL_RAW = gunzipSync(readFileSync("src/data/relaxed-cnn.bin.gz"));
+const MODEL = parseRelaxedModel(new Uint8Array(MODEL_RAW.buffer, MODEL_RAW.byteOffset, MODEL_RAW.byteLength));
+const checker = makeChecker(DATA, MODEL);
+const heuristicChecker = makeChecker(DATA);
 
 // Reference medians as screen-space ink (y down), the way the InkPad records it.
 const asInk = (meds: Pt[][]): Pt[][] => meds.map(s => s.map(([x, y]): Pt => [x / 3, (900 - y) / 3]));
@@ -102,6 +106,21 @@ describe("relaxed checker", () => {
   it("knows each character's stroke count", () => {
     expect(checker.strokeCount("字")).toBe(6);
     expect(checker.strokeCount("not a character")).toBe(0);
+  });
+});
+
+describe("relaxed checker (heuristic fallback)", () => {
+  it("accepts cursive and neat writing without the CNN model", () => {
+    const zi = heuristicChecker.check(CURSIVE_ZI, "字");
+    expect(zi.ok).toBe(true);
+    expect(zi.rank).toBe(1);
+    for (const c of "你好我们学字") expect(heuristicChecker.check(asInk(DATA[c].medians), c).ok, c).toBe(true);
+  });
+
+  it("rejects 因 missing its last stroke as incomplete", () => {
+    const v = heuristicChecker.check(asInk(DATA["因"].medians.slice(0, -1)), "因");
+    expect(v.ok).toBe(false);
+    expect(v.incomplete).toBe(true);
   });
 });
 

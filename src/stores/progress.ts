@@ -4,6 +4,7 @@ import type { Grade, Meta, ProgressRec, SyncState, Word } from "../types";
 import { WORDS, wordsIn } from "../data/words";
 import { Store } from "../lib/storage";
 import { loadCharData } from "../lib/chardata";
+import { loadRelaxedModel } from "../lib/relaxedModel";
 import { DEFAULT_META, addWritten, applyWritten, dueWords, migrateLevels, nextProgress, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
 import type { Growth } from "../lib/world";
@@ -48,6 +49,7 @@ export const useProgressStore = defineStore("progress", () => {
     Store.onWriteError = e => { persistent.value = false; trackError(e); };
     await load();
     status.value = "ready";
+    void loadRelaxedModel();
   }
 
   /** Replaces the whole profile, so nothing from the old one (like this week's count) lingers. */
