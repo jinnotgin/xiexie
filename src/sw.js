@@ -1,16 +1,17 @@
 // Service worker: makes the app installable and usable offline.
 // Built into dist/sw.js by the "service-worker" plugin in vite.config.ts, which prepends
 // VERSION (changes whenever the built files change) and PRECACHE (every built file).
-// HOST is where to get the big stroke file instead of here, or "" (see src/lib/chardata.ts).
+// HOST is where to get the big files instead of here, or "" (see src/lib/hosted.ts).
 /* global VERSION, PRECACHE, HOST */
 
 const APP = "xiexie-app-" + VERSION;
 const FONTS = "xiexie-fonts";
+const BIG = /\.(gz|woff2)$/;   // the stroke data and the brush font
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(APP).then(c => Promise.all([
-    c.addAll(PRECACHE.filter(f => !(HOST && f.endsWith(".gz")))),
-    ...PRECACHE.filter(f => HOST && f.endsWith(".gz")).map(f => storeFromHost(c, f)),
+    c.addAll(PRECACHE.filter(f => !(HOST && BIG.test(f)))),
+    ...PRECACHE.filter(f => HOST && BIG.test(f)).map(f => storeFromHost(c, f)),
   ])).then(() => self.skipWaiting()));
 });
 
@@ -55,8 +56,8 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // The stroke file, asked for from the other host: ours if we have it.
-  if (HOST && url.origin === HOST && url.pathname.endsWith(".gz")) {
+  // A big file, asked for from the other host: ours if we have it.
+  if (HOST && url.origin === HOST && BIG.test(url.pathname)) {
     e.respondWith(caches.match(self.location.origin + url.pathname, { cacheName: APP }).then(hit => hit || fetch(req)));
     return;
   }

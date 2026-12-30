@@ -4,10 +4,14 @@ import type { Grade, Meta, ProgressRec, SyncState, Word } from "../types";
 import { WORDS, wordsIn } from "../data/words";
 import { Store } from "../lib/storage";
 import { loadCharData } from "../lib/chardata";
+import { loadBrushFont } from "../lib/brushFont";
 import { DEFAULT_META, addWritten, applyWritten, dueWords, migrateLevels, nextProgress, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
 import type { Growth } from "../lib/world";
 import { trackError } from "../lib/analytics";
+
+/** How long to wait for the brush font once everything else is ready. */
+const FONT_WAIT_MS = 10000;
 
 /** The learner's saved state: per-word progress plus the profile (streak, settings). */
 export const useProgressStore = defineStore("progress", () => {
@@ -41,12 +45,15 @@ export const useProgressStore = defineStore("progress", () => {
   const needsWarmup = () => !progress.size && !meta.warmedUp;
 
   async function init() {
+    const font = loadBrushFont();
     try { await loadCharData(undefined, f => { loaded.value = f; }); }
     catch (e) { status.value = "error"; return; }
     await Store.init();
     persistent.value = Store.persistent;
     Store.onWriteError = e => { persistent.value = false; trackError(e); };
     await load();
+    // Nothing opens in a stand-in font, but a stuck download can't hold the app back for good.
+    await Promise.race([font, new Promise(done => setTimeout(done, FONT_WAIT_MS))]);
     status.value = "ready";
   }
 

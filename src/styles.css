@@ -150,7 +150,7 @@ a{color:inherit;text-underline-offset:3px}
 /* The tabs take a row of the sky, so the boat rides lower: the longest of Momo's lines still fits between them. */
 #home.tabbed{--horizon:max(46svh,328px)}
 .tabbed .aloft{translate:-50% 58px}
-#practice.daily-side,.daily-side > :is(.tabs,.deck){--accent:var(--daily);--on-accent:#fff}
+#practice.daily-side,.daily-side > .deck{--accent:var(--daily);--on-accent:#fff}
 .daily-side .view{--sky:var(--dusk);--sky-top:var(--dusk-top);--sky-low:var(--dusk-low)}
 .tabs{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;margin-top:12px;padding:4px;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair)}
 .tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border:none;border-radius:99px;background:none;font-weight:700}

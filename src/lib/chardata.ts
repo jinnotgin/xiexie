@@ -1,11 +1,12 @@
 // Stroke data for ~3,500 characters (Make Me a Hanzi via hanzi-writer-data), shipped as one gzipped JSON file.
 import chardataUrl from "../data/chardata.json.gz?url";
+import { fetchHosted } from "./hosted";
 
 let CHARDATA: Record<string, unknown> = {};
 
 /** onProgress gets the downloaded fraction, or null once the size can't be known (then: just unpacking). */
 export async function loadCharData(url: string = chardataUrl, onProgress?: (f: number | null) => void): Promise<void> {
-  const res = await fetchData(url);
+  const res = await fetchHosted(url);
   if (!res.ok) throw new Error("Could not fetch stroke data: " + res.status);
   const bin = await readAll(res, onProgress);
   // Some static hosts serve .gz with Content-Encoding: gzip, in which case fetch has already inflated it.
@@ -14,18 +15,6 @@ export async function loadCharData(url: string = chardataUrl, onProgress?: (f: n
     ? await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
     : new TextDecoder().decode(bin);
   CHARDATA = JSON.parse(text);
-}
-
-/** From Cloudflare, where bandwidth is free, when this is the old address; from here if that fails. src/sw.js does the same. */
-async function fetchData(url: string): Promise<Response> {
-  const host = import.meta.env.VITE_CLOUDFLARE_HOST;
-  if (host) {
-    try {
-      const res = await fetch(host + url);
-      if (res.ok) return res;
-    } catch { /* unreachable: use this site's own copy */ }
-  }
-  return fetch(url);
 }
 
 async function readAll(res: Response, onProgress?: (f: number | null) => void): Promise<Uint8Array<ArrayBuffer>> {

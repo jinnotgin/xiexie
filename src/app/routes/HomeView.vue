@@ -123,7 +123,6 @@ const loadingLine = ref(pick(LINES.loading));
 const loadingTurn = setInterval(() => { if (ready.value) clearInterval(loadingTurn); else loadingLine.value = pick(LINES.loading); }, 2200);
 onBeforeUnmount(() => clearInterval(loadingTurn));
 const ready = computed(() => learner.status === "ready" && !splashHeld.value);
-// Chosen as home appears, so a slow connection can't swap sides under someone's finger.
 const failed = computed(() => learner.status === "error");
 const pct = computed(() => learner.loaded === null ? null : Math.round(learner.loaded * 100));
 const unpacking = computed(() => pct.value === null || pct.value >= 100);
