@@ -150,7 +150,7 @@ a{color:inherit;text-underline-offset:3px}
 /* The tabs take a row of the sky, so the boat rides lower: the longest of Momo's lines still fits between them. */
 #home.tabbed{--horizon:max(46svh,328px)}
 .tabbed .aloft{translate:-50% 58px}
-#practice.daily-side,.daily-side > .deck{--accent:var(--daily);--on-accent:#fff}
+.daily-side > .deck{--accent:var(--daily);--on-accent:#fff}
 .daily-side .view{--sky:var(--dusk);--sky-top:var(--dusk-top);--sky-low:var(--dusk-low)}
 .tabs{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;margin-top:12px;padding:4px;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair)}
 .tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border:none;border-radius:99px;background:none;font-weight:700}
@@ -388,40 +388,66 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .dock .big{flex:1}
 .dock .quiet{flex:none;min-height:62px;white-space:nowrap}
 /* ---------- The daily ---------- */
-.stamp.match{--on:#fff}
-.stamp.match b{font:700 34px/1 Gabarito,Figtree,sans-serif}
-.stamp.match i{font-size:17px;font-style:normal}
-.stamp.match.perfect{--on:var(--on-jade)}
-.stamp.match.good{--on:#25253f}
-.stamp.match.off{--seal-in:#c62f2a}
-/* Beside the boxes, clear of the writing. */
-.marked .stamp{left:calc(50% + 64px);right:auto;top:-76px;width:72px;height:72px;gap:2px;border-radius:16px}
-.marked .stamp b{font-size:27px}
-.marked .stamp i{font-size:14px}
-.marked .stamp small{font-size:11px}
-.slot .written{width:100%;height:100%}
-.slot.right{border-color:var(--jade)}
-.slot.wrong{border-color:#c62f2a}
-.written{display:block;fill:none;stroke:currentColor;stroke-width:34;stroke-linecap:round;stroke-linejoin:round}
-/* A marked word fills the square: what was written on top, how it's written below. */
-.marked{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
-.marked > div{position:relative;display:flex;justify-content:center;height:50%}
-.yours > div{height:100%;aspect-ratio:1}
-.yours .written{height:100%}
-.yours .wrong{color:#d8443e}
-.marked .tag{position:absolute;left:12px;top:8px;z-index:1;color:var(--soft);font-size:.8rem;font-weight:600;line-height:1}
-#submit{min-width:112px}
-@media (max-width:350px){#submit{min-width:100px;padding-inline:12px}}
-.secret-tag{display:inline-flex;align-items:center;gap:8px}
-.secret-tag .han,/* A page with one thing to say: the secret word, sending, or something went wrong. */
+/* The test: a paper that fills up as it goes, and red kept for the teacher's pen. */
+.pen-mark{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--seal);stroke-width:3.5px;stroke-linecap:round;pointer-events:none;animation:pen .35s .1s ease-out backwards}
+.pen-mark path{vector-effect:non-scaling-stroke}
+@keyframes pen{from{clip-path:inset(-20% 120% -20% -20%)}to{clip-path:inset(-20%)}}
+.written{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:34;stroke-linecap:round;stroke-linejoin:round}
+.printed{display:block;width:100%;height:100%;fill:currentColor}
+.paper-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;font-size:1.75rem;font-weight:400;line-height:1.1;white-space:nowrap}
+.paper-head small{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 .5em;color:var(--soft);font-size:1.12rem;line-height:1.15}
+.paper{width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;margin:0;padding:8px 12px 13px;list-style:none;border-radius:10px;background:var(--square);box-shadow:0 2px 10px #0000000f}
+.paper li{position:relative;display:grid;justify-items:center;gap:4px}
+.paper .no{height:20px;display:grid;place-items:center;color:var(--soft);font-size:.82rem;font-weight:600;line-height:1}
+.paper .now .no{color:var(--ink);font-weight:700}
+.paper .cells{position:relative;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:0;border:1.5px solid var(--trace);border-radius:4px;background:none;color:var(--ink)}
+.paper button.cells::after{content:"";position:absolute;inset:-24px -5px -12px}
+.paper .cells > span{position:relative;aspect-ratio:1}
+.paper .cells > span + span{border-left:1.5px solid var(--trace)}
+.paper .written{stroke-width:58}
+.paper .now .cells{border-color:var(--ink);outline:1.5px solid var(--ink)}
+.paper .on{background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.paper .pen-mark{stroke-width:2.2px}
+.paper .cells > .tick{inset:auto -9px -10px auto;width:23px;height:23px}
+.paper .bonus .no{width:20px;border-radius:50%;background:var(--seal);color:#fff;font-size:.85rem;font-weight:400}
+.paper .bonus .cells{border-color:var(--marker);box-shadow:0 0 12px 3px color-mix(in srgb,var(--marker) 55%,transparent)}
+.paper .bonus .cells > span + span{border-color:var(--marker)}
+#bonus .paper .bonus{animation:sixth .5s .35s cubic-bezier(.3,1.5,.5,1) backwards}
+@keyframes sixth{from{opacity:0;scale:.4}}
+.test .sheet::before,#bonus::before{content:none!important}
+#practice.test .topbar{margin-bottom:12px}
+.ask{display:flex;align-items:center;gap:12px;min-height:56px;margin:auto 0 14px;text-align:left}
+.test .speak{width:52px;height:52px;margin:0;background:var(--ink);color:var(--paper);font-size:1.4rem}
+.ask-word{flex:1;min-width:0}
+#p-py{margin:0;font:700 clamp(1.4rem,7vw,1.8rem)/1.15 Gabarito,Figtree,sans-serif}
+#p-en{margin:0;color:var(--soft);line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.ask .quiet{flex:none;min-height:44px}
+.ask .note{margin:0;font-weight:600}
+.score{position:relative;flex:none;width:68px;height:58px;display:grid;place-items:center;color:var(--seal);font:700 1.75rem/1 Gabarito,Figtree,sans-serif;rotate:-4deg}
+#practice.test .pad-area{width:clamp(164px,min(100%,100svh - 324px),520px)}
+/* What was written on top, how it's written below. */
+.stage.marked{display:grid;grid-template-rows:1fr 1fr;gap:8px;align-content:center;background:none}
+.stage.marked:has(> :only-child){grid-template-rows:auto}
+.stage.marked > div{display:flex;justify-content:center;gap:8px;min-height:0}
+.stage.marked > div > div{position:relative;flex:0 1 50%;aspect-ratio:1}
+.yours > div{border-radius:20px;background:linear-gradient(var(--grid),var(--grid)) 50%/1px 100% no-repeat,linear-gradient(var(--grid),var(--grid)) 50%/100% 1px no-repeat,var(--square)}
+.yours .pen-mark:has(path){inset:5%;width:90%;height:90%}
+.yours > div .pen-mark.tick{inset:auto 4% 4% auto;width:34%;height:34%}
+.correct > div{padding:3%}
+.correct .wrong{color:var(--seal)}
+.bonus .stage:not(.marked){box-shadow:0 0 34px 4px color-mix(in srgb,var(--marker) 45%,transparent)}
+.test .actions{align-items:center;gap:8px;margin-top:auto;padding-top:14px}
+.test #next{max-width:none}
+.test .actions .btn{flex:1;min-height:52px;font-size:1.1rem}
+@media (max-height:620px){#bonus{gap:10px}#bonus h1{font-size:1.6rem}#bonus .aside svg{display:none}#bonus .aside{text-align:center;text-wrap:balance}#bonus .found{margin-top:28px}#bonus .btn.big{min-height:54px}}
+.found{display:grid;place-items:center;width:min(34vw,18svh,140px);aspect-ratio:1;margin:auto 0 14px;border-radius:50%;background:var(--seal);color:#fff;font-size:min(20vw,11svh,84px);line-height:1;box-shadow:0 0 0 10px color-mix(in srgb,var(--marker) 38%,transparent),0 0 0 22px color-mix(in srgb,var(--marker) 18%,transparent),0 0 60px 26px color-mix(in srgb,var(--marker) 55%,transparent)}
+/* A page with one thing to say: the secret word, sending, or something went wrong. */
 .moment{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 .moment h1{margin:0;font:700 2rem/1.15 Gabarito,Figtree,sans-serif;text-wrap:balance}
 .moment > svg{width:92px;height:92px}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}
 .moment:not(#bonus)::before{content:"";margin-top:auto}
 #bonus > .note{margin-top:auto}
-.secret{position:relative;display:grid;place-items:center;width:min(52vw,26svh,220px);aspect-ratio:1;margin:34px 0 26px;border-radius:28px;background:var(--square);box-shadow:0 0 90px 12px color-mix(in srgb,var(--marker) 50%,transparent);color:var(--marker);font:700 5.6rem/1 Gabarito,sans-serif}
-.secret .stamp{width:72px;height:72px;font-size:42px}
 .aside{display:flex;align-items:center;gap:14px;max-width:320px;font-weight:600;text-align:left}
 .aside svg{flex:none;width:60px;height:60px}
 #daily-card .note{margin:0 0 14px}
@@ -592,7 +618,14 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   #practice .says{min-height:62px;padding:4px 0}
   #practice .practice-note{margin:-12px 0 0;width:46.5%}
   .stamp{width:66px;height:66px;font-size:32px;gap:1px}
-  .marked .stamp{left:calc(100% - 4px);top:6px}
+  #practice.test .topbar{margin-bottom:8px}
+  #practice.test .sheet{grid-template-rows:auto 1fr auto auto}
+  #practice.test .pad-area{width:clamp(164px,min(100% - 24px,100svh - 84px),324px)}
+  .ask{margin:8px 0}
+  #bonus{gap:8px}
+  #bonus .found{display:none}
+  #bonus .paper{max-width:420px}
+  #bonus .moment-actions{grid-template-columns:1fr auto;align-items:center}
   .stamp small{font-size:10.5px}
   #summary{--horizon:150px}
   .scene .view .shore{translate:-130px}

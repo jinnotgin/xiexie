@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
  * The daily five, a test: write each word from memory, then Submit or Skip. Nothing is checked or hinted at while
- * writing. Submitting marks the word and shows it next to the answer, and there is no second go. Getting all five
+ * writing. Submitting marks the word in red pen, above the answer, and there is no second go. Getting all five
  * right finds a sixth. Each marked word is kept, so leaving and coming back carries on.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isRight, matchOf, packInk, wordScore, type Ink } from "../../lib/daily";
+import { COUNT, matchOf, packInk, wordScore, type Ink } from "../../lib/daily";
 import { closeness, type CharMedians } from "../../features/practice/lib/relaxed";
 import { relaxedChecker } from "../../features/practice/lib/checker";
 import { markInk } from "../../features/practice/lib/mark";
@@ -16,13 +16,14 @@ import { speak, speechOk } from "../../lib/speech";
 import { track } from "../../lib/analytics";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
-import { useMomoLine } from "../../features/practice/composables/useMomoLine";
 import { useTimers, type Timer } from "../../composables/useTimers";
-import MomoLine from "../../features/practice/components/MomoLine.vue";
 import InkPad from "../../features/practice/components/InkPad.vue";
+import DailyHeading from "../../features/daily/components/DailyHeading.vue";
+import DailyPaper from "../../features/daily/components/DailyPaper.vue";
+import PenMark from "../../features/daily/components/PenMark.vue";
+import PrintedChar from "../../features/daily/components/PrintedChar.vue";
 import WrittenInk from "../../features/daily/components/WrittenInk.vue";
 import GridSvg from "../../components/GridSvg.vue";
-import HanziStage from "../../components/HanziStage.vue";
 import Icon from "../../components/Icon.vue";
 import Momo from "../../components/Momo.vue";
 
@@ -31,7 +32,6 @@ const learner = useProgressStore();
 const router = useRouter();
 const timers = useTimers();
 const { later, cancel } = timers;
-const { line: momo, say } = useMomoLine();
 
 const BOX = 1000;   // ink is kept in a box this wide, whatever size the pad is
 
@@ -57,16 +57,17 @@ const nextEmpty = computed(() => {
   const empty = chars.value.map((_, i) => i).filter(i => i !== ci.value && !drafts.value[i]?.length);
   return empty.find(i => i > ci.value) ?? empty[0] ?? -1;
 });
-const answerOpts = computed(() => {
-  const cell = Math.floor(size.value / Math.max(2, chars.value.length));
-  return { width: cell, height: cell, padding: Math.round(cell * 0.07), showOutline: true };
+const nextLabel = computed(() => daily.finished ? "See my result" : daily.canBonus ? "Next" : "Next word");
+const verdict = computed(() => {
+  const m = marked.value;
+  if (!m) return "";
+  return m.skipped ? `Skipped. It's ${word.value.w}.` : `${m.score}%. ` + (m.wrong.length ? `Not right: ${m.wrong.map(k => chars.value[k]).join(", ")}.` : "All correct.");
 });
 
 function startWord(i: number) {
   at.value = i;
   drafts.value = chars.value.map(() => []);
   phase.value = "writing";
-  say("happy", i >= COUNT ? "Just this one. No hurry." : i ? "Next one, from memory." : "One go each. Submit when you're done.");
   nextTick(() => openChar(0));
 }
 
@@ -117,26 +118,21 @@ async function finishWord(ink: Ink[], wrong: number[], matches: number[]) {
   daily.add({ ...a, score });
   phase.value = "done";
   ignoreTapUntil = performance.now() + 400;
-  if (skipped) say("hmm", "No worries. That's how it's written.", { tone: "nudge" });
-  else if (wrong.length === 1) say("hmm", `Check ${chars.value[wrong[0]]} against yours.`, { tone: "nudge", glyph: chars.value[wrong[0]] });
-  else if (wrong.length) say("hmm", "Not this time. Have a look at the answer.", { tone: "nudge" });
-  else if (score >= 90) { say("wow", "Wah, lovely writing!", { tone: "nudge" }); burst = confetti(); }
-  else say("happy", isRight(score) ? "Correct! From memory, too." : "Correct, just a bit wobbly.", { tone: "nudge" });
   await nextTick();
   nextBtn.value?.focus({ preventScroll: true });
 }
 
-let ignoreTapUntil = 0;   // a second tap on Submit can land on Next, and one on Next can land on Skip
+let ignoreTapUntil = 0;   // a second tap on Submit can land on Next, and one on Next on Submit
 function guardTap(e: MouseEvent) { if (e.detail && performance.now() < ignoreTapUntil) e.stopPropagation(); }
 /** Whatever comes after the words written so far: the next word, the bonus, or the result. */
 function next() {
   burst?.remove();
   ignoreTapUntil = performance.now() + 400;
   if (daily.finished) return finish();
-  if (daily.canBonus) { phase.value = "bonus"; return; }
+  if (daily.canBonus) { phase.value = "bonus"; burst = confetti(); return; }
   startWord(daily.saved.attempts.length);
 }
-function passBonus() { daily.passBonus(); finish(); }
+function passBonus() { burst?.remove(); daily.passBonus(); finish(); }
 
 async function finish() {
   phase.value = "sending";
@@ -173,53 +169,48 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
 </script>
 
 <template>
-  <section id="practice" class="daily-side">
+  <section id="practice" :class="['test', { bonus: onBonus }]">
     <div class="topbar">
       <button class="close" id="quit" aria-label="Back home. Today's words are kept" @click="router.replace({ name: 'home' })"><Icon name="close" /></button>
-      <div v-if="!onBonus" class="round"><span>{{ at + 1 }} / {{ COUNT }}</span><div class="bar" role="progressbar" aria-label="Today's five" :aria-valuenow="daily.saved.attempts.length * 20"><i :style="{ width: daily.saved.attempts.length * 20 + '%' }"></i></div></div>
-      <div v-else class="round"><span class="secret-tag"><span class="han" aria-hidden="true">密</span>Secret word</span></div>
+      <DailyHeading :day="daily.saved.daily!.day" />
     </div>
     <div v-show="phase === 'writing' || phase === 'marking' || phase === 'done'" class="sheet">
-      <div class="prompt">
-        <div class="prompt-py"><span id="p-py">{{ word?.p }}</span><button class="speak" aria-label="Hear it" :hidden="!speechOk" @click="word && speak(word.w)"><Icon name="speaker" /></button></div>
-        <p class="prompt-en" id="p-en">{{ word?.e }}</p>
-      </div>
-      <div class="slots" role="group" aria-label="Characters in this word">
-        <template v-if="phase === 'done'"><span v-for="(ch, i) in chars" :key="i" :class="['slot han done', marked && !marked.skipped && (marked.wrong.includes(i) ? 'wrong' : 'right')]">{{ ch }}</span></template>
-        <template v-else><button v-for="(_, i) in chars" :key="i" :class="['slot', i === ci ? 'now' : drafts[i]?.length && 'done']" :disabled="phase === 'marking'" :aria-label="`Character ${i + 1}, ${drafts[i]?.length ? 'written' : 'empty'}`" :aria-current="i === ci" @click="goTo(i)"><WrittenInk v-if="i !== ci && drafts[i]?.length" :ink="drafts[i]" /></button></template>
+      <DailyPaper :at="at" :ci="ci" :drafts="drafts" :sixth="onBonus" :writing="phase === 'writing'" @go="goTo" />
+      <div class="ask" @click.capture="guardTap">
+        <button v-if="speechOk" class="speak" aria-label="Hear it" @click="word && speak(word.w)"><Icon name="speaker" /></button>
+        <div class="ask-word"><p id="p-py">{{ word?.p }}</p><p id="p-en">{{ word?.e }}</p></div>
+        <button v-if="phase !== 'done'" class="quiet" id="skip" :disabled="phase === 'marking'" @click="skip">Skip</button>
+        <span v-else-if="marked?.skipped" class="note">Skipped</span>
+        <span v-else class="score" aria-hidden="true"><PenMark mark="ring" />{{ marked?.score }}</span>
       </div>
       <div ref="padArea" class="pad-area">
-        <div class="stage" :style="size ? { width: size + 4 + 'px', height: size + 4 + 'px' } : undefined">
-          <template v-if="size">
+        <div class="stage" :class="{ marked: phase === 'done' }" :style="size ? { width: size + 4 + 'px', height: size + 4 + 'px' } : undefined">
+          <template v-if="size && (phase === 'writing' || phase === 'marking')">
             <GridSvg :size="size" />
-            <InkPad v-if="phase === 'writing' || phase === 'marking'" :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" />
-            <div v-else-if="phase === 'done' && marked" class="marked">
-              <div v-if="!marked.skipped" class="yours"><span v-if="size > 240" class="tag">Yours</span><div v-for="(d, i) in marked.ink" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><WrittenInk :ink="d" /></div></div>
-              <div class="answer"><span v-if="!marked.skipped && size > 240" class="tag">Answer</span><HanziStage v-for="(ch, i) in chars" :key="mountId + ':' + at + ':' + i" :grid="false" :char="ch" :options="answerOpts" /></div>
-              <span :class="['stamp', 'match', marked.skipped ? 'skipped' : marked.wrong.length ? 'off' : marked.score >= 85 ? 'perfect' : 'good']"><b>{{ marked.score }}<i>%</i></b><small>{{ marked.skipped ? "Skipped" : marked.wrong.length ? "Not quite" : "Match" }}</small></span>
-            </div>
+            <InkPad :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" />
+          </template>
+          <template v-else-if="phase === 'done' && marked">
+            <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" /></div></div>
+            <div class="correct"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" /></div></div>
           </template>
         </div>
       </div>
-      <div class="says"><MomoLine v-if="momo.text" :line="momo" /></div>
-      <div class="actions split" :hidden="phase === 'done'" @click.capture="guardTap">
-        <div class="btn-set">
+      <p class="unseen" role="status">{{ phase === "done" ? verdict : "" }}</p>
+      <div class="actions" @click.capture="guardTap">
+        <template v-if="phase !== 'done'">
           <button class="quiet icon-btn" aria-label="Undo" title="Undo" :disabled="phase === 'marking'" @click="inkPad?.undo()"><Icon name="undo" /></button>
           <button class="quiet icon-btn" aria-label="Clear" title="Clear" :disabled="phase === 'marking'" @click="inkPad?.clear()"><Icon name="clear" /></button>
-        </div>
-        <div class="btn-set">
-          <button class="quiet" id="skip" :disabled="phase === 'marking'" @click="skip">Skip</button>
-          <button class="btn primary" id="submit" :disabled="phase === 'marking' || !hasInk" :aria-label="nextEmpty >= 0 ? 'Next character' : undefined" @click="submit">{{ phase === "marking" ? "Marking…" : nextEmpty >= 0 ? "Next" : "Submit" }}</button>
-        </div>
+          <button class="btn primary" id="submit" :disabled="phase === 'marking' || !hasInk" @click="submit">{{ phase === "marking" ? "Marking…" : nextEmpty >= 0 ? "Next character" : "Submit" }}</button>
+        </template>
+        <button v-else class="btn primary" id="next" ref="nextBtn" @click="next">{{ nextLabel }}</button>
       </div>
-      <div class="actions" id="next-wrap" :hidden="phase !== 'done'" @click.capture="guardTap"><button class="btn primary" id="next" ref="nextBtn" @click="next">Next</button></div>
     </div>
 
     <div v-if="phase === 'bonus'" class="moment" id="bonus">
-      <p class="note">All five right</p>
+      <DailyPaper sixth />
+      <div class="found" aria-hidden="true"><span class="han">密</span></div>
       <h1>You found the secret word</h1>
-      <div class="secret" aria-hidden="true">?<span class="stamp han">密</span></div>
-      <p class="aside"><Momo mood="wow" />Psst. One more, a hard one. Up to 100 extra points.</p>
+      <p class="aside"><Momo mood="wow" />All five right! Here's a hard one, for up to 100 extra points.</p>
       <div class="moment-actions"><button class="btn primary big" id="bonus-yes" @click="startWord(COUNT)">Write it</button><button class="quiet" id="bonus-no" @click="passBonus">See my result</button></div>
     </div>
     <div v-else-if="phase === 'sending'" class="moment" role="status"><Momo mood="happy" /><h1>Adding up your strokes…</h1></div>

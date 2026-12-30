@@ -38,6 +38,12 @@ const FIRST_DAY = "2026-12-30";
 /** Which 听写 a day is. It comes from the date alone, so everyone has the same number. */
 export const dailyNumber = (day: string) => Math.max(1, Math.round((Date.parse(day) - Date.parse(FIRST_DAY)) / DAY) + 1);
 
+/** The day as a class would write it: 12月30日, 星期三. */
+export function dateInChinese(day: string): [string, string] {
+  const d = new Date(day + "T00:00:00Z");
+  return [`${d.getUTCMonth() + 1}月${d.getUTCDate()}日`, "星期" + "日一二三四五六"[d.getUTCDay()]];
+}
+
 /**
  * A shape's cost (see `closeness` in features/practice/lib/relaxed.ts) as a percentage. On simulated writing neat
  * ink costs 0.03 to 0.05 and comes to 90 or more; real joined-up writing costs about 0.08 and comes to about 80.

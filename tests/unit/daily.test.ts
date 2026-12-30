@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { dailyNumber, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
@@ -23,6 +23,7 @@ describe("daily rules", () => {
     expect(dailyKey(Date.parse("2026-12-24T16:00:00Z"))).toBe("2026-12-25");
     expect(endOfDaily("2026-12-24")).toBe(Date.parse("2026-12-24T16:00:00Z"));
   });
+  it("writes the date as a class would", () => expect(dateInChinese("2026-12-30")).toEqual(["12月30日", "星期三"]));
   it("turns closeness into a percentage", () => {
     expect(matchOf(0)).toBe(100);
     expect(matchOf(0.05)).toBeGreaterThanOrEqual(90);
