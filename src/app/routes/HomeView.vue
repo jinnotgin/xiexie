@@ -293,7 +293,7 @@ async function signOut() {
           <p v-else>The whole view is in colour!</p>
         </section>
         <div class="rows">
-          <div class="row sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn }">
+          <div class="list-row sync-card" :class="{ synced: syncHealthy, warn: storageNote.warn }">
             <Icon :name="account.signedIn ? 'cloud' : 'device'" class="sync-icon" />
             <p class="sync-text">
               <strong id="storage-note">{{ storageNote.title }}</strong>
@@ -308,7 +308,7 @@ async function signOut() {
             </template>
           </div>
           <InstallButton @steps="sheet = 'install'" />
-          <button class="row" id="reset" @click="reset"><Icon name="reset" />Reset progress</button>
+          <button class="list-row" id="reset" @click="reset"><Icon name="reset" />Reset progress</button>
         </div>
         <footer class="credit">
           <span>© {{ new Date().getFullYear() }} · Created by <a href="https://itsjin.com" target="_blank" rel="noopener">Jin</a></span>

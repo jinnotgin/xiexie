@@ -206,9 +206,9 @@ html:has(.modal:not([hidden])){overflow:hidden}
 /* Saving, installing and starting over: one list. */
 .rows{border-radius:20px;background:var(--tint)}
 .rows > :not(:first-child){border-top:1px solid var(--hair)}
-.row{width:100%;min-height:54px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:0 10px;padding:8px 14px;border:none;background:none;text-align:left;font-weight:600}
-.row > .icon{width:24px;height:24px;justify-self:center;color:var(--soft)}
-button.row:active{opacity:.6}
+.list-row{width:100%;min-height:54px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:0 10px;padding:8px 14px;border:none;background:none;text-align:left;font-weight:600}
+.list-row > .icon{width:24px;height:24px;justify-self:center;color:var(--soft)}
+button.list-row:active{opacity:.6}
 .btn.small{min-height:44px;padding:0 14px;font-size:1rem}
 .btn.google.small{gap:8px}
 .sync-card{padding-block:12px}
