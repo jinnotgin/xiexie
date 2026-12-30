@@ -35,14 +35,8 @@ npm run build        # static site in dist/
 npm run bench        # relaxed-mode accuracy and latency benchmarks (see docs/relaxed-benchmark.md)
 ```
 
-The app has two addresses:
-
-- **xiexie.itsjin.com**, on Cloudflare Pages: `npm run deploy:cloudflare`. It also serves the daily.
-- **xiexie.web.app**, on Firebase Hosting: `firebase deploy --only hosting`, which makes its own build first
-  (`npm run build:firebase`). It stays for people who have it installed or have progress saved there. It gets the stroke
-  file and the daily from the new address, so deploy Cloudflare first.
-
-Any other branch goes to a test address: `npm run build`, then `npx wrangler pages deploy`.
+The app has two addresses, **xiexie.itsjin.com** on Cloudflare Pages, which also serves the daily, and **xiexie.web.app** on
+Firebase Hosting. See [docs/deployment.md](docs/deployment.md) for how they fit together, releasing, testing and rolling back.
 
 ## Word bank
 
@@ -76,8 +70,10 @@ gets one per browser.
 - **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on the one used last
   on that device, and on Daily the first time. Both count towards the one day streak.
 - **Number:** 听写 #1 is `FIRST_DAY` in `src/lib/daily.ts`, and it goes up by one a day. Set it to the launch day.
-- **Rules and scoring:** `src/lib/daily.ts`, on top of the relaxed checker. The app decides whether a character is right
-  (`src/features/practice/lib/mark.ts`), a little more forgiving than practice because there is no second try.
+- **Rules and scoring:** `src/lib/daily.ts`. The app decides whether a character is right
+  (`src/features/practice/lib/mark.ts`), a little more forgiving than practice because there is no second try. How neat it is
+  comes from `src/features/practice/lib/closeness.ts`, apart from the practice checker so that changing one leaves the other alone.
+  A ticked character is always worth at least 51, so a word with every character ticked is right.
 - **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink
   itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.
 - **Words:** `server/dailyWords.ts` works them out from the date and a private seed (`DAILY_SEED`, a secret on
