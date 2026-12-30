@@ -58,11 +58,10 @@ describe("daily rules", () => {
     expect(all).toContain("🟩🟩🟩🟩🟩 密");
   });
   it("puts a standing into words", () => {
-    const s = { recent: false, bars: [] };
-    expect(standingLine({ ...s, better: 100 })).toBe("The best so far today");
-    expect(standingLine({ ...s, better: 70 })).toBe("Better than 70% today");
-    expect(standingLine({ ...s, better: 2 })).toBe("Better than 2% today");
-    expect(standingLine({ ...s, recent: true, better: 70 })).toBe("Better than 70% this past month");
+    const s = { bars: [] };
+    expect(standingLine({ ...s, better: 100 })).toBe("Better than everyone so far");
+    expect(standingLine({ ...s, better: 70 })).toBe("Better than 70% of players");
+    expect(standingLine({ ...s, better: 2 })).toBe("Better than 2% of players");
   });
 });
 
@@ -186,7 +185,7 @@ describe("daily server", () => {
     const five = WORDS.slice(0, 5).map(w => wrote(w));
     expect((await send(five)).result.standing).toBeNull();
     past(3, 300, 3); past(5, 600, 1);
-    expect((await send(five)).result.standing).toMatchObject({ recent: true, better: 75 });
+    expect((await send(five)).result.standing).toMatchObject({ better: 75 });
   });
   it("hands a guest's go to their account, unless the account has had one", async () => {
     const hand = async (player: string, was: string) => (await (await onRequestPost({ env, request: new Request("http://x/api/daily", { method: "POST", body: JSON.stringify({ day, player, was }) }) })).json()) as { result: DailyResult | null };

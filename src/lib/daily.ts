@@ -18,9 +18,9 @@ export interface DailyResult {
   points: number;        // the five words and the bonus added up, 0 to 600
   words: number[];
   bonus: number | null;  // null when the sixth word wasn't written
-  // Against everyone today or, while they're few, everyone in the past month (`recent`). Null until there are enough
+  // Against everyone today or, while they're few, everyone in the past month. Null until there are enough
   // real rounds to compare with. How many there are is never sent.
-  standing: { recent: boolean; better: number; bars: number[] } | null;
+  standing: { better: number; bars: number[] } | null;
 }
 
 export const COUNT = 5;
@@ -126,7 +126,6 @@ export function standingOf(tally: { points: number; n: number }[], points: numbe
 }
 /** The line above the curve. */
 export function standingLine(s: NonNullable<DailyResult["standing"]>): string {
-  if (s.better === 100) return s.recent ? "The best this past month" : "The best so far today";
-  return `Better than ${s.better}% ${s.recent ? "this past month" : "today"}`;
+  return s.better === 100 ? "Better than everyone so far" : `Better than ${s.better}% of players`;
 }
 export const barOf = (points: number) => Math.min(BARS - 1, Math.floor(points * BARS / MAX_POINTS));

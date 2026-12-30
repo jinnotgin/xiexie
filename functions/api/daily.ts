@@ -123,13 +123,12 @@ async function resultFor(env: Env, day: string, player: string): Promise<DailyRe
   const tally = await env.DB.prepare("SELECT points, n FROM tally WHERE day = ?").bind(day).all<{ points: number; n: number }>();
   const min = Number(env.DAILY_MIN_PLAYERS) || MIN_PLAYERS;
   let all = standingOf(tally.results, mine.points);
-  const recent = all.total < min;
-  if (recent) {
+  if (all.total < min) {
     const since = new Date(Date.parse(day) - RECENT_DAYS * 86400000).toISOString().slice(0, 10);
     const month = await env.DB.prepare("SELECT points, SUM(n) AS n FROM tally WHERE day > ? AND day <= ? GROUP BY points").bind(since, day).all<{ points: number; n: number }>();
     all = standingOf(month.results, mine.points);
   }
   const { total, better, bars } = all;
   const { words, bonus, match } = totals(JSON.parse(mine.words));
-  return { day, match, points: mine.points, words, bonus, standing: total >= min ? { recent, better, bars } : null };
+  return { day, match, points: mine.points, words, bonus, standing: total >= min ? { better, bars } : null };
 }
