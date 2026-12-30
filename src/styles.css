@@ -392,8 +392,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .stamp.match.perfect{--on:var(--on-jade)}
 .stamp.match.good{--on:#25253f}
 .secret-tag{display:inline-flex;align-items:center;gap:8px}
-.secret-tag .han,.board em{display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#c62f2a;color:#fff;font-size:1.1rem;font-style:normal;line-height:1}
-/* A page with one thing to say: the secret word, sending, or something went wrong. */
+.secret-tag .han,/* A page with one thing to say: the secret word, sending, or something went wrong. */
 .moment{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 .moment h1{margin:0;font:700 2rem/1.15 Gabarito,Figtree,sans-serif;text-wrap:balance}
 .moment > svg{width:92px;height:92px}
@@ -445,13 +444,6 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .names summary::-webkit-details-marker{display:none}
 .names summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 auto;border:solid;border-width:0 2.2px 2.2px 0;rotate:45deg}
 .names[open] summary::after{margin-top:4px;rotate:225deg}
-.board{list-style:none;margin:12px -16px -16px;padding:0;border-top:1px solid var(--hair);border-radius:0 0 24px 24px;overflow:hidden}
-.board li{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 16px}
-.board li + li{border-top:1px solid var(--hair)}
-.board span{min-width:2ch;color:var(--soft);font-variant-numeric:tabular-nums}
-.board b{flex:1;min-width:0;font-weight:600}
-.board .you{background:color-mix(in srgb,var(--accent) 14%,transparent)}
-.board .apart{border-top:3px double var(--hair)}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:6px 0 0;padding:0;list-style:none;text-align:center;color:var(--soft);font-size:.86rem}
 .week b{display:grid;place-items:center;height:40px;margin-top:2px;border-radius:11px;border:2px dashed color-mix(in srgb,var(--ink) 22%,transparent);color:var(--ink);font-size:1rem;font-variant-numeric:tabular-nums}
 .week .played b{border:none;background:var(--tint)}

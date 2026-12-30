@@ -64,10 +64,11 @@ Progress is saved against the word itself. Changing its level, pinyin or meaning
 ## The daily five
 
 Everyone gets the same five words each day, changing at midnight in Singapore, with one go at each. Writing all five
-without Show me or Skip opens a secret sixth. Results show how close the writing came and where that stands: against
-everyone today once 20 have played, before that against everyone in the past month, and nothing until there are 20 real
-rounds to compare with. Players are anonymous: a made-up name, and an id that is random for a guest or made from the
-account when signed in, so an account gets one go across all its devices. A guest gets one per browser.
+without Show me or Skip opens a secret sixth. The result is a level for that day alone, Primary 1 to 6, or Beyond P6
+with the secret word. How others did is there to open: everyone today once 20 have played, before that everyone in the
+past month, and nothing until there are 20 real rounds. There is no leaderboard and nobody has a name, only an id that is
+random for a guest or made from the account when signed in, so an account gets one go across all its devices. A guest
+gets one per browser.
 
 - **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on Daily until the
   day's five are done, then on Practice. Both count towards the one day streak.

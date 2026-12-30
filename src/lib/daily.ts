@@ -12,17 +12,15 @@ export interface DailyWord { w: string; p: string; e: string }
 export interface Attempt { ink: Ink[]; shown: boolean; skipped: boolean }
 
 export interface Daily { day: string; words: DailyWord[]; bonus: DailyWord }
-export interface BoardRow { rank: number; name: string; points: number; bonus: boolean; you: boolean }
 export interface DailyResult {
   day: string;
-  name: string;
   match: number;         // average of the five, 0 to 100
   points: number;        // the five words and the bonus added up, 0 to 600
   words: number[];
   bonus: number | null;  // null when the sixth word wasn't written
   // Against everyone today or, while they're few, everyone in the past month (`recent`). Null until there are enough
   // real rounds to compare with. How many there are is never sent.
-  standing: { recent: boolean; better: number; rank: number; bars: number[]; top: BoardRow[] } | null;
+  standing: { recent: boolean; better: number; bars: number[] } | null;
 }
 
 export const COUNT = 5;
@@ -99,32 +97,20 @@ export const isInk = (v: unknown): v is Ink =>
 
 /** Where `points` stands among everyone's, given how many people got each score (the player included). */
 export function standingOf(tally: { points: number; n: number }[], points: number) {
-  let total = 0, below = 0, above = 0;
+  let total = 0, below = 0;
   const bars = Array<number>(BARS).fill(0);
   for (const t of tally) {
     total += t.n;
     if (t.points < points) below += t.n;
-    if (t.points > points) above += t.n;
     bars[barOf(t.points)] += t.n;
   }
   const most = Math.max(1, ...bars);
-  return { total, rank: above + 1, better: total > 1 ? Math.floor(100 * below / (total - 1)) : 0, bars: bars.map(n => Math.round(100 * n / most)) };
+  return { total, better: total > 1 ? Math.floor(100 * below / (total - 1)) : 0, bars: bars.map(n => Math.round(100 * n / most)) };
 }
 /** The line under a result. A low standing isn't rubbed in: finishing is what counts then. */
 export function standingLine(s: DailyResult["standing"]): string | null {
   if (!s) return null;
-  if (s.rank === 1) return s.recent ? "Best of the past month" : "Top of the board right now";
+  if (s.better === 100) return s.recent ? "The best this past month" : "The best so far today";
   return s.better >= 20 ? `Better than ${s.better}% ${s.recent ? "this past month" : "today"}` : "All five done, and that counts";
 }
 export const barOf = (points: number) => Math.min(BARS - 1, Math.floor(points * BARS / MAX_POINTS));
-
-const MOODS: [string, string][] = [["Quiet", "静"], ["Lucky", "福"], ["Early", "晨"], ["Misty", "雾"], ["Gentle", "柔"], ["Bright", "明"], ["Swift", "迅"], ["Merry", "乐"], ["Snowy", "雪"], ["Sunny", "晴"], ["Golden", "金"], ["Jade", "玉"], ["Brave", "勇"], ["Clever", "慧"], ["Sleepy", "眠"], ["Starry", "星"]];
-const ANIMALS: [string, string][] = [["Heron", "鹭"], ["Carp", "鲤"], ["Crane", "鹤"], ["Otter", "獭"], ["Swallow", "燕"], ["Deer", "鹿"], ["Tiger", "虎"], ["Rabbit", "兔"], ["Horse", "马"], ["Turtle", "龟"], ["Magpie", "鹊"], ["Panda", "熊猫"], ["Goose", "鹅"], ["Whale", "鲸"], ["Fox", "狐"], ["Owl", "鸮"]];
-/** An anonymous name that always comes out the same for the same player. */
-export function nameOf(player: string): string {
-  let h = 2166136261;
-  for (const c of player) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  h ^= h >>> 15;
-  const [m, mz] = MOODS[h & 15], [a, az] = ANIMALS[(h >>> 4) & 15];
-  return `${m} ${a} ${mz}${az}`;
-}

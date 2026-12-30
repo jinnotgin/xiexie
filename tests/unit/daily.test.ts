@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
@@ -45,22 +45,18 @@ describe("daily rules", () => {
     expect(totals([94, 92, 95, 86, 88, 84])).toEqual({ words: [94, 92, 95, 86, 88], match: 91, bonus: 84, points: 539 });
     expect(totals([94, 92, 95, 86, 88]).bonus).toBeNull();
   });
-  it("ranks against everyone else", () => {
+  it("compares with everyone else", () => {
     const s = standingOf([{ points: 100, n: 3 }, { points: 300, n: 2 }, { points: 500, n: 1 }], 300);
-    expect(s).toMatchObject({ total: 6, rank: 2, better: 60 });
+    expect(s).toMatchObject({ total: 6, better: 60 });
     expect(Math.max(...s.bars)).toBe(100);
   });
   it("doesn't rub in a low standing", () => {
-    const s = { recent: false, bars: [], top: [] };
-    expect(standingLine({ ...s, rank: 1, better: 100 })).toContain("Top");
-    expect(standingLine({ ...s, rank: 4, better: 70 })).toBe("Better than 70% today");
-    expect(standingLine({ ...s, rank: 40, better: 0 })).not.toContain("0%");
-    expect(standingLine({ ...s, recent: true, rank: 4, better: 70 })).not.toContain("today");
+    const s = { recent: false, bars: [] };
+    expect(standingLine({ ...s, better: 100 })).toBe("The best so far today");
+    expect(standingLine({ ...s, better: 70 })).toBe("Better than 70% today");
+    expect(standingLine({ ...s, better: 0 })).not.toContain("0%");
+    expect(standingLine({ ...s, recent: true, better: 70 })).not.toContain("today");
     expect(standingLine(null)).toBeNull();
-  });
-  it("gives a player the same name every time", () => {
-    expect(nameOf("a".repeat(20))).toBe(nameOf("a".repeat(20)));
-    expect(new Set(Array.from({ length: 300 }, (_, i) => nameOf("player" + i))).size).toBeGreaterThan(120);
   });
 });
 
@@ -101,7 +97,7 @@ function database(): Env["DB"] & { raw: DatabaseSync } {
     all: async <T>() => ({ results: raw.prepare(sql).all(...args) as T[] }),
     run: async () => raw.prepare(sql).run(...args),
   });
-  return { raw, prepare, batch: <T>(s: ReturnType<typeof prepare>[]) => Promise.all(s.map(x => x.all<T>())) };
+  return { raw, prepare };
 }
 
 describe("special days", () => {
@@ -173,8 +169,7 @@ describe("daily server", () => {
     await send(WORDS.map(w => wrote(w)), "a".repeat(20));
     await send([...WORDS.slice(0, 4).map(w => wrote(w)), SKIP], "b".repeat(20));
     const { result } = await send(WORDS.slice(0, 5).map(w => wrote(w)));
-    expect(result.standing).toMatchObject({ better: 50, rank: 2 });
-    expect(result.standing!.top.map(r => [r.rank, r.points, r.bonus, r.you])).toEqual([[1, 600, true, false], [2, 500, false, true], [3, 400, false, false]]);
+    expect(result.standing).toMatchObject({ better: 50 });
     expect(JSON.stringify(result)).not.toContain("a".repeat(20));
     expect(JSON.stringify(result)).not.toContain("total");
   });
@@ -184,7 +179,7 @@ describe("daily server", () => {
     const five = WORDS.slice(0, 5).map(w => wrote(w));
     expect((await send(five)).result.standing).toBeNull();
     past(3, 300, 3); past(5, 600, 1);
-    expect((await send(five)).result.standing).toMatchObject({ recent: true, better: 75, rank: 2, top: [] });
+    expect((await send(five)).result.standing).toMatchObject({ recent: true, better: 75 });
   });
   it("hands a guest's go to their account, unless the account has had one", async () => {
     const hand = async (player: string, was: string) => (await (await onRequestPost({ env, request: new Request("http://x/api/daily", { method: "POST", body: JSON.stringify({ day, player, was }) }) })).json()) as { result: DailyResult | null };

@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
-import { COUNT, endOfDaily, nameOf } from "../../lib/daily";
+import { COUNT, endOfDaily } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
@@ -311,7 +311,6 @@ async function signOut() {
         <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
           <header><h2 id="daily-title">Today's five</h2><small>Ends in {{ endsIn }}</small></header>
           <ol class="five" aria-hidden="true"><li v-for="n in COUNT" :key="n" :class="['han', { done: daily.saved.attempts[n - 1] }]">{{ daily.saved.attempts[n - 1] ? "✓" : "" }}</li></ol>
-          <p v-if="!daily.saved.past.length" class="note">Everyone gets the same words, one go each. You'll be <b>{{ nameOf(daily.saved.player) }}</b> on the leaderboard.</p>
           <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? "Carry on" : "Play" }}</button>
         </section>
         <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />

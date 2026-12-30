@@ -10,13 +10,13 @@ import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
 import { closeness } from "../../src/features/practice/lib/relaxed";
 import {
-  COUNT, bonusOpen, dailyKey, isInk, matchOf, nameOf, standingOf, totals, wordScore,
-  type Attempt, type BoardRow, type DailyResult, type DailyWord, type Ink,
+  COUNT, bonusOpen, dailyKey, isInk, matchOf, standingOf, totals, wordScore,
+  type Attempt, type DailyResult, type DailyWord, type Ink,
 } from "../../src/lib/daily";
 
 interface Statement { bind(...v: unknown[]): Statement; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
 export interface Env {
-  DB: { prepare(sql: string): Statement; batch<T>(s: Statement[]): Promise<{ results: T[] }[]> };
+  DB: { prepare(sql: string): Statement };
   /** Decides each day's words. Private, or anyone could work out the secret sixth. Without it there is no daily. */
   DAILY_SEED?: string;
   /** Rounds needed before anyone is compared. */
@@ -27,7 +27,6 @@ export interface Env {
 interface Context { request: Request; env: Env }
 
 const MIN_PLAYERS = 20;
-const TOP = 5;
 const RECENT_DAYS = 30;
 const LATE_MS = 30 * 60000;     // a round begun before midnight can still be sent this long after
 const MAX_BODY = 400_000;
@@ -119,10 +118,7 @@ function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
 async function resultFor(env: Env, day: string, player: string): Promise<DailyResult | null> {
   const mine = await env.DB.prepare("SELECT points, words FROM scores WHERE day = ? AND player = ?").bind(day, player).first<{ points: number; words: string }>();
   if (!mine) return null;
-  const [tally, top] = await env.DB.batch<{ points: number; n: number; player: string; words: string }>([
-    env.DB.prepare("SELECT points, n FROM tally WHERE day = ?").bind(day),
-    env.DB.prepare("SELECT player, points, words FROM scores WHERE day = ? ORDER BY points DESC, at LIMIT ?").bind(day, TOP),
-  ]);
+  const tally = await env.DB.prepare("SELECT points, n FROM tally WHERE day = ?").bind(day).all<{ points: number; n: number }>();
   const min = Number(env.DAILY_MIN_PLAYERS) || MIN_PLAYERS;
   let all = standingOf(tally.results, mine.points);
   const recent = all.total < min;
@@ -131,12 +127,7 @@ async function resultFor(env: Env, day: string, player: string): Promise<DailyRe
     const month = await env.DB.prepare("SELECT points, SUM(n) AS n FROM tally WHERE day > ? AND day <= ? GROUP BY points").bind(since, day).all<{ points: number; n: number }>();
     all = standingOf(month.results, mine.points);
   }
-  const { total, better, rank, bars } = all;
+  const { total, better, bars } = all;
   const { words, bonus, match } = totals(JSON.parse(mine.words));
-  let place = 0, last = -1;
-  const rows = top.results.map((r, i): BoardRow => {
-    if (r.points !== last) { place = i + 1; last = r.points; }   // the same points share a place
-    return { rank: place, name: nameOf(r.player), points: r.points, bonus: JSON.parse(r.words).length > COUNT, you: r.player === player };
-  });
-  return { day, name: nameOf(player), match, points: mine.points, words, bonus, standing: total >= min ? { recent, better, rank, bars, top: recent ? [] : rows } : null };
+  return { day, match, points: mine.points, words, bonus, standing: total >= min ? { recent, better, bars } : null };
 }
