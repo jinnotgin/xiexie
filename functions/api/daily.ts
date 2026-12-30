@@ -9,7 +9,7 @@
    ========================================================= */
 import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
-import { closeness } from "../../src/features/practice/lib/relaxed";
+import { closeness } from "../../src/features/practice/lib/closeness";
 import {
   COUNT, bonusOpen, dailyKey, isInk, matchOf, standingOf, totals, wordScore,
   type Attempt, type DailyResult, type DailyWord, type Ink,

@@ -79,11 +79,12 @@ a{color:inherit;text-underline-offset:3px}
 .view .sun .halo{opacity:.13}
 .view .sun{fill:var(--sun);transition:transform 2.4s cubic-bezier(.3,0,.2,1)}
 /* A part that hasn't got its colour back is a pale wash of it. */
-.view .peaks{--range:var(--peaks);--wash:36%}
-.view .hills{--range:var(--hills);--wash:42%}
-.view .near{--range:var(--near);--wash:42%}
-.view .tint stop{stop-color:var(--range)}
-.view .wash stop{stop-color:color-mix(in srgb,var(--range) var(--wash),var(--sky))}
+.view .ink.peaks{stop-color:color-mix(in srgb,var(--peaks) 36%,var(--sky))}
+.view .ink.hills{stop-color:color-mix(in srgb,var(--hills) 42%,var(--sky))}
+.view .ink.near{stop-color:color-mix(in srgb,var(--near) 42%,var(--sky))}
+.view .tint.peaks{stop-color:var(--peaks)}
+.view .tint.hills{stop-color:var(--hills)}
+.view .tint.near{stop-color:var(--near)}
 .view .whole{-webkit-mask:none;mask:none}
 .view .bare{visibility:hidden}
 .view .water{position:absolute;inset:calc(var(--horizon) - 1px) 0 0;background:linear-gradient(color-mix(in srgb,var(--water-on) 48%,var(--water)),var(--water) 70%)}
@@ -247,9 +248,9 @@ html:has(.modal:not([hidden])){overflow:hidden}
 /* Saving, installing and starting over: one list. */
 .rows{border-radius:20px;background:var(--tint)}
 .rows > :not(:first-child){border-top:1px solid var(--hair)}
-.row{width:100%;min-height:54px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:0 10px;padding:8px 14px;border:none;background:none;text-align:left;font-weight:600}
-.row > .icon{width:24px;height:24px;justify-self:center;color:var(--soft)}
-button.row:active{opacity:.6}
+.list-row{width:100%;min-height:54px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:0 10px;padding:8px 14px;border:none;background:none;text-align:left;font-weight:600}
+.list-row > .icon{width:24px;height:24px;justify-self:center;color:var(--soft)}
+button.list-row:active{opacity:.6}
 .btn.small{min-height:44px;padding:0 14px;font-size:1rem}
 .btn.google.small{gap:8px}
 .sync-card{padding-block:12px}
@@ -284,7 +285,7 @@ button.row:active{opacity:.6}
 /* One row: the way out, how far along the round is, and the count. */
 .topbar{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;min-height:44px}
 .topbar > :is(.quiet,.close){justify-self:start}
-.round{display:flex;flex-direction:row-reverse;align-items:center;gap:14px;color:var(--ink);font-size:1rem;font-weight:700;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.round{position:relative;display:flex;flex-direction:row-reverse;align-items:center;gap:14px;color:var(--ink);font-size:1rem;font-weight:700;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .bar{flex:1;height:10px;border-radius:9px;background:var(--hair);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:9px;background:var(--good);transition:width .4s ease}
 .topbar:has(.mode-switch) .round{grid-row:2;grid-column:1/-1}
@@ -307,6 +308,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .slot{width:48px;height:48px;padding:0;display:grid;place-items:center;border:2px dashed color-mix(in srgb,var(--ink) 34%,transparent);border-radius:14px;background:none;color:var(--ink);font-size:2rem;line-height:1;transition:transform .12s ease-out}
 .slot:active:not(:disabled){transform:scale(.94)}
 .slot.now{border:2.5px solid var(--accent);background:var(--square)}
+.slot.done:enabled{cursor:pointer}
 .slot.done{border:2px solid transparent;background:var(--square);cursor:default}
 /* The same size and place for every word: the box row always shows, and a rare second line of meaning grows up into the gap under the progress bar. */
 .pad-area{width:clamp(164px,min(100%,100svh - 360px),580px);align-self:center}
@@ -330,9 +332,32 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #momo-say.pop{animation:pop .3s ease-out .1s backwards;transform-origin:0 50%}
 @keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:none;opacity:1}}
 .momo-glyph{font-size:1.3rem;line-height:1;margin:0 3px;color:var(--accent)}
+.momo-mark{color:var(--accent);font-weight:700}
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
 .btn-set{display:flex;gap:8px}
-.actions.split{justify-content:space-between}
+.actions.split{container-type:inline-size;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#ink-actions{position:relative;gap:0;border-radius:99px;background:var(--hair);overflow:hidden;flex:none}
+#ink-actions::after{content:"";position:absolute;left:50%;top:13px;bottom:13px;width:1px;background:currentColor;opacity:.18;pointer-events:none}
+#ink-actions:not(:has(button:not(:disabled))){opacity:.45}
+#ink-actions:not(:has(button:not(:disabled))) .quiet:disabled{opacity:1}
+#practice .actions.split .quiet{min-height:48px}
+#practice .actions.split #ink-actions .icon-btn{padding:0;width:54px;font-size:1.2rem;background:none;border-radius:0}
+.actions.split .btn-set:last-child{gap:6px;flex:none}
+#practice .actions.split .btn-set:last-child .quiet{padding:0 14px}
+@container (max-width:360px){
+  .actions.split .btn-set:last-child{gap:5px}
+  #practice .actions.split .btn-set:last-child .quiet{padding:0 11px;font-size:.95rem}
+}
+@container (max-width:325px){
+  #practice .actions.split #ink-actions .icon-btn{width:48px}
+}
+@container (max-width:300px){
+  .actions.split{gap:6px}
+  .actions.split .btn-set:last-child{gap:4px}
+  #practice .actions.split .quiet{min-height:44px}
+  #practice .actions.split #ink-actions .icon-btn{width:44px;min-width:44px;font-size:1.1rem}
+  #practice .actions.split .btn-set:last-child .quiet{padding:0 7px;font-size:.86rem}
+}
 .actions .icon-btn{padding:0;font-size:1.1rem}
 #next-wrap{flex-direction:row-reverse;gap:8px}
 #next{flex:1;max-width:220px;min-height:52px}
@@ -375,8 +400,12 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}   /* for screen readers */
 /* An even grid, so every word has its own space: five to a row, three on phones. */
 .wall{--per:5;width:100%;display:grid;gap:18px;margin:auto 0;padding:14px 0}
-.wall h2{display:flex;align-items:center;gap:8px;margin:0 2px 8px;font-size:1.06rem}
+.wall-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px 8px}
+.wall h2{display:flex;align-items:center;gap:8px;margin:0;font-size:1.06rem}
 .wall h2 span{color:var(--soft)}
+.revise-link{min-height:36px;min-width:0;padding:0 4px;gap:2px;color:var(--accent);font-size:.94rem}
+.revise-link .icon{width:1em;height:1em;transform:scaleX(-1)}
+.revise-link:active{opacity:.65}
 /* Told apart by shape as well as colour. */
 .wall h2 i{width:11px;height:11px;border-radius:50%;border:2.5px solid var(--good)}
 .wall h2 .perfect{background:var(--good)}

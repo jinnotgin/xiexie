@@ -8,6 +8,7 @@ import { LINES, pick } from "../../lib/momo";
 import { PARTS, grownSince, nextPart, partsFor } from "../../lib/world";
 import Landscape from "../../components/Landscape.vue";
 import Momo from "../../components/Momo.vue";
+import Icon from "../../components/Icon.vue";
 import { install } from "../../lib/install";
 import { useProgressStore } from "../../stores/progress";
 import { useSessionStore } from "../../features/practice/stores/session";
@@ -36,7 +37,9 @@ const title = computed(() => {
 // The words under the result they got, best first, so each result is named once instead of on every box
 const ORDER: Grade[] = ["perfect", "good", "ok", "again"];
 const NAMES: Record<Grade, string> = { perfect: "Perfect", good: "Good", ok: "Improving", again: "To retry" };
+const REVISABLE = new Set<Grade>(["ok", "again"]);
 const groups = computed(() => ORDER.map(grade => ({ grade, results: list.value.filter(r => r.grade === grade) })).filter(g => g.results.length));
+const revise = (rs: Result[]) => startSession(rs.map(r => r.word));
 
 // A short note only for words whose strokes differed from the usual order or direction
 function reason(r: Result): string | null {
@@ -84,7 +87,12 @@ onBeforeUnmount(() => burst?.remove());
       <p v-if="!session.counts" class="note" id="sum-sub">Practice only, so your progress stays as it was.</p>
       <div class="wall" id="wall">
         <section v-for="g in groups" :key="g.grade" :aria-labelledby="'got-' + g.grade">
-          <h2 :id="'got-' + g.grade"><i :class="g.grade"></i>{{ NAMES[g.grade] }} <span>{{ g.results.length }}</span></h2>
+          <div class="wall-head">
+            <h2 :id="'got-' + g.grade"><i :class="g.grade"></i>{{ NAMES[g.grade] }} <span>{{ g.results.length }}</span></h2>
+            <button v-if="REVISABLE.has(g.grade)" class="linkish revise-link" :aria-label="`Revise ${NAMES[g.grade].toLowerCase()} words`" @click="revise(g.results)">
+              Revise<Icon name="chevron" />
+            </button>
+          </div>
           <ul>
             <li v-for="r in g.results" :key="r.word.id" :class="{ long: r.word.w.length > 2 }">
               <span class="han">{{ r.word.w }}</span><small>{{ r.word.p }}</small><small v-if="reason(r)">{{ reason(r) }}</small>

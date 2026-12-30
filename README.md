@@ -22,7 +22,7 @@ Many Singaporeans study Chinese for ten years or more but rarely write it after 
 - **Start without an account.** Your progress is saved on your device. You can sign in with Google to sync it across devices.
 
 Built with [Hanzi Writer](https://hanziwriter.org), Vue 3, Pinia, Vue Router and Vite.
-Developed with [Claude Opus 5.5](https://www.anthropic.com/claude-opus-5-5) using [Claude Code](https://claude.com/claude-code).
+Developed with AI agents using Claude Opus 5.5, Claude Opus 5.6, Gemini Neon, and 6.3 Astra.
 
 ## Getting started
 
@@ -32,6 +32,7 @@ npm run dev          # http://localhost:5173
 npm test             # unit tests for spaced repetition, grading, relaxed checking, search and sync
 npm run lint         # ESLint, including the import boundaries between src/app, src/features and shared code
 npm run build        # static site in dist/
+npm run bench        # relaxed-mode accuracy and latency benchmarks (see docs/relaxed-benchmark.md)
 ```
 
 The app has two addresses:
@@ -111,6 +112,16 @@ To turn it on:
 3. Register a web app, copy `.env.example` to `.env.local`, fill in its values and rebuild.
    These config values are public. Access to saved progress is controlled by the Firestore rules.
 
+## On-device handwriting recognition in relaxed mode
+
+Relaxed mode checks handwriting on your device using a **CNN + geometry hybrid** (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`): a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`, 3.81 MB gzipped, running 100% on CPU via an embedded 389-byte WebAssembly SIMD128 kernel with an automatic pure-JS fallback) paired with targeted stroke-geometry fitting and missing-stroke checks.
+
+`src/lib/relaxedModel.ts` fetches and unpacks the model asynchronously after stroke data is ready and precaches it offline via `sw.js`. While the model is still loading, or if loading fails, the checker falls back transparently to the geometry-only matcher.
+
+The CNN is a closed-set classifier covering only Xiexie's fixed 3,502-character set (`src/data/chardata.json.gz`), not arbitrary characters. Adding new characters later requires retraining via `scripts/train-relaxed-cnn.py` or routing those characters to the geometry fallback.
+
+See [docs/relaxed-benchmark.md](docs/relaxed-benchmark.md) for the benchmark suites (`npm run bench`, `npm run bench:unfinished`, `npm run bench:overfit`) and results, and `scripts/train-relaxed-cnn.py` for training and export.
+
 ## Google handwriting recognition in relaxed mode (optional, off by default)
 
 Relaxed mode checks handwriting on your device. You can also enable Google's handwriting recognizer to check
@@ -137,6 +148,7 @@ The conditions for sending handwriting are defined in `src/features/practice/lib
 | Primary levels | 欢乐伙伴 character lists from MOE's [Chinese Language teaching resources](https://www.moe.gov.sg/careers/become-teachers/pri-sec-jc-ci/chinese-language-teaching/useful-information-and-resources) | © Ministry of Education, Singapore; copies in `docs/sources/` for reference only |
 | Pronunciation checks | [Unicode Unihan database](https://www.unicode.org/charts/unihan.html) (`kMandarin`) | [Unicode License](https://www.unicode.org/license.txt) |
 | Stroke data | [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) by Shaunak Kishore, via [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) by David Chanin | [Arphic Public License](https://github.com/skishore/makemeahanzi/blob/master/APL/LICENSE) |
+| Relaxed-mode CNN weights (`src/data/relaxed-cnn.bin.gz`) | Trained via `scripts/train-relaxed-cnn.py` on [CASIA-OLHWDB 1.1](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) (`Pot1.1Train.zip`, C.-L. Liu et al., ICDAR 2011) and Make Me a Hanzi medians | [CASIA academic / non-commercial agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html) (check eligibility before commercial use) |
 | Stroke drawing and checking | [Hanzi Writer](https://hanziwriter.org) 3.7.3 by David Chanin, patched in `src/vendor/` | MIT |
 | App framework | [Vue](https://vuejs.org), [Pinia](https://pinia.vuejs.org), [Vue Router](https://router.vuejs.org), [Vite](https://vite.dev) | MIT |
 | Optional sign-in and sync | [Firebase](https://firebase.google.com) JavaScript SDK | Apache 2.0 |

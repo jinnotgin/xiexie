@@ -7,7 +7,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { COUNT, matchOf, packInk, wordScore, type Ink } from "../../lib/daily";
-import { closeness, type CharMedians } from "../../features/practice/lib/relaxed";
+import { closeness } from "../../features/practice/lib/closeness";
+import type { CharMedians } from "../../features/practice/lib/relaxed";
 import { relaxedChecker } from "../../features/practice/lib/checker";
 import { markInk } from "../../features/practice/lib/mark";
 import { charData } from "../../lib/chardata";

@@ -8,5 +8,5 @@ const onClick = () => install.mode === "prompt" ? promptInstall() : emit("steps"
 </script>
 
 <template>
-  <button v-if="install.mode" class="row" id="install" @click="onClick"><Icon name="install" />Add to your home screen</button>
+  <button v-if="install.mode" class="list-row" id="install" @click="onClick"><Icon name="install" />Add to your home screen</button>
 </template>

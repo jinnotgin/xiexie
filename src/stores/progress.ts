@@ -5,6 +5,7 @@ import { WORDS, wordsIn } from "../data/words";
 import { Store } from "../lib/storage";
 import { loadCharData } from "../lib/chardata";
 import { loadBrushFont } from "../lib/brushFont";
+import { loadRelaxedModel } from "../lib/relaxedModel";
 import { DEFAULT_META, addWritten, applyWritten, dueWords, migrateLevels, nextProgress, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
 import type { Growth } from "../lib/world";
@@ -55,6 +56,7 @@ export const useProgressStore = defineStore("progress", () => {
     // Nothing opens in a stand-in font, but a stuck download can't hold the app back for good.
     await Promise.race([font, new Promise(done => setTimeout(done, FONT_WAIT_MS))]);
     status.value = "ready";
+    void loadRelaxedModel();
   }
 
   /** Replaces the whole profile, so nothing from the old one (like this week's count) lingers. */

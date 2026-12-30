@@ -28,6 +28,7 @@ import MomoLine from "../../features/practice/components/MomoLine.vue";
 import GridSvg from "../../components/GridSvg.vue";
 import HanziStage from "../../components/HanziStage.vue";
 import Icon from "../../components/Icon.vue";
+import WordNav from "../../features/practice/components/WordNav.vue";
 import InkPad from "../../features/practice/components/InkPad.vue";
 
 const learner = useProgressStore();
@@ -65,6 +66,10 @@ const inkWidth = ref(8);
 const charPassed = ref(false);   // also locks the ink pad until the next character replaces it
 const ink = useRelaxedInk({ inkPad, writerSize, relaxed, charPassed, mountId, timers, say: setMomo, shake: shakeStage, pass: passChar });
 const { rivalChar } = ink;
+type Drafts = Map<number, { size: number; strokes: Pt[][] }>;
+const savedInk = new Map<number, Drafts>();
+let drafts: Drafts = new Map();
+const canEdit = computed(() => !charPassed.value && !inkPad.value?.fading && !!inkPad.value?.strokes.length);
 const rivalOpts = computed(() => ({
   width: writerSize.value, height: writerSize.value, padding: Math.round(writerSize.value * 0.07),
   showCharacter: true, showOutline: false,
@@ -134,7 +139,7 @@ function refit() {
     const k = size / writerSize.value;
     const scaled = (inkPad.value?.strokes ?? []).map(st => st.map(([x, y]): Pt => [x * k, y * k]));
     mountWriter({ keepStall: true });
-    if (scaled.length) nextTick(() => inkPad.value?.load(scaled));
+    if (scaled.length) restoreInk(scaled);
     return;
   }
   // Strict: the quiz tracks strokes against the old size, so a character in progress starts over.
@@ -151,12 +156,37 @@ const startLine = () => pick(session.relaxed ? LINES.relaxedStart : LINES.start)
 
 function renderCard() {
   cancelPeek();
+  drafts = savedInk.get(session.idx) ?? new Map();
+  savedInk.delete(session.idx);
   const again = session.beginCard();
+  const result = session.results[session.idx];
+  if (result) {
+    // Completed cards are read-only. Never record a second result on a visit.
+    resetReplay();
+    layoutFinal(stageSize());
+    mountId.value++;
+    phase.value = "done";
+    grade.value = result.grade;
+    skippedWord.value = result.skipped;
+    verdict.value = true;
+    replayHidden.value = false;
+    setMomo("happy", "You've finished this word. Watch it or keep going.");
+    return;
+  }
   phase.value = "writing";
   verdict.value = false;
   resetReplay();
-  setMomo("happy", again ? "This one again. You've seen it, now from memory." : startLine());
+  setMomo("happy", drafts.size ? "Carry on where you left off." : again ? "This one again. You've seen it, now from memory." : startLine());
   mountWriter();
+}
+
+function restoreInk(strokes: Pt[][]) {
+  const id = mountId.value;
+  nextTick(() => {
+    if (id !== mountId.value || !inkPad.value) return;
+    inkPad.value.load(strokes);
+    ink.onInkEnd();
+  });
 }
 
 /** Mounts a fresh writer (and ink pad) for the current character at the current size. */
@@ -177,6 +207,13 @@ function mountWriter({ keepStall = false } = {}) {
   };
   writer = null;
   mountId.value++;
+  const index = session.cur!.ci;
+  const draft = drafts.get(index);
+  if (relaxed.value && draft) {
+    drafts.delete(index);
+    const k = size / draft.size;
+    restoreInk(draft.strokes.map(st => st.map(([x, y]): Pt => [x * k, y * k])));
+  }
 }
 
 function onWriterReady(w: Writer) {
@@ -229,6 +266,8 @@ function passChar(clean = true) {
 /** Switches this round's mode. A character in progress starts over in the new mode; finished ones stay. */
 function setMode(v: boolean) {
   if (session.relaxed === v) return;
+  drafts.clear();
+  savedInk.clear();
   session.relaxed = v;
   const c = session.cur;
   if (!c || c.done || phase.value !== "writing" || charPassed.value) return;   // takes effect from the next character
@@ -239,15 +278,18 @@ function setMode(v: boolean) {
   mountWriter();
 }
 
-/** Tapping an empty box writes that character first. Strokes on the one in progress are dropped; it waits its turn. */
+/** Relaxed slots double as back navigation. Keep drafts by position, including repeated characters. */
 function pickChar(i: number) {
   const c = session.cur;
-  if (!c || c.done || c.filled[i] || i === c.ci || phase.value !== "writing" || charPassed.value) return;
-  if (relaxed.value) ink.clear();   // dropping a failed attempt still counts as starting it over
+  if (!c || c.done || (c.filled[i] && !relaxed.value) || i === c.ci || phase.value !== "writing" || charPassed.value) return;
+  if (relaxed.value) {
+    if (canEdit.value) drafts.set(c.ci, { size: writerSize.value, strokes: inkPad.value!.strokes });
+    c.filled[i] = false;
+  }
   safely(() => writer?.cancelQuiz());
   cancelPeek();
   c.ci = i;
-  setMomo("happy", "Okay, this one first.");
+  setMomo("happy", drafts.has(i) ? "Carry on where you left off." : "Okay, this one first.");
   mountWriter();
 }
 
@@ -282,7 +324,7 @@ async function finishWord(skipped = false) {
     mode: relaxed.value ? "relaxed" : "strict",
     counts_progress: session.counts,
   });
-  // Skipping leaves saved progress and the streak alone; the word just comes round again.
+  // Skipping leaves saved progress and the streak alone.
   if (session.counts && !skipped) await learner.record(c.word, g);
   if (!timers.alive()) return;
 
@@ -301,7 +343,8 @@ async function finishWord(skipped = false) {
     order: `Correct! Only the stroke order in ${chars} was different.`,
     backwards: `Correct! A stroke in ${chars} went the other way.`,
   }[kind];
-  setMomo(g === "perfect" ? "wow" : g === "again" && !skipped ? "hmm" : "happy", noteLine || pick(skipped ? LINES.skipped : secondGo && g !== "again" ? LINES.recovered : LINES[g]), { tone: "nudge" });
+  if (skipped) setMomo("happy", "Here's the word. Watch it written or move on.", { tone: "nudge" });
+  else setMomo(g === "perfect" ? "wow" : g === "again" ? "hmm" : "happy", noteLine || pick(secondGo && g !== "again" ? LINES.recovered : LINES[g]), { tone: "nudge" });
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !relaxed.value;
   await nextTick();
@@ -342,6 +385,20 @@ function guardTap(e: MouseEvent) {
   if (e.detail && performance.now() < ignoreTapUntil) e.stopPropagation();
 }
 
+function jumpWord(i: number) {
+  if (i === session.idx || i < 0 || i >= session.queue.length) return;
+  if (phase.value === "writing") {
+    if (!cur.value || cur.value.done || charPassed.value) return;
+    if (canEdit.value) drafts.set(cur.value.ci, { size: writerSize.value, strokes: inkPad.value!.strokes });
+    if (drafts.size) savedInk.set(session.idx, drafts);
+  }
+  burst?.remove();
+  ink.reset();
+  charPassed.value = false;
+  session.idx = i;
+  renderCard();
+}
+
 function next() {
   burst?.remove();
   ignoreTapUntil = performance.now() + 400;
@@ -358,12 +415,14 @@ function hint() {
   const c = session.cur;
   if (!writer || !c || c.done || charPassed.value) return;
   // Hint: trace just the next stroke to write, once, then it fades.
-  const q = quizProgress(writer);
-  if (!q?.active || q.next >= q.strokes) return;
+  const q = relaxed.value ? null : quizProgress(writer);
+  const next = relaxed.value ? ink.nextHint() : q?.active && q.next < q.strokes ? q.next : -1;
+  if (next < 0) return;
+  ink.stopNudge();
   c.hints++;
   track("practice_hint_requested", { hint_count: c.hints });
   setMomo("happy", "Watch where it starts, and which way it goes.");
-  safely(() => writer?.highlightStroke(q.next));
+  safely(() => writer?.highlightStroke(next));
 }
 
 function showMe() {
@@ -385,6 +444,7 @@ function showMe() {
 
 function skip() {
   if (!session.cur || session.cur.done || charPassed.value) return;
+  ink.reset();
   track("practice_word_skipped");
   finishWord(true);
 }
@@ -400,7 +460,7 @@ function quit() {
 }
 
 useKeydown(e => {
-  if (e.defaultPrevented || e.target instanceof HTMLButtonElement) return;
+  if (document.querySelector("dialog[open]") || e.defaultPrevented || e.target instanceof HTMLButtonElement) return;
   if (e.key === "Enter" && phase.value === "done") { e.preventDefault(); next(); }
 });
 
@@ -412,7 +472,10 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
   <section id="practice">
     <div class="topbar">
       <button class="close" id="quit" aria-label="End session" @click="quit"><Icon name="close" /></button>
-      <div class="round" :hidden="session.total < 2"><span>{{ counter }}</span><div class="bar" id="dots" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div></div>
+      <div class="round" :hidden="session.total < 2">
+        <WordNav v-if="session.relaxed && session.total > 1" :disabled="phase === 'writing' && (charPassed || !!cur?.done)" @jump="jumpWord" />
+        <span>{{ counter }}</span>
+        <div class="bar" id="dots" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div></div>
       <div v-if="!session.counts" class="seg mode-switch" id="mode-switch" role="group" aria-label="Writing mode for this round">
         <button id="round-strict" :aria-pressed="!session.relaxed" @click="setMode(false)">Stroke by stroke</button>
         <button id="round-relaxed" :aria-pressed="session.relaxed" @click="setMode(true)">Relaxed</button>
@@ -424,8 +487,8 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
         <p class="prompt-en" id="p-en">{{ cur?.word.e }}</p>
       </div>
       <div class="slots" id="slots" role="group" aria-label="Characters in this word">
-        <template v-if="cur"><button v-for="(ch, i) in [...cur.word.w]" :key="i" :class="slotClass(i)" :disabled="cur.filled[i]" :aria-current="i === cur.ci && !cur.done ? 'step' : undefined"
-          :aria-label="cur.filled[i] ? `${ch}, written` : `Write character ${i + 1}`" @click="pickChar(i)">{{ cur.filled[i] ? ch : "" }}</button></template>
+        <template v-if="cur"><button v-for="(ch, i) in [...cur.word.w]" :key="i" :class="slotClass(i)" :disabled="cur.done || charPassed || (cur.filled[i] && !relaxed)" :aria-current="i === cur.ci && !cur.done ? 'step' : undefined"
+          :aria-label="cur.filled[i] ? relaxed && !cur.done ? `Rewrite ${ch}` : `${ch}, written` : `Write character ${i + 1}`" @click="pickChar(i)">{{ cur.filled[i] ? ch : "" }}</button></template>
       </div>
       <div ref="padArea" class="pad-area">
         <div :class="['stage', { replaying: replayBusy }]" id="stage" ref="stageEl" :style="stageBox ? { width: stageBox + 'px', height: stageBox + 'px' } : undefined">
@@ -439,7 +502,7 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
               <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
                 :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
             </div>
-            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Later" : STAMPS[grade].label }}</small></span>
+            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Skipped" : STAMPS[grade].label }}</small></span>
           </template>
           <Transition name="rival">
             <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">
@@ -451,13 +514,13 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
       <div :class="['says', verdict && ['verdict', grade]]"><MomoLine v-if="momo.text" :line="momo" /></div>
       <div class="actions" id="actions" @click.capture="guardTap" :class="{ split: relaxed }" :hidden="phase === 'done'">
         <div v-if="relaxed" class="btn-set" id="ink-actions">
-          <button class="quiet icon-btn" id="undo" aria-label="Undo" title="Undo" @click="ink.undo"><Icon name="undo" /></button>
-          <button class="quiet icon-btn" id="clear" aria-label="Clear" title="Clear" @click="ink.clear"><Icon name="clear" /></button>
+          <button class="quiet icon-btn" id="undo" :disabled="!canEdit" aria-label="Undo" title="Undo" @click="ink.undo"><Icon name="undo" /></button>
+          <button class="quiet icon-btn" id="clear" :disabled="!canEdit" aria-label="Clear" title="Clear" @click="ink.clear"><Icon name="clear" /></button>
         </div>
         <div class="btn-set">
-          <button v-if="!relaxed" class="quiet" id="hint" @click="hint">Hint</button>
-          <button class="quiet" id="showme" @click="showMe">Show me</button>
-          <button class="quiet" id="skip" @click="skip">Skip</button>
+          <button :disabled="charPassed || !!inkPad?.fading" class="quiet" id="hint" @click="hint">Hint</button>
+          <button :disabled="charPassed || !!inkPad?.fading" class="quiet" id="showme" @click="showMe">Show me</button>
+          <button class="quiet" id="skip" :disabled="charPassed" @click="skip">Skip</button>
         </div>
       </div>
       <div class="actions" id="next-wrap" :hidden="phase !== 'done'">

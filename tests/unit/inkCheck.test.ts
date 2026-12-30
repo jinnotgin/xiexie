@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assessInk, judgeInk, type Assessment } from "../../src/features/practice/lib/inkCheck";
 import { countsAs } from "../../src/features/practice/lib/mark";
+import { assessInk, judgeIdle, judgeInk, type Assessment } from "../../src/features/practice/lib/inkCheck";
 import type { Pt, Verdict } from "../../src/features/practice/lib/relaxed";
 
 const verdict = (v: Partial<Verdict> = {}): Verdict => ({
@@ -89,5 +89,32 @@ describe("countsAs, marking a character handed in once", () => {
   it("doesn't for unfinished ink", () => {
     expect(countsAs(handed({ score: 0.12 }, { fullMiss: false }), null, "太")).toBe(false);
     expect(countsAs(handed({ score: 0.12, incomplete: true }), null, "太")).toBe(false);
+  });
+});
+
+describe("judgeIdle", () => {
+  it("names a shorter look-alike without clearing when Google and the checker agree", () => {
+    const a = assessment({ fullCount: false, v: verdict({ best: "大", bestScore: 0.11 }) });
+    expect(judgeIdle(a, ["大", "太"], "太", true, 3)).toEqual({ kind: "rival", char: "大", clear: false });
+  });
+
+  it("names a shorter look-alike locally when it is a strong finished match", () => {
+    const a = assessment({ fullCount: false, v: verdict({ best: "次", bestScore: 0.06 }) });
+    expect(judgeIdle(a, null, "资", true, 6)).toEqual({ kind: "rival", char: "次", clear: false });
+  });
+
+  it("clears when the learner stopped on a full-count wrong character", () => {
+    const a = assessment({ fullCount: true, v: verdict({ best: "犬", bestScore: 0.06 }) });
+    expect(judgeIdle(a, null, "太", true, 4)).toEqual({ kind: "rival", char: "犬", clear: true });
+  });
+
+  it("does not nag on a lone first stroke of a multi-stroke character", () => {
+    const a = assessment({ fullCount: false, v: verdict({ best: "一", bestScore: 0.03 }) });
+    expect(judgeIdle(a, ["一"], "太", true, 1)).toEqual({ kind: "wait" });
+  });
+
+  it("does not pass a stroke-short attempt via Google autocorrect", () => {
+    const a = assessment({ fullCount: false, fullMiss: false, v: verdict({ ok: false, best: "大", bestScore: 0.12 }) });
+    expect(judgeIdle(a, ["太"], "太", false, 3)).toEqual({ kind: "wait" });
   });
 });
