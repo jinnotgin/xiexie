@@ -22,7 +22,7 @@ Many Singaporeans study Chinese for ten years or more but rarely write it after 
 - **Start without an account.** Your progress is saved on your device. You can sign in with Google to sync it across devices.
 
 Built with [Hanzi Writer](https://hanziwriter.org), Vue 3, Pinia, Vue Router and Vite.
-Developed with AI agents using Claude Opus 5.5, Claude Opus 5.6, Gemini Neon, 6.3, and Astra.
+Developed with AI agents using Claude Opus 5.5, Claude Opus 5.6, Gemini Neon, and 6.3 Astra.
 
 ## Getting started
 
