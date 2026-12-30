@@ -124,7 +124,7 @@ export function standingOf(tally: { points: number; n: number }[], points: numbe
   const most = Math.max(1, ...bars);
   return { total, better: total > 1 ? Math.floor(100 * below / (total - 1)) : 0, bars: bars.map(n => Math.round(100 * n / most)) };
 }
-/** The curve in words, for screen readers. A low standing isn't spelled out. */
+/** The line above the curve. A low standing isn't put into words. */
 export function standingLine(s: DailyResult["standing"]): string | null {
   if (!s) return null;
   if (s.better === 100) return s.recent ? "The best this past month" : "The best so far today";
