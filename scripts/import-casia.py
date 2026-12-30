@@ -44,15 +44,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, default=CACHE / "Pot1.1Test.zip")
     parser.add_argument("--per-writer", type=int, default=17)
+    parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--output", type=Path, default=CACHE / "casia-test.jsonl")
     args = parser.parse_args()
     if args.per_writer < 1:
         parser.error("--per-writer must be positive")
+    if args.offset < 0:
+        parser.error("--offset must be non-negative")
     with gzip.open("src/data/chardata.json.gz") as f:
         known = set(json.load(f))
-    CACHE.mkdir(parents=True, exist_ok=True)
-    dest = CACHE / "casia-test.jsonl"
+    dest = args.output
+    dest.parent.mkdir(parents=True, exist_ok=True)
     seen = set()
-    with zipfile.ZipFile(args.archive) as archive, tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+    with zipfile.ZipFile(args.archive) as archive, tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         files = sorted(n for n in archive.namelist() if n.lower().endswith(".pot"))
         if not files:
             raise ValueError("No POT files")
@@ -62,9 +66,9 @@ def main():
                 writer = Path(name).stem
                 pool = list(records(archive.read(name), known))
                 random.Random(writer).shuffle(pool)
-                if len(pool) < args.per_writer:
+                if len(pool) < args.offset + args.per_writer:
                     raise ValueError(f"Only {len(pool)} supported samples in {name}")
-                for char, offset, count, payload in pool[:args.per_writer]:
+                for char, offset, count, payload in pool[args.offset:args.offset + args.per_writer]:
                     seen.add(char)
                     row = dict(target=char, accept=True, group="CASIA-1.1-test",
                                sample=f"{writer}@{offset}", ink=strokes(payload, count))

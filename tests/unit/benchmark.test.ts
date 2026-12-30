@@ -123,3 +123,75 @@ it("exits cleanly when an explicit --buckets file is missing", () => {
     expect(result.stderr).not.toContain("Error:");
   });
 });
+
+it("cuts real writing short with --unfinished, expecting every cut to be rejected and skipping diagnostic buckets", () => {
+  withTempDir(dir => {
+    const inputPath = join(dir, "samples.jsonl");
+    const bucketsPath = join(dir, "buckets.json");
+    const rows = [
+      { target: "大", accept: true, group: "raw", sample: "s1", ink: screenInk("大") },  // 3 strokes: one cut
+      { target: "国", accept: true, group: "raw", sample: "s2", ink: screenInk("国") },  // 8 strokes: both cuts
+      { target: "人", accept: true, group: "raw", sample: "s3", ink: screenInk("人") },  // 2 strokes: too short to cut
+      { target: "国", accept: true, group: "raw", sample: "s4", ink: screenInk("国") },
+    ];
+    writeFileSync(inputPath, rows.map(r => JSON.stringify(r)).join("\n") + "\n");
+    writeFileSync(bucketsPath, JSON.stringify({
+      order: ["neat", "casual", "messy"], diagnostic: ["messy"],
+      samples: { s1: "casual", s2: "neat", s3: "neat", s4: "messy" },
+    }));
+    const args = ["--experimental-strip-types", "scripts/bench-relaxed.mjs", "--unfinished"];
+    const res = spawnSync(process.execPath, [...args, "--input", inputPath, "--buckets", bucketsPath, "--json"], { encoding: "utf8" });
+    expect(res.status).toBe(0);
+    const out = JSON.parse(res.stdout) as { summary: { group: string; expected: string; total: number }[] };
+    expect(out.summary.map(r => [r.group, r.expected, r.total])).toEqual([
+      ["neat -1 stroke", "reject", 1], ["neat -2 strokes", "reject", 1], ["casual -1 stroke", "reject", 1],
+    ]);
+
+    const mixed = spawnSync(process.execPath, [...args, "--synthetic"], { encoding: "utf8" });
+    expect(mixed.status).toBe(1);
+    expect(mixed.stderr).toContain("--unfinished");
+  });
+});
+
+it("runs bench:overfit synthetic-only, rejects overlapping CASIA samples, and reports gaps on disjoint splits", () => {
+  withTempDir(dir => {
+    const baseArgs = ["--experimental-strip-types", "scripts/bench-overfit.mjs"];
+    const syn = spawnSync(process.execPath, [...baseArgs, "--synthetic-only", "--count", "4", "--json"], { encoding: "utf8" });
+    expect(syn.status).toBe(0);
+    const synOut = JSON.parse(syn.stdout) as { synthetic: { group: string }[]; casia: unknown; passed: boolean };
+    expect(synOut.synthetic.map(r => r.group)).toEqual([
+      "disjoint-usual", "disjoint-mixed", "disjoint-joined", "disjoint-unfinished", "disjoint-wrong",
+    ]);
+    expect(synOut.casia).toBeNull();
+    expect(synOut.passed).toBe(true);
+
+    const seenPath = join(dir, "seen.jsonl");
+    const holdoutOverlapPath = join(dir, "holdout-overlap.jsonl");
+    const holdoutDisjointPath = join(dir, "holdout-disjoint.jsonl");
+    const row1 = { target: "大", accept: true, group: "CASIA", sample: "s1", ink: screenInk("大") };
+    const row2 = { target: "国", accept: true, group: "CASIA", sample: "s2", ink: screenInk("国") };
+    writeFileSync(seenPath, JSON.stringify(row1) + "\n");
+    writeFileSync(holdoutOverlapPath, JSON.stringify(row1) + "\n");
+    writeFileSync(holdoutDisjointPath, JSON.stringify(row2) + "\n");
+
+    const overlap = spawnSync(process.execPath, [
+      ...baseArgs, "--count", "4", "--seen", seenPath, "--holdout", holdoutOverlapPath, "--json",
+    ], { encoding: "utf8" });
+    expect(overlap.status).toBe(1);
+    expect(overlap.stderr.toLowerCase()).toContain("overlap");
+
+    const disjoint = spawnSync(process.execPath, [
+      ...baseArgs, "--count", "4", "--seen", seenPath, "--holdout", holdoutDisjointPath, "--json",
+    ], { encoding: "utf8" });
+    expect(disjoint.status).toBe(0);
+    const disjointOut = JSON.parse(disjoint.stdout) as {
+      casia: { overlap: number; accGap: number; top1Gap: number; unfGap: number };
+      passed: boolean;
+    };
+    expect(disjointOut.casia.overlap).toBe(0);
+    expect(typeof disjointOut.casia.accGap).toBe("number");
+    expect(typeof disjointOut.casia.top1Gap).toBe("number");
+    expect(typeof disjointOut.casia.unfGap).toBe("number");
+    expect(disjointOut.passed).toBe(true);
+  });
+});

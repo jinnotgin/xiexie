@@ -10,8 +10,10 @@
     "bench": "node --experimental-strip-types scripts/bench-relaxed.mjs",
     "bench:all": "node --experimental-strip-types scripts/bench-relaxed.mjs --all",
     "bench:synthetic": "node --experimental-strip-types scripts/bench-relaxed.mjs --synthetic",
+    "bench:unfinished": "node --experimental-strip-types scripts/bench-relaxed.mjs --unfinished",
     "bench:casia": "node --experimental-strip-types scripts/bench-relaxed.mjs --casia",
     "bench:casia:all": "node --experimental-strip-types scripts/bench-relaxed.mjs --casia --all",
+    "bench:overfit": "node --experimental-strip-types scripts/bench-overfit.mjs",
     "test": "vitest run",
     "lint": "eslint ."
   },
