@@ -45,6 +45,6 @@ onMounted(() => { daily.load(true); });
     <button class="btn primary big" id="share" @click="share"><Icon name="share" />{{ copied ? "Copied" : "Share my result" }}</button>
   </section>
   <section v-if="s" class="card" id="daily-board">
-    <details class="names" open><summary>How did others do?</summary><p class="better">{{ standingLine(s) }}</p><DailyStanding :result="r" /></details>
+    <details class="names" open><summary>How you compare</summary><p class="better">{{ standingLine(s) }}</p><DailyStanding :result="r" /></details>
   </section>
 </template>
