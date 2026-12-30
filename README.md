@@ -59,7 +59,6 @@ For example, it includes 下雨 and 伞, so you can practise both characters in 
 When editing the bank, assign each word to the highest level of any character in it.
 A character's level is the year it first appears in the syllabus, whether as a 识读字 (for reading) or 识写字 (for writing).
 The script used to generate the bank is not included in this repo, so make corrections directly in `words.json`.
-After adding words with new characters, run `node scripts/brush-font.mjs`, which puts them in the brush font the app carries.
 Progress is saved against the word itself. Changing its level, pinyin or meaning preserves existing progress.
 
 ## The daily five

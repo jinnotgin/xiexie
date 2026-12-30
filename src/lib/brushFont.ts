@@ -1,4 +1,4 @@
-// Ma Shan Zheng, the brush font behind `.han`, as one file with every character the app shows (scripts/brush-font.mjs).
+// Ma Shan Zheng, the brush font behind `.han`, whole and in one file, so any word can be drawn.
 import fontUrl from "../assets/ma-shan-zheng.woff2?url";
 import { fetchHosted } from "./hosted";
 
