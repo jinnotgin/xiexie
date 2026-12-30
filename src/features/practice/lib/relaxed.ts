@@ -11,13 +11,16 @@
    with its strokes matched one to one to the reference's, put in
    that order and turned to run that way. A second measure, how much
    ink runs which way in each part of the character, ignores order
-   altogether.
+   altogether. For the finalists, an order-free oriented Chamfer
+   distance between inked point clouds penalises missing or extra
+   strokes that path warping can gloss over.
 
    A check runs in three steps:
    1. Sweep every character cheaply and keep a shortlist.
    2. Fit the shortlist, then nudge the ink (shift, stretch, slant)
       towards each of the best and fit again, so everyday slant and
-      proportions cost little. Bigger nudges cost more.
+      proportions cost little. Bigger nudges cost more. Finalists are
+      then scored with the oriented Chamfer distance added.
    3. The ink passes when the target fits it better than (or nearly
       as well as) every other character, and none of the target's
       strokes looks unwritten (so it waits for the last stroke).
@@ -47,15 +50,19 @@ const BAND_COARSE = 0.25;
 const SHORT_PATH = 20, SHORT_DIR = 16, SHORT_UNDIRECTED = 12;
 const FINALISTS = 14;
 // What a pair of aligned points costs, besides the distance between them.
-const ANGLE_WEIGHT = 0.18;    // per radian between their headings
+const COS_WEIGHT = 0.4;       // per (1 - cos theta) between headings: gentler on slant, sharper on reversals
 const OFFSET_WEIGHT = 0.5;    // per unit between their offsets from the path around them (local shape)
 const AIR_LENGTH = 0.4;       // jumps are shortened to this: where the pen flies matters less than what it draws
 const AIR_AIR = 0.5;          // both in the air: only this much of the distance counts
 const AIR_OVER_INK = 0.12;    // the ink jumps where the reference draws: something may be missing
 const INK_OVER_AIR = 0.024;   // the ink draws where the reference jumps: just a joined-up stroke
-const DIR_WEIGHT = 0.14;      // the direction maps' share of the score
+const DIR_WEIGHT = 0.18;      // the direction maps' share of the score
+const REORDER_PENALTY = 0.004; // tiny nudge against scrambling strokes to fit a wrong look-alike
+const CLOUD_POINTS = 48;       // inked points sampled for order-free oriented Chamfer distance
+const CHAMFER_WEIGHT = 0.35;   // Chamfer distance's share of the finalist score
+const CHAMFER_HEADING = 0.14;  // heading mismatch weight inside Chamfer point matching
 // Acceptance, calibrated on CASIA handwriting and simulated writing (docs/relaxed-benchmark.md).
-const SCORE_SCALE = 0.73; // brings the raw cost onto the scale the limits here and in inkCheck.ts use
+const SCORE_SCALE = 0.568; // brings the raw cost onto the scale the limits here and in inkCheck.ts use
 const MAX_SCORE = 0.15;   // beyond this the ink is a different shape altogether
 const NEAR_BEST = 1.03;   // the target may trail the best fit by this factor...
 const NEAR_RANK = 3;      // ...if it is still among the top few
@@ -65,17 +72,20 @@ const CLEAN_MARGIN = 1.1; // ...and the nearest look-alike fits this much worse
 const EXACT = 0.01;       // a (raw) fit this close is the reference itself: ratios between fits mean nothing
 const FINISHED_FIT = 0.9; // for looksFinished: a stroke-short fit beating the whole by this much means unfinished
 
-/** A resampled path: position, heading, offset from the path around it, and the stroke it belongs to (-1 = pen in the air). */
-interface Path { x: Float32Array; y: Float32Array; a: Float32Array; ox: Float32Array; oy: Float32Array; s: Int16Array }
+/** A resampled path: position, unit heading, offset from the path around it, and the stroke it belongs to (-1 = pen in the air). */
+interface Path { x: Float32Array; y: Float32Array; ux: Float32Array; uy: Float32Array; ox: Float32Array; oy: Float32Array; s: Int16Array }
 
 /** A stroke at a few evenly spaced points, with its unit heading at each. */
 interface Sampled { x: Float32Array; y: Float32Array; ux: Float32Array; uy: Float32Array }
+
+/** Evenly spaced inked points (no air jumps) with smoothed unit headings for order-free Chamfer matching. */
+interface Cloud { x: Float32Array; y: Float32Array; ux: Float32Array; uy: Float32Array }
 
 /** How much ink runs in each of 8 directions (and 4, ignoring which way round) in each part of the character. Unit length. */
 interface DirMap { d8: Float32Array; d4: Float32Array }
 
 /** Everything the fits need to know about a set of normalised strokes. */
-interface Shape { strokes: Pt[][]; samples: Sampled[]; path: Path; dirs: DirMap }
+interface Shape { strokes: Pt[][]; samples: Sampled[]; path: Path; dirs: DirMap; cloud: Cloud }
 
 const dist = (p: Pt, q: Pt) => Math.hypot(q[0] - p[0], q[1] - p[1]);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -150,24 +160,25 @@ function toPath(strokes: Pt[][], n: number): Path {
     last = st[st.length - 1];
   });
   const f = () => new Float32Array(n);
-  const out: Path = { x: f(), y: f(), a: f(), ox: f(), oy: f(), s: new Int16Array(n) };
+  const out: Path = { x: f(), y: f(), ux: f(), uy: f(), ox: f(), oy: f(), s: new Int16Array(n) };
   if (!segs.length) return out;
-  const { x, y, a, s } = out;
+  const { x, y, ux, uy, s } = out;
   for (let k = 0, j = 0; k < n; k++) {
     const d = cum * k / (n - 1);
     while (j < segs.length - 1 && segs[j].to < d) j++;
     const { p, q, from, to } = segs[j], r = (d - from) / ((to - from) || 1);
     x[k] = p[0] + (q[0] - p[0]) * r;
     y[k] = p[1] + (q[1] - p[1]) * r;
-    a[k] = Math.atan2(q[1] - p[1], q[0] - p[0]);
+    const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+    if (len > 1e-9) { ux[k] = dx / len; uy[k] = dy / len; } else { ux[k] = 1; uy[k] = 0; }
     s[k] = segs[j].s;
   }
   const w = Math.max(2, Math.round(n * 0.1));
   for (let k = 0; k < n; k++) {
     // Heading over the neighbouring points of the same stroke, so jitter doesn't sway it.
     const prev = k > 0 && s[k - 1] === s[k] ? k - 1 : k, next = k < n - 1 && s[k + 1] === s[k] ? k + 1 : k;
-    const dx = x[next] - x[prev], dy = y[next] - y[prev];
-    if (dx * dx + dy * dy > 1e-10) a[k] = Math.atan2(dy, dx);
+    const dx = x[next] - x[prev], dy = y[next] - y[prev], len = Math.hypot(dx, dy);
+    if (len > 1e-5) { ux[k] = dx / len; uy[k] = dy / len; }
     const lo = Math.max(0, k - w), hi = Math.min(n - 1, k + w);
     let mx = 0, my = 0;
     for (let t = lo; t <= hi; t++) { mx += x[t]; my += y[t]; }
@@ -230,8 +241,67 @@ function sampleStroke(st: Pt[]): Sampled {
   return out;
 }
 
+/** Samples inked segments uniformly (skipping air jumps) with within-stroke smoothed unit tangents. */
+function inkCloud(strokes: Pt[][]): Cloud {
+  const segs: { x0: number; y0: number; x1: number; y1: number; si: number; d0: number; d1: number }[] = [];
+  let cum = 0;
+  strokes.forEach((st, si) => {
+    if (st.length === 1) {
+      segs.push({ x0: st[0][0], y0: st[0][1], x1: st[0][0], y1: st[0][1], si, d0: cum, d1: cum + 1e-4 });
+      cum += 1e-4;
+      return;
+    }
+    for (let i = 1; i < st.length; i++) {
+      const len = dist(st[i - 1], st[i]);
+      if (len > 1e-9) {
+        segs.push({ x0: st[i - 1][0], y0: st[i - 1][1], x1: st[i][0], y1: st[i][1], si, d0: cum, d1: cum + len });
+        cum += len;
+      }
+    }
+  });
+  const f = () => new Float32Array(CLOUD_POINTS);
+  const sArr = new Int16Array(CLOUD_POINTS), out: Cloud = { x: f(), y: f(), ux: f(), uy: f() };
+  if (!segs.length) return out;
+  for (let k = 0, j = 0; k < CLOUD_POINTS; k++) {
+    const d = cum * (k + 0.5) / CLOUD_POINTS;
+    while (j < segs.length - 1 && segs[j].d1 < d) j++;
+    const g = segs[j], r = (d - g.d0) / ((g.d1 - g.d0) || 1);
+    out.x[k] = g.x0 + (g.x1 - g.x0) * r;
+    out.y[k] = g.y0 + (g.y1 - g.y0) * r;
+    sArr[k] = g.si;
+    const dx = g.x1 - g.x0, dy = g.y1 - g.y0, len = Math.hypot(dx, dy);
+    if (len > 1e-9) { out.ux[k] = dx / len; out.uy[k] = dy / len; } else { out.ux[k] = 1; out.uy[k] = 0; }
+  }
+  for (let k = 0; k < CLOUD_POINTS; k++) {
+    const prev = k > 0 && sArr[k - 1] === sArr[k] ? k - 1 : k;
+    const next = k < CLOUD_POINTS - 1 && sArr[k + 1] === sArr[k] ? k + 1 : k;
+    const dx = out.x[next] - out.x[prev], dy = out.y[next] - out.y[prev], len = Math.hypot(dx, dy);
+    if (len > 1e-6) { out.ux[k] = dx / len; out.uy[k] = dy / len; }
+  }
+  return out;
+}
+
+/** Symmetric mean nearest-neighbour distance between two oriented ink clouds. */
+function inkChamfer(a: Cloud, b: Cloud): number {
+  const half = (P: Cloud, Q: Cloud) => {
+    let sum = 0;
+    for (let i = 0; i < CLOUD_POINTS; i++) {
+      const px = P.x[i], py = P.y[i], pux = P.ux[i], puy = P.uy[i];
+      let best = Infinity;
+      for (let j = 0; j < CLOUD_POINTS; j++) {
+        const dx = px - Q.x[j], dy = py - Q.y[j];
+        const c = Math.sqrt(dx * dx + dy * dy) + CHAMFER_HEADING * (1 - (pux * Q.ux[j] + puy * Q.uy[j]));
+        if (c < best) best = c;
+      }
+      sum += best;
+    }
+    return sum / CLOUD_POINTS;
+  };
+  return 0.5 * (half(a, b) + half(b, a));
+}
+
 const shapeOf = (strokes: Pt[][]): Shape =>
-  ({ strokes, samples: strokes.map(sampleStroke), path: toPath(strokes, N), dirs: dirMap(strokes) });
+  ({ strokes, samples: strokes.map(sampleStroke), path: toPath(strokes, N), dirs: dirMap(strokes), cloud: inkCloud(strokes) });
 
 /** The Hungarian algorithm: the cheapest way to give every row its own column (rows <= cols). Returns each row's column. */
 function assign(cost: Float64Array, rows: number, cols: number): Int32Array {
@@ -270,7 +340,7 @@ const REVERSE_MARGIN = 0.02;  // ...and how much better a stroke must fit backwa
  * Puts ink strokes into the reference's order and direction, by matching them one to one with
  * its strokes. Ink with more strokes than the reference sends the spare ones to their nearest.
  */
-function canonicalize(strokes: Pt[][], ink: Sampled[], ref: Sampled[]): { strokes: Pt[][]; turned: boolean } {
+function canonicalize(strokes: Pt[][], ink: Sampled[], ref: Sampled[]): { strokes: Pt[][]; turned: boolean; changed: boolean } {
   const m = ink.length, n = ref.length;
   const cost = new Float64Array(m * n), backwards = new Uint8Array(m * n);
   for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) {
@@ -298,13 +368,14 @@ function canonicalize(strokes: Pt[][], ink: Sampled[], ref: Sampled[]): { stroke
       refOf[i] = best;
     }
   }
-  let turned = false;
+  let turned = false, reordered = false;
+  for (let i = 1; i < m; i++) if (refOf[i] < refOf[i - 1]) reordered = true;
   const sorted = strokes.map((st, i) => {
     const turn = !!backwards[i * n + refOf[i]];
     turned ||= turn;
     return { st: turn ? [...st].reverse() : st, key: refOf[i] };
   }).sort((a, b) => a.key - b.key).map(o => o.st);
-  return { strokes: sorted, turned };
+  return { strokes: sorted, turned, changed: turned || reordered };
 }
 
 // Shared by every DTW call: the cost table, and the step taken into each cell (1 both, 2 ink, 3 reference).
@@ -316,16 +387,14 @@ function dtw(ink: Path, ref: Path, band = BAND): number {
   table.fill(Infinity, 0, n * m);
   for (let i = 0; i < n; i++) {
     const mid = Math.round(i * (m - 1) / (n - 1)), row = i * m;
-    const x = ink.x[i], y = ink.y[i], a = ink.a[i], ox = ink.ox[i], oy = ink.oy[i], air = ink.s[i] < 0;
+    const x = ink.x[i], y = ink.y[i], ux = ink.ux[i], uy = ink.uy[i], ox = ink.ox[i], oy = ink.oy[i], air = ink.s[i] < 0;
     for (let j = Math.max(0, mid - w); j <= Math.min(m - 1, mid + w); j++) {
       const dx = x - ref.x[j], dy = y - ref.y[j], refAir = ref.s[j] < 0;
       let cost = Math.sqrt(dx * dx + dy * dy);
       if (air && refAir) cost *= AIR_AIR;
       else {
-        let da = Math.abs(a - ref.a[j]);
-        if (da > Math.PI) da = 2 * Math.PI - da;
         const dox = ox - ref.ox[j], doy = oy - ref.oy[j];
-        cost += ANGLE_WEIGHT * da + OFFSET_WEIGHT * Math.sqrt(dox * dox + doy * doy);
+        cost += COS_WEIGHT * (1 - (ux * ref.ux[j] + uy * ref.uy[j])) + OFFSET_WEIGHT * Math.sqrt(dox * dox + doy * doy);
         if (air) cost += AIR_OVER_INK; else if (refAir) cost += INK_OVER_AIR;
       }
       if (!i && !j) { table[0] = cost; steps[0] = 0; continue; }
@@ -382,10 +451,11 @@ const nudged = (strokes: Pt[][], t: Nudge) => strokes.map(st => st.map(([px, py]
 /** How the ink fits one reference. Costs are raw (see SCORE_SCALE). */
 interface Fit {
   plain: number;     // before any nudging
-  cost: number;      // the best fit found, nudges paid for
-  aligned: number;   // that fit without what the nudges cost
+  cost: number;      // the best fit found, nudges (and for finalists, Chamfer) paid for
+  aligned: number;   // that fit without what the nudges or Chamfer cost
   strokes: Pt[][];   // the ink as it was for that fit: ordered, turned and nudged
   path: Path;
+  changed: boolean;  // whether strokes were reordered or reversed to fit this reference
 }
 
 const dirCost = (a: Float32Array, b: Float32Array) => DIR_WEIGHT * Math.max(0, 1 - dot(a, b));
@@ -395,15 +465,22 @@ function plainFit(ink: Shape, ref: Shape): Fit {
   const asWritten = dtw(ink.path, ref.path);
   const sorted = canonicalize(ink.strokes, ink.samples, ref.samples);
   const sortedPath = toPath(sorted.strokes, N), asSorted = dtw(sortedPath, ref.path);
-  const better = asSorted < asWritten;
+  const pen = sorted.changed ? REORDER_PENALTY : 0;
+  const better = asSorted + pen < asWritten;
   const d8 = better && sorted.turned ? dirMap(sorted.strokes).d8 : ink.dirs.d8;
-  const cost = Math.min(asWritten, asSorted) + dirCost(d8, ref.dirs.d8);
-  return { plain: cost, cost, aligned: cost, strokes: better ? sorted.strokes : ink.strokes, path: better ? sortedPath : ink.path };
+  const aligned = (better ? asSorted : asWritten) + dirCost(d8, ref.dirs.d8);
+  const cost = Math.min(asWritten, asSorted + pen) + dirCost(d8, ref.dirs.d8);
+  return {
+    plain: aligned, cost, aligned,
+    strokes: better ? sorted.strokes : ink.strokes,
+    path: better ? sortedPath : ink.path,
+    changed: better && sorted.changed,
+  };
 }
 
-/** Nudges the ink towards the reference, twice, and keeps the best fit once the nudges are paid for. */
+/** Nudges the ink towards the reference, twice, and keeps the best fit once the nudges are paid for, then adds Chamfer. */
 function nudgedFit(start: Fit, ref: Shape): Fit {
-  let best = start, { strokes, path } = start;
+  let best = start, { strokes, path } = start, changed = start.changed;
   let tx = 0, ty = 0, sx = 1, sy = 1, hx = 0, hy = 0;
   for (let round = 0; round < 2; round++) {
     dtw(path, ref.path);
@@ -414,16 +491,19 @@ function nudgedFit(start: Fit, ref: Shape): Fit {
     let cost = dtw(path, ref.path);
     if (round === 0) {
       // Now that the ink sits better, its strokes may match up differently.
-      const again = canonicalize(strokes, strokes.map(sampleStroke), ref.samples).strokes, againPath = toPath(again, N);
-      const againCost = dtw(againPath, ref.path);
-      if (againCost < cost) { strokes = again; path = againPath; cost = againCost; }
+      const again = canonicalize(strokes, strokes.map(sampleStroke), ref.samples);
+      const againPath = toPath(again.strokes, N), againCost = dtw(againPath, ref.path);
+      if (againCost + (again.changed ? REORDER_PENALTY : 0) < cost + (changed ? REORDER_PENALTY : 0)) {
+        strokes = again.strokes; path = againPath; cost = againCost; changed ||= again.changed;
+      }
     }
     tx += t.tx; ty += t.ty; sx *= t.sx; sy *= t.sy; hx += t.hx; hy += t.hy;
     const aligned = cost + dirCost(dirMap(strokes).d8, ref.dirs.d8);
-    const paid = aligned + 0.25 * (tx * tx + ty * ty) + 0.14 * ((sx - 1) ** 2 + (sy - 1) ** 2) + 0.1 * (hx * hx + hy * hy);
-    if (paid < best.cost) best = { plain: start.plain, cost: paid, aligned, strokes, path };
+    const paid = aligned + (changed ? REORDER_PENALTY : 0)
+      + 0.25 * (tx * tx + ty * ty) + 0.14 * ((sx - 1) ** 2 + (sy - 1) ** 2) + 0.1 * (hx * hx + hy * hy);
+    if (paid < best.cost) best = { plain: start.plain, cost: paid, aligned, strokes, path, changed };
   }
-  return best;
+  return { ...best, cost: best.cost + CHAMFER_WEIGHT * inkChamfer(inkCloud(best.strokes), ref.cloud) };
 }
 
 const REACH = 0.11;       // ink this near a reference point, running much the same way, covers it
@@ -517,17 +597,18 @@ export function makeChecker(data: Record<string, CharMedians>) {
     const alone = (part: Pt[][]) => partFit(ink, part) / fit.plain;
     const inPlace = (part: Pt[][]) =>
       (dtw(fit.path, toPath(part, N)) + dirCost(d8, dirMap(part).d8)) / Math.max(fit.aligned, EXACT);
-    // Two strokes short is easier to see than one, so it gets the wider net.
-    if (last >= 3 && Math.min(alone(meds.slice(0, -2)), inPlace(whole.slice(0, -2))) < 0.89) return true;
     const cover = coverage(fit.strokes, whole);
+    // Two strokes short is easier to see than one, so it gets the wider net unless both are well covered.
+    if (last >= 3 && Math.min(cover[last].covered, cover[last - 1].covered) < 0.85
+      && Math.min(alone(meds.slice(0, -2)), inPlace(whole.slice(0, -2))) < 0.89) return true;
     return meds.some((_, k) => {
       const a = alone(without(meds, k));
       if (a < 0.72) return true;
       const b = inPlace(without(whole, k)), { covered, len } = cover[k];
       if (a < 0.85 && b < 0.88 && covered < 0.65) return true;
-      if (covered === 0 && len >= 0.15 && a < 0.94 && b < 0.95) return true;
+      if (covered === 0 && len >= 0.30 && a < 0.94 && b < 0.95) return true;
       // The last stroke is the one usually still to come, so it takes less to wait for it.
-      return k === last && ((a < 0.92 && b < 0.92) || (covered < 0.25 && Math.min(a, b) < 0.98));
+      return k === last && ((a < 0.92 && b < 0.92 && covered < 0.85) || (covered < 0.32 && Math.min(a, b) < 0.98));
     });
   }
 
@@ -554,7 +635,11 @@ export function makeChecker(data: Record<string, CharMedians>) {
     const rank = scored.findIndex(r => r.c === target) + 1;
     const { fit, d: score } = scored[rank - 1], bestScore = scored[0].d;
     const close = score <= MAX_SCORE && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
-    const incomplete = close && missesStroke(shape, target, fit);
+    const meds = data[target].medians;
+    const incomplete = close
+      ? missesStroke(shape, target, fit)
+      : score <= MAX_SCORE && meds.length > 1 && fit.plain >= EXACT
+        && meds.some((_, k) => partFit(shape, without(meds, k)) < Math.min(fit.plain * 0.75, scored[0].fit.aligned * 0.70));
     const rival = scored.find(r => r.c !== target), rivalScore = rival?.d ?? Infinity;
     const ok = close && !incomplete;
     const clean = ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;

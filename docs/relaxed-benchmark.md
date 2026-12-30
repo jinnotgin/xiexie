@@ -26,6 +26,17 @@ The runner warms the reference paths and measures local checker.check calls only
 
 The default synthetic suite took about six seconds for 151 checks. It accepted all three phone traces, 30/32 usual, 17/32 mixed and 30/31 joined attempts. It incorrectly accepted 3/31 unfinished attempts and 0/22 wrong characters.
 
+Current results on `feat/relaxed-matcher-improvements` (via `npm run bench`):
+
+| Group | Expected | Baseline (735551e) | Current | Top-1 | Incomplete |
+|---|---|---:|---:|---:|---:|
+| `phone` | pass | 3/3 (100%) | 3/3 (100%) | 3 | 0 |
+| `usual` | pass | 30/32 (93.75%) | 32/32 (100%) | 32 | 0 |
+| `mixed` | pass | 17/32 (53.13%) | 32/32 (100%) | 32 | 0 |
+| `joined` | pass | 30/31 (96.77%) | 31/31 (100%) | 31 | 0 |
+| `unfinished` | reject | 3/31 (9.68%) | 0/31 (0%) | — | 29 |
+| `wrong` | reject | 0/22 (0%) | 0/22 (0%) | 22 | 0 |
+
 The default samples 32 evenly spaced characters from the bundled reference data. Set `--count 3502` for every character. A deterministic seed per character changes width, stroke position and point jitter. Mixed reverses stroke order and every other stroke direction. Joined connects adjacent stroke pairs. Unfinished removes the final stroke. Single-stroke characters skip the last two groups. Wrong tests 11 fixed pairs in both directions. The three phone traces are shared with the unit tests. Synthetic results measure sensitivity to these transformations and cannot estimate real learner accuracy.
 
 ## Additional handwriting
@@ -44,16 +55,18 @@ Run `npm run bench:casia` to evaluate the default buckets (`neat`, `casual`, and
 
 When `~/.cache/xiexie/casia-buckets.json` is present, results are split into four blind visual legibility buckets and `messy` is marked `diagnostic` (excluded from error counts). By default, `cursive` is skipped as a non-default stretch bucket; pass `--all`, `--bucket all`, or run `npm run bench:casia:all` / `npm run bench:all` to include it. Override the bucket file with `--buckets <path>` or select specific buckets with `--bucket <list>`.
 
-| Bucket | Default? | Role / target | Baseline (a676534) | Top-1 | Incomplete |
-|---|---|---|---:|---:|---:|
-| `neat` | yes | Clean, print-like strokes (target ≥ 95%) | 53/64 (82.81%) | 49 (76.6%) | 0 |
-| `casual` | yes | Natural everyday writing (target ≥ 85–90%) | 327/482 (67.84%) | 314 (65.1%) | 17 |
-| `cursive` | no (`--all`) | Heavy 行书 joins, still readable (stretch ≥ 70–75%) | 224/391 (57.29%) | 207 (52.9%) | 12 |
-| `messy` *(diagnostic)* | yes | Barely legible, ambiguous, or wrong (ceiling ≤ ~40%) | 32/83 (38.55%) | 26 (31.3%) | 2 |
+| Bucket | Default? | Role / target | Baseline (a676534) | Current | Top-1 (current) | Incomplete (current) |
+|---|---|---|---:|---:|---:|---:|
+| `neat` | yes | Clean, print-like strokes (target ≥ 95%) | 53/64 (82.81%) | 63/64 (98.44%) | 62 (96.9%) | 0 |
+| `casual` | yes | Natural everyday writing (target ≥ 85–90%) | 327/482 (67.84%) | 435/482 (90.25%) | 436 (90.5%) | 6 |
+| `cursive` | no (`--all`) | Heavy 行书 joins, still readable (stretch ≥ 70–75%) | 224/391 (57.29%) | 291/391 (74.42%) | 298 (76.2%) | 13 |
+| `messy` *(diagnostic)* | yes | Barely legible, ambiguous, or wrong (ceiling ≤ ~40%) | 32/83 (38.55%) | 31/83 (37.35%) | 40 (48.2%) | 3 |
 
-Default CASIA pass baseline (`neat + casual`): **380/546 (69.60%)**. Overall all-bucket baseline: **636/1,020 (62.35%)**, **596/1,020 (58.43%)** ranked first, **31** flagged incomplete.
+Default CASIA pass baseline (`neat + casual`): **380/546 (69.60%)** → current: **498/546 (91.21%)**. Overall all-bucket baseline: **636/1,020 (62.35%)**, **596/1,020 (58.43%)** ranked first, **31** flagged incomplete → current: **820/1,020 (80.39%)**, **836/1,020 (81.96%)** ranked first, **22** flagged incomplete (mean **24.1 ms**, p95 **28.2 ms** on `npm run bench:casia:all`; mean **24.1 ms**, p95 **28.9 ms** on `npm run bench`).
 
-Synthetic target bars: `phone` **100%**, `usual` & `joined` **≥ 95%**, `mixed` **≥ 90%** (currently 53.13%), `unfinished` **≤ 5–10%** (currently 9.68%), `wrong` **0%** (hard cap).
+Unseen CASIA holdout check (1,020 disjoint samples from `Pot1.1Test.zip`, `pool[17:34]` per writer, unbucketed): **821/1,020 (80.49%)** accepted, **837/1,020 (82.06%)** ranked first, **18** flagged incomplete, mean **23.9 ms** (p95 **28.0 ms**); unseen unfinished cuts (`-1` and `-2` strokes): **70/1,498 (4.67%)** accepted too early (**68/883 = 7.70%** at -1 stroke, **2/615 = 0.33%** at -2 strokes).
+
+Synthetic target bars: `phone` **100%**, `usual` & `joined` **≥ 95%** (currently 100% each), `mixed` **≥ 90%** (currently 100%), `unfinished` **≤ 5–10%** (currently 0%), `wrong` **0%** (hard cap, currently 0%).
 
 CASIA makes the data available for academic research under its [agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html). Check eligibility before downloading. Keep the data local and out of releases. Cite C.-L. Liu et al., *CASIA Online and Offline Chinese Handwriting Databases*, ICDAR 2011, pp. 37–41.
 
@@ -61,13 +74,13 @@ CASIA makes the data available for academic research under its [agreement](https
 
 `npm run bench:unfinished` replays each passing-bucket sample without its last pen stroke (samples of 3+ strokes) and without its last two (5+ strokes). Every cut should be rejected, so lower is better. Run it alongside `npm run bench:casia`: loosening the missing-stroke rules raises both. Zero isn't realistic, as some last strokes are tiny or stray marks that leave a readable character. It takes `--bucket`, `--all` and `--input` like the other suites, and always skips diagnostic buckets.
 
-| Group | Before (a0dd766) | One-to-one strokes and nudged fits (637859d) |
-|---|---:|---:|
-| `neat` -1 stroke | 6/61 (9.84%) | 4/61 (6.56%) |
-| `neat` -2 strokes | 3/49 (6.12%) | 0/49 (0%) |
-| `casual` -1 stroke | 52/471 (11.04%) | 41/471 (8.70%) |
-| `casual` -2 strokes | 15/372 (4.03%) | 5/372 (1.34%) |
-| All | 76/953 (7.97%) | 50/953 (5.25%) |
+| Group | Before (a0dd766) | One-to-one strokes and nudged fits (637859d) | Current (cosine heading, Chamfer, reorder penalty) |
+|---|---:|---:|---:|
+| `neat` -1 stroke | 6/61 (9.84%) | 4/61 (6.56%) | 4/61 (6.56%) |
+| `neat` -2 strokes | 3/49 (6.12%) | 0/49 (0%) | 0/49 (0%) |
+| `casual` -1 stroke | 52/471 (11.04%) | 41/471 (8.70%) | 37/471 (7.86%) |
+| `casual` -2 strokes | 15/372 (4.03%) | 5/372 (1.34%) | 3/372 (0.81%) |
+| All | 76/953 (7.97%) | 50/953 (5.25%) | 44/953 (4.62%) |
 
 ### Restore the exact sample
 
