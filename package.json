@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
+    "bench:casia": "node --experimental-strip-types scripts/bench-relaxed.mjs --casia",
+    "bench:relaxed": "node --experimental-strip-types scripts/bench-relaxed.mjs",
     "test": "vitest run",
     "lint": "eslint ."
   },
