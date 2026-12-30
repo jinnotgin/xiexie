@@ -296,14 +296,22 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
 .btn-set{display:flex;gap:8px}
 .actions.split{container-type:inline-size;justify-content:space-between;flex-wrap:wrap;gap:8px}
-#practice .actions.split .icon-btn{padding:0;width:44px}
-@container (max-width:390px){
-  .split .btn-set:last-child{flex:1}
-  #practice .actions.split .btn-set:last-child .quiet{flex:1 0 auto;padding:0 4px}
+#ink-actions{position:relative;gap:0;border-radius:99px;background:var(--hair);overflow:hidden;flex:none}
+#ink-actions::after{content:"";position:absolute;left:50%;top:12px;bottom:12px;width:1px;background:currentColor;opacity:.18;pointer-events:none}
+#ink-actions:not(:has(button:not(:disabled))){opacity:.45}
+#ink-actions:not(:has(button:not(:disabled))) .quiet:disabled{opacity:1}
+#practice .actions.split #ink-actions .icon-btn{padding:0;width:44px;background:none;border-radius:0}
+.actions.split .btn-set:last-child{gap:6px;flex:none}
+#practice .actions.split .btn-set:last-child .quiet{padding:0 14px}
+@container (max-width:360px){
+  .actions.split .btn-set:last-child{gap:5px}
+  #practice .actions.split .btn-set:last-child .quiet{padding:0 11px;font-size:.95rem}
 }
-@container (max-width:330px){
-  .split .btn-set{gap:4px}
-  #practice .actions.split .btn-set:last-child .quiet{font-size:.9rem;padding:0 2px}
+@container (max-width:300px){
+  .actions.split{gap:6px}
+  .actions.split .btn-set:last-child{gap:4px}
+  #practice .actions.split #ink-actions .icon-btn{width:40px;min-width:40px}
+  #practice .actions.split .btn-set:last-child .quiet{padding:0 7px;font-size:.86rem}
 }
 .actions .icon-btn{padding:0;font-size:1.1rem}
 #next-wrap{flex-direction:row-reverse;gap:8px}
