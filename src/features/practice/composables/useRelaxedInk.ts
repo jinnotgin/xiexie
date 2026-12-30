@@ -233,7 +233,7 @@ export function useRelaxedInk(o: Options) {
     // Shorter wrong character (e.g. 次 for 资, 大 for 太): show the look-alike without wiping
     // their strokes, in case they just paused mid-character.
     nudged = true;
-    o.say("wow", `Looks like ${idle.char} — keep going, or Clear to try again.`, { tone: "nudge", glyph: idle.char });
+    o.say("wow", `Looks like ${idle.char}. Keep going, or erase to try again.`, { tone: "nudge", glyph: idle.char });
     rivalChar.value = idle.char;
     const id = o.mountId.value;
     rivalGhostTimer = later(() => {
