@@ -511,8 +511,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 @keyframes fly{0%{opacity:1;transform:rotate(var(--turn)) translateY(-22px)}60%{opacity:1}100%{opacity:0;transform:rotate(var(--turn)) translateY(calc(-22px - var(--far))) scaleY(.4)}}
 .week .played.beyond b{border-color:#c62f2a;background:#c62f2a;color:#fff;font:400 1.45rem/1 "Ma Shan Zheng",KaiTi,serif}
 /* The curve of everyone's points. What's coloured is everyone the player did better than. */
-/* Room above for the label, only as far as the dot is near the top. */
-.curve{--tall:clamp(72px,11svh,96px);position:relative;height:var(--tall);margin-top:max(0px,26px - var(--you)*var(--tall))}
+.curve{position:relative;height:clamp(72px,11svh,96px);margin-top:26px}
 .curve svg{display:block;width:100%;height:100%;overflow:visible}
 .curve .all{fill:var(--tint)}
 .curve .below{fill:color-mix(in srgb,var(--accent) 30%,transparent)}

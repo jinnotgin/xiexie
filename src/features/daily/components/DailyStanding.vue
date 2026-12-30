@@ -21,7 +21,7 @@ const x = computed(() => Math.max(0, props.result.points - from.value) / (MAX_PO
 
 <template>
   <div class="standing" role="img" :aria-label="`${standingLine(s) ?? 'Everyone\'s points'}. You have ${result.points} of ${MAX_POINTS} points.`">
-    <div class="curve" :style="{ '--you': curve.you / 100 }">
+    <div class="curve">
       <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none">
         <path class="all" :d="`${curve.line}V${H}H0Z`" />
         <path class="below" :d="`${curve.line}V${H}H0Z`" :style="{ clipPath: `inset(0 ${100 - x}% 0 0)` }" />
