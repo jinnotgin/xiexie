@@ -51,6 +51,11 @@ const drafts = ref<Ink[]>([]);           // the word as written so far, by chara
 const marked = computed(() => daily.saved.attempts[at.value]);   // once it's submitted or skipped
 let burst: HTMLElement | undefined;
 
+/** The word with what's on the pad right now, for the small copies of it. */
+const live = computed(() => {
+  const strokes = inkPad.value?.strokes, k = BOX / size.value;
+  return drafts.value.map((d, i): Ink => i === ci.value && strokes ? strokes.map(s => s.map(([x, y]): [number, number] => [x * k, y * k])) : d);
+});
 const hasInk = computed(() => !!inkPad.value?.strokes.length);
 /** The character to write after this one, or -1 when this is the last. */
 const nextEmpty = computed(() => {
@@ -175,7 +180,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       <DailyHeading :day="daily.saved.daily!.day" />
     </div>
     <div v-show="phase === 'writing' || phase === 'marking' || phase === 'done'" class="sheet">
-      <DailyPaper :at="at" :ci="ci" :drafts="drafts" :sixth="onBonus" :writing="phase === 'writing'" @go="goTo" />
+      <DailyPaper :at="at" :ci="ci" :drafts="live" :sixth="onBonus" />
       <div class="ask" @click.capture="guardTap">
         <button v-if="speechOk" class="speak" aria-label="Hear it" @click="word && speak(word.w)"><Icon name="speaker" /></button>
         <div class="ask-word"><p id="p-py">{{ word?.p }}</p><p id="p-en">{{ word?.e }}</p></div>
@@ -183,16 +188,21 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
         <span v-else-if="marked?.skipped" class="note">Skipped</span>
         <span v-else class="score" aria-hidden="true"><PenMark mark="ring" />{{ marked?.score }}</span>
       </div>
-      <div ref="padArea" class="pad-area">
-        <div class="stage" :class="{ marked: phase === 'done' }" :style="size ? { width: size + 4 + 'px', height: size + 4 + 'px' } : undefined">
-          <template v-if="size && (phase === 'writing' || phase === 'marking')">
-            <GridSvg :size="size" />
-            <InkPad :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" />
-          </template>
-          <template v-else-if="phase === 'done' && marked">
-            <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" /></div></div>
-            <div class="correct"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" /></div></div>
-          </template>
+      <div class="desk">
+        <div ref="padArea" class="pad-area">
+          <div class="stage" :class="{ marked: phase === 'done' }" :style="size ? { width: size + 4 + 'px', height: size + 4 + 'px' } : undefined">
+            <template v-if="size && (phase === 'writing' || phase === 'marking')">
+              <GridSvg :size="size" />
+              <InkPad :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" />
+            </template>
+            <template v-else-if="phase === 'done' && marked">
+              <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" /></div></div>
+              <div class="correct"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" /></div></div>
+            </template>
+          </div>
+        </div>
+        <div v-if="chars.length > 1" :class="['picks', { off: phase === 'done' }]" role="group" aria-label="Characters in this word">
+          <button v-for="(_, i) in chars" :key="i" :class="['slot', i === ci ? 'now' : live[i]?.length && 'done']" :disabled="phase !== 'writing'" :aria-label="`Character ${i + 1}, ${live[i]?.length ? 'written' : 'empty'}`" :aria-current="i === ci" @click="goTo(i)"><WrittenInk v-if="live[i]?.length" :ink="live[i]" /><template v-else>{{ i + 1 }}</template></button>
         </div>
       </div>
       <p class="unseen" role="status">{{ phase === "done" ? verdict : "" }}</p>

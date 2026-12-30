@@ -401,7 +401,6 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .paper .no{height:20px;display:grid;place-items:center;color:var(--soft);font-size:.82rem;font-weight:600;line-height:1}
 .paper .now .no{color:var(--ink);font-weight:700}
 .paper .cells{position:relative;width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:0;border:1.5px solid var(--trace);border-radius:4px;background:none;color:var(--ink)}
-.paper button.cells::after{content:"";position:absolute;inset:-24px -5px -12px}
 .paper .cells > span{position:relative;aspect-ratio:1}
 .paper .cells > span + span{border-left:1.5px solid var(--trace)}
 .paper .written{stroke-width:58}
@@ -424,7 +423,20 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .ask .quiet{flex:none;min-height:44px}
 .ask .note{margin:0;font-weight:600}
 .score{position:relative;flex:none;width:68px;height:58px;display:grid;place-items:center;color:var(--seal);font:700 1.75rem/1 Gabarito,Figtree,sans-serif;rotate:-4deg}
-#practice.test .pad-area{width:clamp(164px,min(100%,100svh - 324px),520px)}
+/* The word's characters to pick from: under the square, or beside it where height is short. */
+.desk{display:flex;flex-direction:column;align-items:center;gap:12px}
+.picks{display:flex;gap:10px}
+.picks .slot{padding:3px;color:var(--soft);font-size:1rem;font-weight:600}
+.picks .slot > svg{color:var(--ink)}
+.picks .slot.done{cursor:pointer}
+.picks.off{visibility:hidden}
+#practice.test .pad-area{width:clamp(164px,min(100%,100svh - 384px),520px)}
+@media (max-height:700px){
+  .desk{flex-direction:row;justify-content:center;gap:10px}
+  .picks{flex-direction:column}
+  .picks.off{display:none}
+  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,100svh - 324px),520px)}
+}
 /* What was written on top, how it's written below. */
 .stage.marked{display:grid;grid-template-rows:1fr 1fr;gap:8px;align-content:center;background:none}
 .stage.marked:has(> :only-child){grid-template-rows:auto}
@@ -620,7 +632,8 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   .stamp{width:66px;height:66px;font-size:32px;gap:1px}
   #practice.test .topbar{margin-bottom:8px}
   #practice.test .sheet{grid-template-rows:auto 1fr auto auto}
-  #practice.test .pad-area{width:clamp(164px,min(100% - 24px,100svh - 84px),324px)}
+  #practice.test .sheet > .desk{grid-column:1;grid-row:1 / span 4}
+  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,100svh - 84px),324px)}
   .ask{margin:8px 0}
   #bonus{gap:8px}
   #bonus .found{display:none}
