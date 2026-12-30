@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
-import { COUNT, endOfDaily } from "../../lib/daily";
+import { BEYOND, dailyKey, endOfDaily, levelName } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
@@ -33,6 +33,7 @@ import GoogleMark from "../../components/GoogleMark.vue";
 import Icon from "../../components/Icon.vue";
 import InstallButton from "../../components/InstallButton.vue";
 import InstallSteps from "../../components/InstallSteps.vue";
+import DailyBoard from "../../features/daily/components/DailyBoard.vue";
 import DailyResult from "../../features/daily/components/DailyResult.vue";
 import DailyWeek from "../../features/daily/components/DailyWeek.vue";
 import StylePicker from "../../features/practice/components/StylePicker.vue";
@@ -92,9 +93,17 @@ async function addTricky() {
   react(["Added. They'll be first in your next round."]);
 }
 
+/** Momo's opening line for the daily: the dare the first time, then a nudge to beat the last level. */
+const classLines = computed(() => {
+  if (daily.saved.attempts.length) return LINES.dailyPaused;
+  const last = daily.saved.past.filter(p => p.level !== undefined).at(-1);
+  if (!last) return LINES.daily;
+  const when = last.day === dailyKey(now.value - 86400000) ? "Yesterday" : "Last time";
+  return [`${when}, ${levelName(last.level!).replace(" ", "\u00a0")}. ${last.level === BEYOND ? "Again, can?" : "Go higher today?"}`];
+});
 // Momo greets each visit, and answers a tap. `said` is a passing remark over the greeting.
 const said = ref("");
-const greeting = computed(() => pick(tab.value === "daily" ? (daily.done ? LINES.dailyDone : LINES.daily) : learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
+const greeting = computed(() => pick(tab.value === "daily" ? (daily.done ? LINES.dailyDone : classLines.value) : learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
 const speech = computed(() => said.value || greeting.value);
 // Back home after a finished round, Momo may offer to go on the home screen. Starting another round leaves it for next time.
 const offer = ref(askDue());
@@ -309,9 +318,9 @@ async function signOut() {
         <p v-if="daily.status !== 'ready'" class="card note" id="daily-offline">{{ daily.status === "loading" ? "Getting today's five…" : "Today's five needs a connection." }}</p>
         <DailyResult v-else-if="daily.done" :ends-in="endsIn" />
         <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
-          <header><h2 id="daily-title">Today's five</h2><small>Ends in {{ endsIn }}</small></header>
-          <ol class="five" aria-hidden="true"><li v-for="n in COUNT" :key="n" :class="['han', { done: daily.saved.attempts[n - 1] }]">{{ daily.saved.attempts[n - 1] ? "✓" : "" }}</li></ol>
-          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? "Carry on" : "Play" }}</button>
+          <DailyBoard />
+          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? "Carry on" : "Start today's test" }}</button>
+          <p class="ends">New words in {{ endsIn }}</p>
         </section>
         <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />
       </template>

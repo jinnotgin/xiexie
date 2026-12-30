@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { dailyNumber, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
@@ -277,5 +277,13 @@ describe("the day's level", () => {
   it("goes beyond primary school only when the secret word is written", () => {
     expect(levelName(levelOf([80, 80, 80, 80, 80], 75))).toBe("Beyond P6");
     expect(levelName(levelOf([80, 80, 80, 80, 80], 40))).toBe("Primary 5");
+  });
+});
+
+describe("the 听写 number", () => {
+  it("goes up by one a day, and never below 1", () => {
+    expect(dailyNumber("2026-12-30")).toBe(1);
+    expect(dailyNumber("2027-01-15")).toBe(17);
+    expect(dailyNumber("2026-12-01")).toBe(1);
   });
 });

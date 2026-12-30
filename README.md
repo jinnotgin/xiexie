@@ -72,6 +72,7 @@ gets one per browser.
 
 - **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on Daily until the
   day's five are done, then on Practice. Both count towards the one day streak.
+- **Number:** 听写 #1 is `FIRST_DAY` in `src/lib/daily.ts`, and it goes up by one a day. Set it to the launch day.
 - **Rules and scoring:** `src/lib/daily.ts`, on top of the relaxed checker.
 - **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink
   itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.
