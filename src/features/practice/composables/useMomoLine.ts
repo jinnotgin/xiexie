@@ -4,7 +4,7 @@ import type { Mood } from "../../../types";
 /**
  * What Momo is saying under the practice card. Most lines are ambient and fade over; a "nudge" (you
  * need to change what you're doing, or the word is finished) pops in. `glyph` is highlighted wherever
- * it appears in the text; `mark` is a phrase to set in marker yellow. `seq` counts lines, so the same nudge twice pops twice.
+ * it appears in the text; `mark` is a phrase highlighted the same way. `seq` counts lines, so the same nudge twice pops twice.
  */
 export interface MomoLineState { mood: Mood; text: string; tone: "" | "nudge"; glyph: string; mark: string; seq: number }
 export type Say = (mood: Mood, text: string, opts?: { tone?: "nudge"; glyph?: string; mark?: string }) => void;
