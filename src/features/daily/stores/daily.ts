@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref } from "vue";
-import { COUNT, bonusOpen, dailyKey, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
+import { COUNT, bonusOpen, dailyKey, levelOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
 
 /** A word as written on this device, with the scores shown along the way (the server works out its own). */
 export interface Written extends Attempt { score: number }
@@ -16,7 +16,7 @@ interface Saved {
   counted: boolean;            // today is already in the streak
   added: boolean;              // the trickiest words went to practice
   result: DailyResult | null;
-  past: { day: string; match: number; points: number }[];
+  past: { day: string; match: number; points: number; level?: number }[];
 }
 
 const KEY = "xiexie:daily";
@@ -71,7 +71,7 @@ export const useDailyStore = defineStore("daily", () => {
   function keep(result: DailyResult) {
     saved.result = result;
     saved.by = saved.player;
-    saved.past = [...saved.past.filter(p => p.day !== result.day), { day: result.day, match: result.match, points: result.points }].slice(-KEEP);
+    saved.past = [...saved.past.filter(p => p.day !== result.day), { day: result.day, match: result.match, points: result.points, level: levelOf(result.words, result.bonus) }].slice(-KEEP);
     save();
   }
 

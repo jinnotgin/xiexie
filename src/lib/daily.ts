@@ -61,6 +61,19 @@ export function totals(scores: number[]) {
   return { words, match: Math.round(sum / COUNT), bonus: scores[COUNT] ?? null, points: sum + (scores[COUNT] ?? 0) };
 }
 
+const WORTH = [2, 1, 1, 1, 1];   // school years each of the five stands for: P1 and P2 share the first
+/** The level for finding the secret word: past the end of primary school. */
+export const BEYOND = 6;
+/**
+ * One day's level, as primary school years from 0 to 6, from that day's words alone. A word adds its years by how
+ * well it matched, and nothing if it was skipped or shown.
+ */
+export function levelOf(words: number[], bonus: number | null): number {
+  if (bonus !== null && bonus > SHOWN_CAP) return BEYOND;
+  return Math.min(BEYOND - .01, words.reduce((sum, n, i) => sum + (n > SHOWN_CAP ? WORTH[i] * n / 100 : 0), 0));
+}
+export const levelName = (level: number) => level === BEYOND ? "Beyond P6" : `Primary ${Math.floor(level) + 1}`;
+
 const BOX = 1000, STEP = 10, MAX_POINTS_PER_STROKE = 200;
 /** Ink as it is sent and scored: whole numbers in a 1000-wide box, without points that barely move. */
 export function packInk(ink: Ink, size: number): Ink {

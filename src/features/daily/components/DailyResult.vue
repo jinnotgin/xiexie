@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { standingLine } from "../../../lib/daily";
+import { BEYOND, levelName, levelOf, standingLine } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
+import DailyLevel from "./DailyLevel.vue";
 import DailyStanding from "./DailyStanding.vue";
 import { useTimers } from "../../../composables/useTimers";
 
@@ -13,14 +14,13 @@ const { later } = useTimers();
 const r = computed(() => daily.saved.result!);
 const s = computed(() => r.value.standing);
 const tiles = computed(() => [...r.value.words, ...(r.value.bonus === null ? [] : [r.value.bonus])].map((score, i) => ({ score, w: daily.words[i].w })));
-const best = computed(() => Math.max(...daily.saved.past.map(p => p.match)));
-const line = computed(() => daily.saved.past.length > 1 ? (best.value > r.value.match ? `Your best is ${best.value}%` : "Your best so far") : "Your first one done");
+const level = computed(() => levelOf(r.value.words, r.value.bonus));
 
 const copied = ref(false);
 async function share() {
   const day = new Date(r.value.day + "T00:00:00Z").toLocaleDateString("en-SG", { day: "numeric", month: "short", timeZone: "UTC" });
   const marks = r.value.words.map(n => n >= 85 ? "🟩" : n > 0 ? "🟨" : "⬜").join("") + (r.value.bonus === null ? "" : " 密");
-  const text = [`写写 Daily, ${day}`, `${r.value.match}% match${s.value && s.value.better >= 20 ? `, better than ${s.value.better}%` : ""}`, marks, location.origin + "/daily"].join("\n");
+  const text = [`写写 Daily, ${day}`, `${levelName(level.value)}, ${r.value.match}% match`, marks, location.origin + "/daily"].join("\n");
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try { await navigator.share({ text }); track("daily_shared", { how: "sheet" }); } catch { /* closed without sharing */ }
     return;
@@ -35,22 +35,16 @@ onMounted(() => { daily.load(true); });
 </script>
 
 <template>
-  <section class="card" id="daily-result" aria-labelledby="daily-title">
-    <h2 id="daily-title"><strong>{{ r.match }}%</strong> match</h2>
-    <p>{{ line }} · New words in {{ endsIn }}</p>
+  <section :class="['card', { beyond: level === BEYOND }]" id="daily-result" aria-labelledby="daily-title">
+    <h2 id="daily-title"><small>{{ level === BEYOND ? "Secret word found" : "Today's level" }}</small>{{ levelName(level) }}</h2>
+    <p>{{ r.match }}% match · New words in {{ endsIn }}</p>
+    <DailyLevel :level="level" />
     <ul class="scores" aria-label="Your words">
-      <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === 5 }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="i === 5" class="unseen"> for the secret word</span></small></li>
+      <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === 5, missed: t.score <= 50 }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="t.score <= 50" class="unseen">, not from memory</span></small></li>
     </ul>
     <button class="btn big" id="share" @click="share">{{ copied ? "Copied" : "Share" }}</button>
   </section>
-  <section class="card" id="daily-board" aria-labelledby="board-title">
-    <template v-if="s">
-      <header><h2 id="board-title">{{ standingLine(s) }}</h2></header>
-      <DailyStanding :result="r" />
-    </template>
-    <template v-else>
-      <header><h2 id="board-title">Where you stand</h2></header>
-      <p class="note">You're one of the first, <b>{{ r.name }}</b>. This fills in once there are more rounds to compare yours with.</p>
-    </template>
+  <section v-if="s" class="card" id="daily-board">
+    <details class="names"><summary>How did others do?</summary><p>{{ standingLine(s) }}</p><DailyStanding :result="r" /></details>
   </section>
 </template>

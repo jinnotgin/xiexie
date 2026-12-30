@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, nameOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
@@ -269,5 +269,18 @@ describe("daily server", () => {
       await play(d);
       expect(players()).toBe(2);
     });
+  });
+});
+
+describe("the day's level", () => {
+  it("comes from that day's five words alone", () => {
+    expect(levelName(levelOf([96, 91, 88, 85, 28], null))).toBe("Primary 5");
+    expect(levelName(levelOf([90, 90, 90, 90, 90], null))).toBe("Primary 6");
+    expect(levelName(levelOf([100, 100, 100, 100, 100], null))).toBe("Primary 6");
+  });
+  it("gives nothing for skipped or shown words", () => expect(levelName(levelOf([50, 50, 50, 0, 0], null))).toBe("Primary 1"));
+  it("goes beyond primary school only when the secret word is written", () => {
+    expect(levelName(levelOf([80, 80, 80, 80, 80], 75))).toBe("Beyond P6");
+    expect(levelName(levelOf([80, 80, 80, 80, 80], 40))).toBe("Primary 5");
   });
 });

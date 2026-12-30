@@ -406,13 +406,32 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .aside svg{flex:none;width:60px;height:60px}
 #daily-card .note{margin:0 0 14px}
 #daily-result{text-align:center;font-weight:600}
-#daily-result h2{font-size:1.4rem;line-height:1}
-#daily-result h2 strong{font-size:3.6rem;letter-spacing:-.02em}
-.scores{list-style:none;display:flex;gap:6px;margin:12px 0 14px}
+#daily-result h2{margin-bottom:8px;font-size:3rem;line-height:1.05;letter-spacing:-.02em}
+#daily-result h2 small{display:block;margin-bottom:2px;color:var(--soft);font-size:1rem;letter-spacing:0}
+.scores{list-style:none;display:flex;gap:6px;margin:16px 0 14px}
 .scores li{flex:1 1 0;min-width:0;padding:9px 0 8px;border-radius:14px;background:var(--tint);text-align:center}
 .scores .han{display:block;font-size:clamp(1.15rem,5.4vw,1.7rem);line-height:1.25;white-space:nowrap}
 .scores small{font-size:.95rem;font-weight:700}
-.scores .bonus{background:#c62f2a;color:#fff}
+.scores .missed{background:none;box-shadow:inset 0 0 0 2px var(--hair);color:var(--soft)}
+.scores .bonus,.scores .bonus small{background:#c62f2a;color:#fff}
+.scores:has(.bonus){display:grid;grid-template-columns:repeat(3,1fr)}
+.ladder{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-top:20px;color:var(--soft);font-size:.9rem}
+.track{grid-column:1/-1;height:12px;margin-bottom:8px;border-radius:9px;background:var(--tint)}
+.track i{display:block;height:100%;border-radius:9px;background:color-mix(in srgb,var(--accent) 38%,transparent);transform-origin:left;animation:run .7s ease-out backwards}
+.ladder .here{color:var(--ink);font-weight:700}
+.ladder em{position:absolute;top:-6px;width:24px;height:24px;border:4px solid var(--raised);border-radius:50%;background:var(--accent);translate:-50% 0;animation:pop .3s .6s backwards}
+/* The secret word: the bar turns gold, runs past P6, and its dot turns into a glowing 密. */
+#daily-result.beyond{background:radial-gradient(circle at 100% 30%,color-mix(in srgb,var(--marker) 42%,transparent),transparent 62%),var(--raised);box-shadow:0 0 0 2.5px var(--marker),0 0 46px 6px color-mix(in srgb,var(--marker) 55%,transparent)}
+.ladder.beyond{margin-right:22px}
+.beyond .track i{width:calc(100% + 14px)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--marker) 45%,transparent),var(--marker) 62%,#c62f2a);animation:run .75s cubic-bezier(.6,0,.9,.6) backwards}
+.burst{position:absolute;right:-14px;top:6px}
+.burst b{position:absolute;left:-20px;top:-20px;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#c62f2a;box-shadow:0 0 0 6px color-mix(in srgb,var(--marker) 38%,transparent),0 0 0 12px color-mix(in srgb,var(--marker) 18%,transparent),0 0 32px 14px color-mix(in srgb,var(--marker) 75%,transparent);color:#fff;font-size:25px;line-height:1;animation:rise .5s .65s cubic-bezier(.3,1.5,.5,1) backwards}
+.burst u{position:absolute;left:-3px;top:-6px;width:6px;height:12px;border-radius:9px;background:var(--marker);opacity:0;transform:rotate(var(--turn));animation:fly .8s .85s ease-out}
+.burst u:nth-child(3n){background:#c62f2a}
+@keyframes run{from{transform:scaleX(0)}}
+@keyframes rise{from{opacity:0;transform:scale(.2)}}
+@keyframes fly{0%{opacity:1;transform:rotate(var(--turn)) translateY(-22px)}60%{opacity:1}100%{opacity:0;transform:rotate(var(--turn)) translateY(calc(-22px - var(--far))) scaleY(.4)}}
+.week .played.beyond b{border-color:#c62f2a;background:#c62f2a;color:#fff;font:400 1.45rem/1 "Ma Shan Zheng",KaiTi,serif}
 /* The curve of everyone's points. What's coloured is everyone the player did better than. */
 .curve{position:relative;height:clamp(84px,14svh,120px);margin-top:26px}
 .curve svg{display:block;width:100%;height:100%;overflow:visible}
@@ -589,3 +608,5 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}
 }
+#daily-board .names{margin:-4px 0}
+#daily-board > .names > summary{margin:0}

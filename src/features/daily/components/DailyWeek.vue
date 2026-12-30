@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** The last seven days of the daily on this device, today at the end. */
 import { computed } from "vue";
+import { BEYOND, levelName } from "../../../lib/daily";
 import { useDailyStore } from "../stores/daily";
 
 const daily = useDailyStore();
@@ -9,18 +10,18 @@ const days = computed(() => {
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today - (6 - i) * 86400000), day = d.toISOString().slice(0, 10);
     const name = (weekday: "narrow" | "long") => d.toLocaleDateString("en-SG", { weekday, timeZone: "UTC" });
-    return { day, short: name("narrow"), long: i === 6 ? "Today" : name("long"), match: daily.saved.past.find(p => p.day === day)?.match };
+    return { day, short: name("narrow"), long: i === 6 ? "Today" : name("long"), level: daily.saved.past.find(p => p.day === day)?.level };
   });
 });
-const best = computed(() => Math.max(...daily.saved.past.map(p => p.match)));
+const best = computed(() => Math.max(...daily.saved.past.map(p => p.level ?? 0)));
 </script>
 
 <template>
   <section class="card" id="daily-week" aria-labelledby="week-title">
-    <header><h2 id="week-title">Your week</h2><small>Best so far {{ best }}%</small></header>
+    <header><h2 id="week-title">Your week</h2><small>Best so far {{ levelName(best) }}</small></header>
     <ol class="week">
-      <li v-for="(d, i) in days" :key="d.day" :class="{ today: i === 6, played: d.match !== undefined }">
-        <span aria-hidden="true">{{ d.short }}</span><span class="unseen">{{ d.long }}: {{ d.match === undefined ? "not played" : "" }}</span><b>{{ d.match }}</b>
+      <li v-for="(d, i) in days" :key="d.day" :class="{ today: i === 6, played: d.level !== undefined, beyond: d.level === BEYOND }">
+        <span aria-hidden="true">{{ d.short }}</span><span class="unseen">{{ d.long }}: {{ d.level === undefined ? "not played" : levelName(d.level) }}</span><b aria-hidden="true">{{ d.level === undefined ? "" : d.level === BEYOND ? "密" : `P${Math.floor(d.level) + 1}` }}</b>
       </li>
     </ol>
   </section>
