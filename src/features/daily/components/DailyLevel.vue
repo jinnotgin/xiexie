@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** The day's level as a mark on the primary school years. The secret word sends it off the end, where its dot turns into a glowing 密. */
+/** The day's level as a mark on the primary school years, further along its year the neater the writing. The secret word sends it off the end, where its dot turns into a glowing 密. */
 import { computed } from "vue";
 import { TOP } from "../../../lib/daily";
 
-const props = defineProps<{ level: number }>();   // 0 is none yet, at the start of the line
-const at = computed(() => props.level === TOP ? "100%" : Math.max(0, props.level - .5) / TOP * 100 + "%");
+const props = defineProps<{ level: number; neat: number }>();   // level 0 is none yet, at the start of the line
+const at = computed(() => props.level === TOP ? "100%" : (props.level && props.level - .92 + .84 * props.neat) / TOP * 100 + "%");
 </script>
 
 <template>

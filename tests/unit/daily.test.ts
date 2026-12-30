@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
@@ -253,6 +253,9 @@ describe("the day's level", () => {
   it("isn't lowered by messy writing, and is nothing for wrong or skipped words", () => {
     expect(level([1, 2, 3, 4, 5], null, 51)).toBe("Primary 5");
     expect(levelOf([50, 50, 50, 0, 0], null)).toBe(0);
+  });
+  it("has a place within it that comes from the neatness of the right words", () => {
+    expect([neatness([0, 0, 42, 0, 0]), neatness([75, 0, 42, 0, 0]), neatness([100, 100, 100, 100, 100])]).toEqual([0, .5, 1]);
   });
   it("reaches Primary 6 only with the secret word", () => {
     expect(level([1, 2, 3, 4, 5], 75)).toBe("Primary 6");

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { COUNT, TOP, dailyNumber, isRight, levelName, levelOf, shareText, standingLine } from "../../../lib/daily";
+import { COUNT, TOP, dailyNumber, isRight, levelName, levelOf, neatness, shareText, standingLine } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
 import Icon from "../../../components/Icon.vue";
@@ -38,7 +38,7 @@ onMounted(() => { daily.load(true); });
   <section :class="['card', { beyond: level === TOP }]" id="daily-result" aria-labelledby="daily-title">
     <h2 id="daily-title"><small><span class="han">{{ number }}</span>{{ level === TOP ? " Secret word found" : "" }}</small>{{ level ? levelName(level) : "Good try!" }}</h2>
     <p>{{ r.words.filter(isRight).length }} of {{ COUNT }} right · <span>New words in {{ endsIn }}</span></p>
-    <DailyLevel :level="level" />
+    <DailyLevel :level="level" :neat="neatness(r.words)" />
     <ul class="scores" aria-label="Your words">
       <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === COUNT, missed: !isRight(t.score) }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="!isRight(t.score)" class="unseen">, not right</span></small></li>
     </ul>

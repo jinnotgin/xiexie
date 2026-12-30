@@ -74,13 +74,18 @@ export const TOP = 6;
 /**
  * One day's level, 1 to 6, from that day's words alone, or 0 for none right. The five words come from Primary 1 to 5
  * and are worth 1 to 5 points, and 1, 3, 6, 10 and 15 points make a level: right up to P3 is P3, and a harder word
- * counts for more. Neatness is in the scores, never the level.
+ * counts for more. Neatness never changes the level, only the place within it (`neatness`).
  */
 export function levelOf(words: number[], bonus: number | null): number {
   if (bonus !== null && isRight(bonus)) return TOP;
   let points = words.reduce((sum, n, i) => sum + (isRight(n) ? i + 1 : 0), 0), level = 0;
   while (points > level) points -= ++level;
   return level;
+}
+/** How neat the right words were, from 0 (only just right) to 1. */
+export function neatness(words: number[]): number {
+  const right = words.filter(isRight);
+  return right.length ? (right.reduce((a, b) => a + b, 0) / right.length - HALF) / (100 - HALF) : 0;
 }
 /** Rounds saved before levels were whole have a fraction, which isn't shown. */
 export const levelName = (level: number) => level >= 1 ? `Primary ${Math.floor(level)}` : "None yet";
