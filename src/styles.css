@@ -355,8 +355,12 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}   /* for screen readers */
 /* An even grid, so every word has its own space: five to a row, three on phones. */
 .wall{--per:5;width:100%;display:grid;gap:18px;margin:auto 0;padding:14px 0}
-.wall h2{display:flex;align-items:center;gap:8px;margin:0 2px 8px;font-size:1.06rem}
+.wall-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px 8px}
+.wall h2{display:flex;align-items:center;gap:8px;margin:0;font-size:1.06rem}
 .wall h2 span{color:var(--soft)}
+.revise-link{min-height:36px;min-width:0;padding:0 4px;gap:2px;color:var(--accent);font-size:.94rem}
+.revise-link .icon{width:1em;height:1em;transform:scaleX(-1)}
+.revise-link:active{opacity:.65}
 /* Told apart by shape as well as colour. */
 .wall h2 i{width:11px;height:11px;border-radius:50%;border:2.5px solid var(--good)}
 .wall h2 .perfect{background:var(--good)}

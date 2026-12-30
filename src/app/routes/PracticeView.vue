@@ -343,8 +343,8 @@ async function finishWord(skipped = false) {
     order: `Correct! Only the stroke order in ${chars} was different.`,
     backwards: `Correct! A stroke in ${chars} went the other way.`,
   }[kind];
-  if (skipped && relaxed.value) setMomo("happy", "Here's the word. Watch it written or move on.", { tone: "nudge" });
-  else setMomo(g === "perfect" ? "wow" : g === "again" && !skipped ? "hmm" : "happy", noteLine || pick(skipped ? LINES.skipped : secondGo && g !== "again" ? LINES.recovered : LINES[g]), { tone: "nudge" });
+  if (skipped) setMomo("happy", "Here's the word. Watch it written or move on.", { tone: "nudge" });
+  else setMomo(g === "perfect" ? "wow" : g === "again" ? "hmm" : "happy", noteLine || pick(secondGo && g !== "again" ? LINES.recovered : LINES[g]), { tone: "nudge" });
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !relaxed.value;
   await nextTick();
@@ -502,7 +502,7 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
               <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
                 :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
             </div>
-            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? (relaxed ? "Skipped" : "Later") : STAMPS[grade].label }}</small></span>
+            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Skipped" : STAMPS[grade].label }}</small></span>
           </template>
           <Transition name="rival">
             <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">

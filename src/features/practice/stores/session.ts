@@ -27,28 +27,25 @@ export const useSessionStore = defineStore("session", () => {
   const active = () => queue.value.length > 0;
   const completedCount = computed(() => results.value.filter(Boolean).length);
 
-  /** Restores a visited card or starts a new one. True when it's a requeued word's second go. */
+  /** Restores a visited card or starts a new one. */
   function beginCard(): boolean {
     const word = queue.value[idx.value];
     const i = idx.value;
     cards.value[i] ??= { word, ci: 0, filled: [...word.w].map(() => false), mistakes: 0, hints: 0, revealed: false, done: false, notes: [], shaky: 0 };
     cur.value = cards.value[i];
-    return requeued.value.has(word.id) && idx.value >= total.value;
+    return false;
   }
 
   /**
-   * Grades the card and records the result. A word only comes back once per round: a fail queues
-   * it again at the end, and peeking on its second try counts as "ok", not another "again".
+   * Grades the card and records the result. Never auto-requeues missed or skipped words:
+   * the learner chooses which buckets to revise from the summary screen.
    */
   function finishCard(skipped = false): Grade {
     const c = cur.value!;
     c.done = true;
     if (skipped) { c.revealed = true; c.filled = c.filled.map(() => true); }
-    const secondTry = requeued.value.has(c.word.id);
-    let grade = gradeOf(c);
-    if (grade === "again" && secondTry && !skipped) grade = "ok";
+    const grade = gradeOf(c);
     results.value[idx.value] = { word: c.word, skipped, grade, notes: c.notes };
-    if (grade === "again" && !secondTry && !(skipped && relaxed.value)) { requeued.value.add(c.word.id); queue.value.push(c.word); }
     return grade;
   }
 
