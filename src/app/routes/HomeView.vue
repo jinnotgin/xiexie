@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
-import { BEYOND, COUNT, dailyKey, endOfDaily, levelName } from "../../lib/daily";
+import { TOP, COUNT, dailyKey, endOfDaily, levelName } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
@@ -94,10 +94,10 @@ async function addTricky() {
 /** Momo's opening line for the daily: the dare the first time, then a nudge to beat the last level. */
 const classLines = computed(() => {
   if (daily.saved.attempts.length) return LINES.dailyPaused;
-  const last = daily.saved.past.filter(p => p.level !== undefined).at(-1);
+  const last = daily.saved.past.filter(p => p.level).at(-1);
   if (!last) return LINES.daily;
   const when = last.day === dailyKey(now.value - 86400000) ? "Yesterday" : "Last time";
-  return [`${when}, ${levelName(last.level!).replace(" ", "\u00a0")}. ${last.level === BEYOND ? "Again, can?" : "Go higher today?"}`];
+  return [`${when}, ${levelName(last.level!).replace(" ", "\u00a0")}. ${last.level === TOP ? "Again, can?" : "Go higher today?"}`];
 });
 // Momo greets each visit, and answers a tap. `said` is a passing remark over the greeting.
 const said = ref("");

@@ -69,24 +69,27 @@ export function totals(scores: number[]) {
   return { words, match: Math.round(sum / COUNT), bonus: scores[COUNT] ?? null, points: sum + (scores[COUNT] ?? 0) };
 }
 
-const WORTH = [2, 1, 1, 1, 1];   // school years each of the five stands for: P1 and P2 share the first
-/** The level for finding the secret word: past the end of primary school. */
-export const BEYOND = 6;
+/** The level only the secret word gives. */
+export const TOP = 6;
 /**
- * One day's level, as primary school years from 0 to 6, from that day's words alone. A word adds its years by how
- * well it matched, and nothing if it was skipped or wrong.
+ * One day's level, 1 to 6, from that day's words alone, or 0 for none right. The five words come from Primary 1 to 5
+ * and are worth 1 to 5 points, and 1, 3, 6, 10 and 15 points make a level: right up to P3 is P3, and a harder word
+ * counts for more. Neatness is in the scores, never the level.
  */
 export function levelOf(words: number[], bonus: number | null): number {
-  if (bonus !== null && isRight(bonus)) return BEYOND;
-  return Math.min(BEYOND - .01, words.reduce((sum, n, i) => sum + (isRight(n) ? WORTH[i] * n / 100 : 0), 0));
+  if (bonus !== null && isRight(bonus)) return TOP;
+  let points = words.reduce((sum, n, i) => sum + (isRight(n) ? i + 1 : 0), 0), level = 0;
+  while (points > level) points -= ++level;
+  return level;
 }
-export const levelName = (level: number) => level === BEYOND ? "Beyond P6" : `Primary ${Math.floor(level) + 1}`;
+/** Rounds saved before levels were whole have a fraction, which isn't shown. */
+export const levelName = (level: number) => level >= 1 ? `Primary ${Math.floor(level)}` : "None yet";
 
 /** What is sent to friends: the level, how each word went without giving any away, and a dare. */
 export function shareText(r: DailyResult, link: string): string {
   const level = levelOf(r.words, r.bonus);
   const marks = r.words.map(n => isRight(n) ? "🟩" : "🟥").join("") + (r.bonus === null ? "" : " 密");
-  return `I wrote ${level === BEYOND ? "beyond Primary 6" : `at ${levelName(level)}`} level in today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
+  return `I ${level ? `reached ${levelName(level)} in` : "tried"} today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
 }
 
 const BOX = 1000, STEP = 10, MAX_POINTS_PER_STROKE = 200;

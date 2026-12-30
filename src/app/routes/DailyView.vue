@@ -238,7 +238,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       <DailyPaper sixth />
       <div class="found" aria-hidden="true"><span class="han">密</span></div>
       <h1>You found the secret word</h1>
-      <p class="aside"><Momo mood="wow" />All five right! Here's a hard one, for up to 100 extra points.</p>
+      <p class="aside"><Momo mood="wow" />All five right! Write this one and you reach Primary 6.</p>
       <div class="moment-actions"><button class="btn primary big" id="bonus-yes" @click="startWord(COUNT)">Write it</button><button class="quiet" id="bonus-no" @click="passBonus">See my result</button></div>
     </div>
     <div v-else-if="phase === 'sending'" class="moment" role="status"><Momo mood="happy" /><h1>Adding up your strokes…</h1></div>

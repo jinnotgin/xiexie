@@ -5,7 +5,6 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
-import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
 import words from "../../src/data/words.json";
@@ -52,9 +51,9 @@ describe("daily rules", () => {
   });
   it("dares friends without giving the words away", () => {
     const r: DailyResult = { day: "2020-01-01", match: 23, points: 113, words: [71, 0, 42, 0, 0], bonus: null, standing: null };
-    expect(shareText(r, "https://x.test/daily")).toBe("I wrote at Primary 2 level in today's 听写 #1 ✍️\n🟩🟥🟥🟥🟥\nCan you beat me?\nhttps://x.test/daily");
+    expect(shareText(r, "https://x.test/daily")).toBe("I reached Primary 1 in today's 听写 #1 ✍️\n🟩🟥🟥🟥🟥\nCan you beat me?\nhttps://x.test/daily");
     const all = shareText({ ...r, words: [90, 90, 90, 90, 90], bonus: 80 }, "");
-    expect(all).toContain("I wrote beyond Primary 6 level");
+    expect(all).toContain("I reached Primary 6 in");
     expect(all).toContain("🟩🟩🟩🟩🟩 密");
   });
   it("puts a standing into words", () => {
@@ -71,9 +70,11 @@ describe("daily words", () => {
   it("follow from the date and the seed", async () => {
     const [a, again, b] = await Promise.all([of("a"), of("a"), of("b")]);
     expect(a).toEqual(again);
-    expect(a.every(six => six.length === 6)).toBe(true);
+    const levels = new Map(words.filter(w => w.l !== "biz").map(w => [w.w, w.l]));
+    expect(a.every(six => six.map(w => levels.get(w.w)).join() === "p1,p2,p3,p4,p5,p6")).toBe(true);
+    expect(a.flat().filter(({ w, p }) => p.split(" ").length !== [...w].length)).toEqual([]);   // the button names each sound
     expect(a[60]).not.toEqual(a[61]);
-    expect(a.filter((six, i) => !specialWords(days[i]) && six[5].w === b[i][5].w).length).toBeLessThan(20);
+    expect(a.filter((six, i) => six[5].w === b[i][5].w).length).toBeLessThan(20);
   });
   it("don't come back for months", async () => {
     const a = await of("a");
@@ -86,7 +87,7 @@ describe("daily words", () => {
   });
   it("can be scored with the server's stroke data (if not: node scripts/daily-medians.mjs)", () => {
     const own = medians as Record<string, string>;
-    for (const c of new Set([...words.filter(w => [...w.w].length === 2).flatMap(w => [...w.w]), ...[...RESERVED].join("")])) {
+    for (const c of new Set(words.filter(w => [...w.w].length === 2).flatMap(w => [...w.w]))) {
       expect(own[c], c).toBe(DATA[c] && JSON.stringify(DATA[c].medians));
     }
   });
@@ -104,38 +105,6 @@ function database(): Env["DB"] & { raw: DatabaseSync } {
   });
   return { raw, prepare };
 }
-
-describe("special days", () => {
-  const all = Array.from({ length: 9 }, (_, i) => specialDays(2027 + i)).flat();
-  it("fall on the right dates", async () => {
-    // Public holidays in Singapore, and the Friday Teachers' Day and Children's Day.
-    const on = Object.fromEntries(specialDays(2027).map(([d, k]) => [k, d]));
-    expect(on).toMatchObject({ cnyEve: "2027-02-05", cny: "2027-02-06", lantern: "2027-02-20", dragonBoat: "2027-06-09", midAutumn: "2027-09-15", goodFriday: "2027-03-26", fathers: "2027-06-20", hariRayaPuasa: "2027-03-10", deepavali: "2027-10-28", mothers: "2027-05-09", teachers: "2027-09-03", children: "2027-10-01" });
-    expect(specialWords("2027-02-06")![0].w).toBe("红包");
-    expect((await wordsFor("2027-12-25", "a")).map(w => w.w)).toContain("礼物");
-    expect(specialWords("2027-03-02")).toBeNull();
-  });
-  it("never share a date", () => { expect(new Set(all.map(([d]) => d)).size).toBe(all.length); });
-  it("have six different words each that can be scored, read as they are elsewhere in the app", () => {
-    const known = new Map(words.map(w => [w.w, w.p]));
-    for (const [d] of all) {
-      const six = specialWords(d)!;
-      expect(new Set(six.map(w => w.w)).size, d).toBe(6);
-      for (const { w, p } of six) expect(p.split(" ").length, w).toBe([...w].length);   // the button names each sound
-      for (const { w, p } of six) {
-        expect([...w].every(c => DATA[c]), w).toBe(true);
-        expect(p, w).toBe(known.get(w) ?? p);
-      }
-    }
-  });
-  it("keep their words to themselves", async () => {
-    const theirs = new Set(all.flatMap(([d]) => specialWords(d)!.map(w => w.w)));
-    for (let i = 0; i < 400; i++) {
-      const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10);
-      if (!specialWords(day)) expect((await wordsFor(day, "a")).some(w => theirs.has(w.w)), day).toBe(false);
-    }
-  });
-});
 
 describe("daily server", () => {
   let env: Env & { DB: ReturnType<typeof database> };
@@ -274,15 +243,20 @@ describe("daily server", () => {
 });
 
 describe("the day's level", () => {
-  it("comes from that day's five words alone", () => {
-    expect(levelName(levelOf([96, 91, 88, 85, 28], null))).toBe("Primary 5");
-    expect(levelName(levelOf([90, 90, 90, 90, 90], null))).toBe("Primary 6");
-    expect(levelName(levelOf([100, 100, 100, 100, 100], null))).toBe("Primary 6");
+  const level = (right: number[], bonus: number | null = null, score = 70) => levelName(levelOf([1, 2, 3, 4, 5].map(n => right.includes(n) ? score : 0), bonus));
+  it("is how far you got when the words are right in order", () => {
+    expect([[1], [1, 2], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5]].map(r => level(r))).toEqual([1, 2, 3, 4, 5].map(n => `Primary ${n}`));
   });
-  it("gives nothing for skipped or wrong words", () => expect(levelName(levelOf([50, 50, 50, 0, 0], null))).toBe("Primary 1"));
-  it("goes beyond primary school only when the secret word is written", () => {
-    expect(levelName(levelOf([80, 80, 80, 80, 80], 75))).toBe("Beyond P6");
-    expect(levelName(levelOf([80, 80, 80, 80, 80], 40))).toBe("Primary 5");
+  it("gives a harder word more", () => {
+    expect([level([2]), level([5]), level([1, 3, 5]), level([2, 3, 4, 5])]).toEqual(["Primary 1", "Primary 2", "Primary 3", "Primary 4"]);
+  });
+  it("isn't lowered by messy writing, and is nothing for wrong or skipped words", () => {
+    expect(level([1, 2, 3, 4, 5], null, 51)).toBe("Primary 5");
+    expect(levelOf([50, 50, 50, 0, 0], null)).toBe(0);
+  });
+  it("reaches Primary 6 only with the secret word", () => {
+    expect(level([1, 2, 3, 4, 5], 75)).toBe("Primary 6");
+    expect(level([1, 2, 3, 4, 5], 40)).toBe("Primary 5");
   });
 });
 

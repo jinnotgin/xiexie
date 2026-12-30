@@ -65,8 +65,9 @@ Progress is saved against the word itself. Changing its level, pinyin or meaning
 
 Everyone gets the same five words each day, changing at midnight in Singapore, with one go at each. It is a
 test: write the word, then Submit or Skip, with no hints and nothing checked along the way. Each word is marked before
-the next one, and a wrong character scores nothing. Getting all five right opens a secret sixth. The result is a level for that day alone, Primary 1 to 6, or Beyond P6
-with the secret word. How others did is there to open: everyone today once 20 have played, before that everyone in the
+the next one, and a wrong character scores nothing. Getting all five right opens a secret sixth. The five words come
+from Primary 1 to 5, easiest first, and the secret one from Primary 6. The result is a level for that day alone: the words are
+worth 1 to 5 points, and 1, 3, 6, 10 and 15 points reach Primary 1 to 5. Only the secret word reaches Primary 6. How others did is there to open: everyone today once 20 have played, before that everyone in the
 past month, and nothing until there are 20 real rounds. There is no leaderboard and nobody has a name, only an id that is
 random for a guest or made from the account when signed in, so an account gets one go across all its devices. A guest
 gets one per browser.
@@ -80,9 +81,7 @@ gets one per browser.
   itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.
 - **Words:** `server/dailyWords.ts` works them out from the date and a private seed (`DAILY_SEED`, a secret on
   Cloudflare), so a date always gives the same words but nobody can look up the sixth. The first visitor of the day
-  saves them to the database, so an update can't change them mid-day. Festivals and holidays have words of their own
-  (`server/specialDays.ts`), with
-  lunar dates known to 2035. Hari Raya, Vesak Day and Deepavali need adding each year once MOM announces them.
+  saves them to the database, so an update can't change them mid-day.
 - **After editing `words.json`:** run `node scripts/daily-medians.mjs`, which gives the server the stroke data to score with.
 
 To run it locally: `npm run build`, `npm run daily:local` once, then `npm run preview:cloudflare`.

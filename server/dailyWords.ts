@@ -1,14 +1,13 @@
-/* The daily five's words, worked out from the date and a private seed. Festivals and holidays have words of their own. */
+/* The daily five's words, worked out from the date and a private seed. */
 import words from "../src/data/words.json";
 import type { DailyWord } from "../src/lib/daily";
 import medians from "./medians.json";
-import { RESERVED, specialWords } from "./specialDays";
 
-const SLOTS = [["p1", "p2"], ["p3"], ["p4"], ["p5"], ["p6"], ["sec1", "sec2"]];   // easy to hard, then the bonus
+const SLOTS = ["p1", "p2", "p3", "p4", "p5", "p6"];   // the school level each word comes from, the bonus last
 const LEAVE_OUT = new Set(["萝莉"]);
 
-const usable = words.filter(({ w }) => [...w].length === 2 && !LEAVE_OUT.has(w) && !RESERVED.has(w) && [...w].every(c => c in medians));
-const pools = SLOTS.map(levels => usable.filter(w => levels.includes(w.l)));
+const usable = words.filter(({ w }) => [...w].length === 2 && !LEAVE_OUT.has(w) && [...w].every(c => c in medians));
+const pools = SLOTS.map(level => usable.filter(w => w.l === level));
 
 /** A copy of `list` in an order set by `key`. One hash and a small generator, as a hash per word would use up the server's time limit. */
 async function shuffled<T>(list: T[], key: string): Promise<T[]> {
@@ -29,11 +28,9 @@ async function shuffled<T>(list: T[], key: string): Promise<T[]> {
   return out;
 }
 
-/** The six words for a day ("2026-12-25"), the bonus last. On ordinary days a word only comes back once every other in
+/** The six words for a day ("2026-12-25"), the bonus last. A word only comes back once every other in
  *  its slot has had a turn. Editing words.json changes the days that nobody has opened yet. */
 export async function wordsFor(day: string, seed: string): Promise<DailyWord[]> {
-  const special = specialWords(day);
-  if (special) return special;
   const n = Date.parse(day + "T00:00:00Z") / 86400000;
   return Promise.all(pools.map(async (pool, slot) => {
     const { w, p, e } = (await shuffled(pool, `${seed}|${slot}`))[n % pool.length];
