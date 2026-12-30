@@ -7,6 +7,8 @@
   --peaks:#a7b7d1; --hills:#7db5a2; --near:#2f8580; --momo:#25253f; --momo-rim:#25253f; --hull:#c07f48; --cloud:#ffffff; --tree:#1d5f5b; --petal:#ef8f86; --roofwall:#fff4e2;
   /* Boxes that sit on the landscape. In the dark they need to be lighter than a card to stand out from it. */
   --raised:var(--card); --word:color-mix(in srgb,var(--card) 60%,transparent);
+  /* The app's green, for use where the daily has made the accent red. */
+  --green:var(--accent); --on-green:var(--on-accent);
   /* The daily's own colours: red for what you press, and a sunset sky. */
   --daily:#c62f2a; --dusk:#f8e9e0; --dusk-top:#f0cfc6; --dusk-low:#f9c9a0;
   color-scheme:light;
@@ -517,7 +519,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .curve i{position:absolute;width:14px;height:14px;border-radius:50%;border:3px solid var(--raised);background:var(--accent);translate:-50% -50%}
 .curve b{position:absolute;translate:-50% calc(-100% - 11px);font-size:.95rem;line-height:1}
 .standing p{display:flex;justify-content:space-between;padding-top:4px;border-top:1px solid var(--hair);color:var(--soft);font-size:.86rem}
-#share{gap:10px}
+#share{gap:10px;background:var(--green);color:var(--on-green)}
 .names summary{display:flex;align-items:center;min-height:44px;margin:4px 0 -8px;font-weight:600;color:var(--soft);cursor:pointer;list-style:none}
 .names summary::-webkit-details-marker{display:none}
 .names summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 auto;border:solid;border-width:0 2.2px 2.2px 0;rotate:45deg}
