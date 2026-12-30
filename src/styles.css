@@ -393,6 +393,25 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .stamp.match i{font-size:17px;font-style:normal}
 .stamp.match.perfect{--on:var(--on-jade)}
 .stamp.match.good{--on:#25253f}
+.stamp.match.off{--seal-in:#c62f2a}
+/* Beside the boxes, clear of the writing. */
+.marked .stamp{left:calc(50% + 64px);right:auto;top:-76px;width:72px;height:72px;gap:2px;border-radius:16px}
+.marked .stamp b{font-size:27px}
+.marked .stamp i{font-size:14px}
+.marked .stamp small{font-size:11px}
+.slot .written{width:100%;height:100%}
+.slot.right{border-color:var(--jade)}
+.slot.wrong{border-color:#c62f2a}
+.written{display:block;fill:none;stroke:currentColor;stroke-width:34;stroke-linecap:round;stroke-linejoin:round}
+/* A marked word fills the square: what was written on top, how it's written below. */
+.marked{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
+.marked > div{position:relative;display:flex;justify-content:center;height:50%}
+.yours > div{height:100%;aspect-ratio:1}
+.yours .written{height:100%}
+.yours .wrong{color:#d8443e}
+.marked .tag{position:absolute;left:12px;top:8px;z-index:1;color:var(--soft);font-size:.8rem;font-weight:600;line-height:1}
+#submit{min-width:112px}
+@media (max-width:350px){#submit{min-width:100px;padding-inline:12px}}
 .secret-tag{display:inline-flex;align-items:center;gap:8px}
 .secret-tag .han,/* A page with one thing to say: the secret word, sending, or something went wrong. */
 .moment{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
@@ -573,6 +592,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   #practice .says{min-height:62px;padding:4px 0}
   #practice .practice-note{margin:-12px 0 0;width:46.5%}
   .stamp{width:66px;height:66px;font-size:32px;gap:1px}
+  .marked .stamp{left:calc(100% - 4px);top:6px}
   .stamp small{font-size:10.5px}
   #summary{--horizon:150px}
   .scene .view .shore{translate:-130px}

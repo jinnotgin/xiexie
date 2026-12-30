@@ -1,15 +1,15 @@
 /* =========================================================
    The daily five: rules shared by the app and its server
    (functions/api/daily.ts). Five words a day, the same for
-   everyone, and a sixth for whoever writes all five from
-   memory. Pure functions, so they can be unit-tested.
+   everyone, and a sixth for whoever gets all five right.
+   Pure functions, so they can be unit-tested.
    ========================================================= */
 export type Point = [number, number];
 /** One character's pen strokes. */
 export type Ink = Point[][];
 export interface DailyWord { w: string; p: string; e: string }
-/** One word as written: ink for each character (none if skipped), and whether Show me was used. */
-export interface Attempt { ink: Ink[]; shown: boolean; skipped: boolean }
+/** One word as written: ink for each character (none if skipped), and the places of the ones marked wrong. */
+export interface Attempt { ink: Ink[]; wrong: number[]; skipped: boolean }
 
 export interface Daily { day: string; words: DailyWord[]; bonus: DailyWord }
 export interface DailyResult {
@@ -26,7 +26,7 @@ export interface DailyResult {
 export const COUNT = 5;
 export const MAX_POINTS = (COUNT + 1) * 100;
 export const BARS = 15;
-const SHOWN_CAP = 50;   // the most a word can score after Show me
+const HALF = 50;   // a word is right above this: with one of its two characters wrong it never gets there
 const DAY = 86400000, SGT = 8 * 3600000;
 
 /** The day in Singapore, wherever the player is: everyone's words change at the same moment. */
@@ -47,16 +47,15 @@ export function matchOf(cost: number): number {
   return Math.max(0, Math.round(100 * (1 - (Math.max(0, cost - 0.02) / 0.2) ** 1.3)));
 }
 
-/** A word's score: its characters' average, capped after Show me, and nothing for a skip. */
-export function wordScore(matches: number[], a: Pick<Attempt, "shown" | "skipped">): number {
+/** A word's score: its characters' average, a wrong one being worth nothing. Nothing at all for a skip. */
+export function wordScore(matches: number[], a: Pick<Attempt, "wrong" | "skipped">): number {
   if (a.skipped || !matches.length) return 0;
-  const mean = Math.round(matches.reduce((x, y) => x + y, 0) / matches.length);
-  return a.shown ? Math.min(SHOWN_CAP, mean) : mean;
+  return Math.round(matches.reduce((sum, n, i) => sum + (a.wrong.includes(i) ? 0 : n), 0) / matches.length);
 }
+export const isRight = (score: number) => score > HALF;
 
-/** The sixth word opens once all five are written without Show me or Skip. */
-export const bonusOpen = (attempts: Pick<Attempt, "shown" | "skipped">[]) =>
-  attempts.length >= COUNT && attempts.slice(0, COUNT).every(a => !a.shown && !a.skipped);
+/** The sixth word opens once all five are right. */
+export const bonusOpen = (scores: number[]) => scores.length >= COUNT && scores.slice(0, COUNT).every(isRight);
 
 export function totals(scores: number[]) {
   const words = scores.slice(0, COUNT);
@@ -69,11 +68,11 @@ const WORTH = [2, 1, 1, 1, 1];   // school years each of the five stands for: P1
 export const BEYOND = 6;
 /**
  * One day's level, as primary school years from 0 to 6, from that day's words alone. A word adds its years by how
- * well it matched, and nothing if it was skipped or shown.
+ * well it matched, and nothing if it was skipped or wrong.
  */
 export function levelOf(words: number[], bonus: number | null): number {
-  if (bonus !== null && bonus > SHOWN_CAP) return BEYOND;
-  return Math.min(BEYOND - .01, words.reduce((sum, n, i) => sum + (n > SHOWN_CAP ? WORTH[i] * n / 100 : 0), 0));
+  if (bonus !== null && isRight(bonus)) return BEYOND;
+  return Math.min(BEYOND - .01, words.reduce((sum, n, i) => sum + (isRight(n) ? WORTH[i] * n / 100 : 0), 0));
 }
 export const levelName = (level: number) => level === BEYOND ? "Beyond P6" : `Primary ${Math.floor(level) + 1}`;
 

@@ -56,7 +56,7 @@ export const useDailyStore = defineStore("daily", () => {
   const status = ref<"loading" | "ready" | "offline" | "off">("loading");
 
   const words = computed(() => saved.daily ? [...saved.daily.words, saved.daily.bonus] : []);
-  const canBonus = computed(() => saved.attempts.length === COUNT && !saved.passed && bonusOpen(saved.attempts));
+  const canBonus = computed(() => saved.attempts.length === COUNT && !saved.passed && bonusOpen(saved.attempts.map(a => a.score)));
   /** Every word that is going to be written has been. */
   const finished = computed(() => saved.attempts.length > COUNT || (saved.attempts.length === COUNT && !canBonus.value));
   const done = computed(() => !!saved.result);
@@ -119,7 +119,7 @@ export const useDailyStore = defineStore("daily", () => {
   /** Sends the day's ink. "late" means the day is over and it can no longer count. */
   async function send(): Promise<"ok" | "failed" | "late"> {
     if (saved.result) return "ok";
-    const attempts = saved.attempts.map(({ ink, shown, skipped }) => ({ ink, shown, skipped }));
+    const attempts = saved.attempts.map(({ ink, wrong, skipped }) => ({ ink, wrong, skipped }));
     try {
       // Sent as plain text: JSON would make browsers on the old address ask permission first, with a request of its own.
       const { status: code, body } = await ask({ method: "POST", body: JSON.stringify({ day: saved.daily!.day, player: saved.player, attempts }) });

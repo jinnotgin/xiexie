@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assessInk, judgeInk, type Assessment } from "../../src/features/practice/lib/inkCheck";
+import { countsAs } from "../../src/features/practice/lib/mark";
 import type { Pt, Verdict } from "../../src/features/practice/lib/relaxed";
 
 const verdict = (v: Partial<Verdict> = {}): Verdict => ({
@@ -71,5 +72,22 @@ describe("judgeInk", () => {
   it("names a look-alike on an overshoot only when the ink fits it well", () => {
     expect(judgeInk(assessment({ overshot: true, v: verdict({ bestScore: 0.05 }) }), null, "太").outcome).toEqual({ kind: "rival", char: "大" });
     expect(judgeInk(assessment({ overshot: true, v: verdict({ bestScore: 0.12 }) }), null, "太").outcome).toEqual({ kind: "miss" });
+  });
+});
+
+describe("countsAs, marking a character handed in once", () => {
+  const handed = (v: Partial<Verdict>, more: Partial<Assessment> = {}) => assessment({ v: verdict(v), fullCount: true, fullMiss: true, ...more });
+  it("takes the checker's pass, whatever Google says", () => expect(countsAs(handed({ ok: true }), ["大"], "太")).toBe(true));
+  it("lets Google settle a miss either way", () => {
+    expect(countsAs(handed({ score: 0.3 }), ["太"], "太")).toBe(true);
+    expect(countsAs(handed({ score: 0.121 }), ["大"], "太")).toBe(false);
+  });
+  it("gives a near miss the benefit of the doubt when Google can't say", () => {
+    expect(countsAs(handed({ score: 0.13 }), null, "太")).toBe(true);
+    expect(countsAs(handed({ score: 0.14 }), [], "太")).toBe(false);
+  });
+  it("doesn't for unfinished ink", () => {
+    expect(countsAs(handed({ score: 0.12 }, { fullMiss: false }), null, "太")).toBe(false);
+    expect(countsAs(handed({ score: 0.12, incomplete: true }), null, "太")).toBe(false);
   });
 });

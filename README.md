@@ -63,8 +63,9 @@ Progress is saved against the word itself. Changing its level, pinyin or meaning
 
 ## The daily five
 
-Everyone gets the same five words each day, changing at midnight in Singapore, with one go at each. Writing all five
-without Show me or Skip opens a secret sixth. The result is a level for that day alone, Primary 1 to 6, or Beyond P6
+Everyone gets the same five words each day, changing at midnight in Singapore, with one go at each. It is a
+test: write the word, then Submit or Skip, with no hints and nothing checked along the way. Each word is marked before
+the next one, and a wrong character scores nothing. Getting all five right opens a secret sixth. The result is a level for that day alone, Primary 1 to 6, or Beyond P6
 with the secret word. How others did is there to open: everyone today once 20 have played, before that everyone in the
 past month, and nothing until there are 20 real rounds. There is no leaderboard and nobody has a name, only an id that is
 random for a guest or made from the account when signed in, so an account gets one go across all its devices. A guest
@@ -73,7 +74,8 @@ gets one per browser.
 - **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on the one used last
   on that device, and on Daily the first time. Both count towards the one day streak.
 - **Number:** 听写 #1 is `FIRST_DAY` in `src/lib/daily.ts`, and it goes up by one a day. Set it to the launch day.
-- **Rules and scoring:** `src/lib/daily.ts`, on top of the relaxed checker.
+- **Rules and scoring:** `src/lib/daily.ts`, on top of the relaxed checker. The app decides whether a character is right
+  (`src/features/practice/lib/mark.ts`), a little more forgiving than practice because there is no second try.
 - **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink
   itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.
 - **Words:** `server/dailyWords.ts` works them out from the date and a private seed (`DAILY_SEED`, a secret on

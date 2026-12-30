@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { BEYOND, dailyNumber, levelName, levelOf, standingLine } from "../../../lib/daily";
+import { BEYOND, dailyNumber, isRight, levelName, levelOf, standingLine } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
 import DailyLevel from "./DailyLevel.vue";
@@ -40,7 +40,7 @@ onMounted(() => { daily.load(true); });
     <p>{{ r.match }}% match · New words in {{ endsIn }}</p>
     <DailyLevel :level="level" />
     <ul class="scores" aria-label="Your words">
-      <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === 5, missed: t.score <= 50 }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="t.score <= 50" class="unseen">, not from memory</span></small></li>
+      <li v-for="(t, i) in tiles" :key="t.w" :class="{ bonus: i === 5, missed: !isRight(t.score) }"><span class="han">{{ t.w }}</span><small>{{ t.score }}<span v-if="!isRight(t.score)" class="unseen">, not right</span></small></li>
     </ul>
     <button class="btn big" id="share" @click="share">{{ copied ? "Copied" : "Share" }}</button>
   </section>

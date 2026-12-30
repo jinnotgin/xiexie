@@ -4,7 +4,8 @@
      GET  /api/daily?player=id  the same, with that player's result so far
      POST /api/daily            one player's ink for the day; replies with their result
                                 with `was` instead of ink: hands today's go from a guest to the account they signed in to
-   Scores are worked out here from the ink, which is then dropped: only points are kept.
+   Scores are worked out here from the ink, which is then dropped: only points are kept. Which characters are wrong is
+   taken from the app: telling means comparing the ink with every other character, too much work for here.
    ========================================================= */
 import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
@@ -96,6 +97,7 @@ async function submit({ request, env }: Context): Promise<Response> {
   if (!attempts) return refuse("bad-attempts");
 
   const scores = attempts.map((a, i) => wordScore(a.ink.map((ink, k) => matchOf(closeness(ink, strokesOf([...words[i].w][k])))), a));
+  if (scores.length > COUNT && !bonusOpen(scores)) return refuse("bad-attempts");
   const t = totals(scores);
   // Sending twice (a lost reply, a second tab) keeps the first score.
   await env.DB.prepare("INSERT INTO scores (day, player, points, words, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
@@ -103,16 +105,16 @@ async function submit({ request, env }: Context): Promise<Response> {
   return json({ result: await resultFor(env, day, player) });
 }
 
-/** The attempts, if they are ones today's words could have: five, or six once the bonus is open. */
+/** The attempts, if they are ones today's words could have. */
 function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
   if (!Array.isArray(v) || (v.length !== COUNT && v.length !== COUNT + 1)) return null;
   const out: Attempt[] = [];
   for (const [i, a] of v.entries()) {
-    const skipped = a?.skipped === true, shown = a?.shown === true, ink = skipped ? [] : a?.ink;
+    const skipped = a?.skipped === true, wrong = Array.isArray(a?.wrong) ? a.wrong : [], ink = skipped ? [] : a?.ink;
     if (!Array.isArray(ink) || (!skipped && ink.length !== [...words[i].w].length) || !ink.every(isInk)) return null;
-    out.push({ ink, shown, skipped });
+    out.push({ ink, wrong, skipped });
   }
-  return v.length > COUNT && !bonusOpen(out) ? null : out;
+  return out;
 }
 
 async function resultFor(env: Env, day: string, player: string): Promise<DailyResult | null> {

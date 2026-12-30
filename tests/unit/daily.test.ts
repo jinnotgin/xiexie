@@ -14,8 +14,8 @@ import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily
 const DATA: Record<string, { medians: Ink }> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
 const asInk = (c: string): Ink => packInk(DATA[c].medians.map(s => s.map(([x, y]): Point => [x / 3, (900 - y) / 3])), 341);
 const WORDS = ["牛奶", "礼物", "冰箱", "提醒", "距离", "翠绿"];
-const wrote = (w: string, more: Partial<Attempt> = {}): Attempt => ({ ink: [...w].map(asInk), shown: false, skipped: false, ...more });
-const SKIP: Attempt = { ink: [], shown: false, skipped: true };
+const wrote = (w: string, more: Partial<Attempt> = {}): Attempt => ({ ink: [...w].map(asInk), wrong: [], skipped: false, ...more });
+const SKIP: Attempt = { ink: [], wrong: [], skipped: true };
 
 describe("daily rules", () => {
   it("changes day at midnight in Singapore", () => {
@@ -30,16 +30,15 @@ describe("daily rules", () => {
     expect(matchOf(0.5)).toBe(0);
     expect(matchOf(Infinity)).toBe(0);
   });
-  it("caps a word after Show me and gives nothing for a skip", () => {
-    expect(wordScore([90, 100], { shown: false, skipped: false })).toBe(95);
-    expect(wordScore([90, 100], { shown: true, skipped: false })).toBe(50);
-    expect(wordScore([90, 100], { shown: false, skipped: true })).toBe(0);
+  it("gives nothing for a wrong character or a skip", () => {
+    expect(wordScore([90, 100], { wrong: [], skipped: false })).toBe(95);
+    expect(wordScore([90, 100], { wrong: [0], skipped: false })).toBe(50);
+    expect(wordScore([90, 100], { wrong: [], skipped: true })).toBe(0);
   });
-  it("opens the bonus only when all five came from memory", () => {
-    const five = Array(5).fill({ shown: false, skipped: false });
-    expect(bonusOpen(five)).toBe(true);
-    expect(bonusOpen(five.slice(1))).toBe(false);
-    expect(bonusOpen([...five.slice(1), { shown: true, skipped: false }])).toBe(false);
+  it("opens the bonus only when all five are right", () => {
+    expect(bonusOpen([90, 80, 70, 60, 51])).toBe(true);
+    expect(bonusOpen([90, 80, 70, 60])).toBe(false);
+    expect(bonusOpen([90, 80, 70, 60, wordScore([100, 100], { wrong: [1], skipped: false })])).toBe(false);
   });
   it("keeps the bonus out of the match", () => {
     expect(totals([94, 92, 95, 86, 88, 84])).toEqual({ words: [94, 92, 95, 86, 88], match: 91, bonus: 84, points: 539 });
@@ -158,7 +157,7 @@ describe("daily server", () => {
   });
   it("refuses a bonus that wasn't earned, and nonsense", async () => {
     const five = WORDS.slice(0, 5).map(w => wrote(w));
-    expect((await send([...five.slice(0, 4), wrote("距离", { shown: true }), wrote("翠绿")])).error).toBe("bad-attempts");
+    expect((await send([...five.slice(0, 4), wrote("距离", { wrong: [0] }), wrote("翠绿")])).error).toBe("bad-attempts");
     expect((await send(five.slice(1))).error).toBe("bad-attempts");
     expect((await send([{ ink: [[["x"]]] }, ...five.slice(1)])).error).toBe("bad-attempts");
     expect((await send([null, ...five.slice(1)])).error).toBe("bad-attempts");
@@ -273,7 +272,7 @@ describe("the day's level", () => {
     expect(levelName(levelOf([90, 90, 90, 90, 90], null))).toBe("Primary 6");
     expect(levelName(levelOf([100, 100, 100, 100, 100], null))).toBe("Primary 6");
   });
-  it("gives nothing for skipped or shown words", () => expect(levelName(levelOf([50, 50, 50, 0, 0], null))).toBe("Primary 1"));
+  it("gives nothing for skipped or wrong words", () => expect(levelName(levelOf([50, 50, 50, 0, 0], null))).toBe("Primary 1"));
   it("goes beyond primary school only when the secret word is written", () => {
     expect(levelName(levelOf([80, 80, 80, 80, 80], 75))).toBe("Beyond P6");
     expect(levelName(levelOf([80, 80, 80, 80, 80], 40))).toBe("Primary 5");
