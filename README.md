@@ -86,6 +86,8 @@ Relaxed mode checks handwriting on your device using a **CNN + geometry hybrid**
 
 `src/lib/relaxedModel.ts` fetches and unpacks the model asynchronously after stroke data is ready and precaches it offline via `sw.js`. While the model is still loading, or if loading fails, the checker falls back transparently to the geometry-only matcher.
 
+The CNN is a closed-set classifier covering only Xiexie's fixed 3,502-character set (`src/data/chardata.json.gz`), not arbitrary characters. Adding new characters later requires retraining via `scripts/train-relaxed-cnn.py` or routing those characters to the geometry fallback.
+
 See [docs/relaxed-benchmark.md](docs/relaxed-benchmark.md) for the benchmark suites (`npm run bench`, `npm run bench:unfinished`, `npm run bench:overfit`) and results, and `scripts/train-relaxed-cnn.py` for training and export.
 
 ## Google handwriting recognition in relaxed mode (optional, off by default)
