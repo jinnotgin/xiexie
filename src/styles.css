@@ -395,7 +395,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .written{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:34;stroke-linecap:round;stroke-linejoin:round}
 .printed{display:block;width:100%;height:100%;fill:currentColor}
 .paper-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;font-size:1.75rem;font-weight:400;line-height:1.1;white-space:nowrap}
-.paper-head small{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 .5em;color:var(--soft);font-size:1.12rem;line-height:1.15}
+.paper-head small{color:var(--soft);font-size:1.12rem;line-height:1.15}
 .paper{width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;margin:0;padding:8px 12px 13px;list-style:none;border-radius:10px;background:var(--square);box-shadow:0 2px 10px #0000000f}
 .paper li{position:relative;display:grid;justify-items:center;gap:4px}
 .paper .no{height:20px;display:grid;place-items:center;color:var(--soft);font-size:.82rem;font-weight:600;line-height:1}
