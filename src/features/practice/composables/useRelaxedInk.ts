@@ -96,7 +96,7 @@ export function useRelaxedInk(o: Options) {
     if (!nudged) idleTimer = later(() => {
       if (session.cur?.done || o.charPassed.value || !o.inkPad.value?.strokes.length) return;
       nudged = true;
-      o.say("hmm", "Need a hand? Tap Hint for one stroke.", { tone: "nudge" });
+      o.say("hmm", "Need a hand? Tap Hint for one stroke.", { tone: "nudge", mark: "Need a hand?" });
     }, NUDGE_DELAY_MS);
     checkTimer = later(() => { checkTimer = undefined; checkInk(); }, CHECK_DELAY_MS);
   }
@@ -185,7 +185,7 @@ export function useRelaxedInk(o: Options) {
     c.mistakes++;
     fullMiss = false;   // the pad clears itself, and the miss already counts
     o.shake();
-    if (c.mistakes >= 3) o.say("hmm", "Stuck? Tap Hint for one stroke.", { tone: "nudge" });
+    if (c.mistakes >= 3) o.say("hmm", "Stuck? Tap Hint for one stroke.", { tone: "nudge", mark: "Stuck?" });
     else o.say("hmm", pick(LINES.relaxedMiss));
     pad.clear(true);
   }

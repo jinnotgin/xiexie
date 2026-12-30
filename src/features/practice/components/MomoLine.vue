@@ -17,8 +17,9 @@ const props = defineProps<{ line: MomoLineState }>();
 const root = ref<HTMLElement>();
 const say = ref<HTMLElement>();
 const fading = ref(false);
-const shown = ref({ text: props.line.text, glyph: props.line.glyph });
-const parts = computed(() => shown.value.glyph ? shown.value.text.split(shown.value.glyph) : [shown.value.text]);
+const shown = ref({ text: props.line.text, glyph: props.line.glyph, mark: props.line.mark });
+const special = computed(() => shown.value.glyph || shown.value.mark);   // the one bit of the line that stands out
+const parts = computed(() => special.value ? shown.value.text.split(special.value) : [shown.value.text]);
 
 const drop = () => root.value?.querySelector("svg");
 let offset = 0;         // how far the pair currently sits from true centre
@@ -53,7 +54,7 @@ function centre() {
 
 async function show(pop: boolean) {
   const from = drop()?.getBoundingClientRect().left;
-  shown.value = { text: props.line.text, glyph: props.line.glyph };
+  shown.value = { text: props.line.text, glyph: props.line.glyph, mark: props.line.mark };
   await nextTick();
   const el = root.value, momo = drop();
   if (!el || !momo || from === undefined) return;
@@ -107,7 +108,7 @@ onBeforeUnmount(() => { clearTimeout(timer); resized.disconnect(); });
   <div ref="root" class="momo-line">
     <Momo id="momo-small" :mood="line.mood" />
     <span id="momo-say" ref="say" role="status" :data-fading="fading || undefined">
-      <template v-for="(part, i) in parts" :key="i"><b v-if="i" class="momo-glyph">{{ shown.glyph }}</b>{{ part }}</template>
+      <template v-for="(part, i) in parts" :key="i"><b v-if="i" :class="shown.glyph ? 'momo-glyph' : 'momo-mark'">{{ special }}</b>{{ part }}</template>
     </span>
   </div>
 </template>

@@ -290,7 +290,9 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #momo-say[data-fading]{opacity:0;transition:opacity .15s ease}
 #momo-say.pop{animation:pop .3s ease-out .1s backwards;transform-origin:0 50%}
 @keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:none;opacity:1}}
-.momo-glyph{font-size:1.3rem;line-height:1;margin:0 3px;color:var(--accent)}
+.momo-glyph{padding:0 5px;margin:0 2px;border-radius:7px;background:var(--marker);color:#25253f;font-size:1.3rem;line-height:1}
+/* Yellow behind the words, not yellow words: those are too faint to read on paper. */
+.momo-mark{padding:1px 7px 2px;margin-left:-3px;border-radius:7px;background:var(--marker);color:#25253f;font-weight:700;white-space:nowrap}
 .actions{min-height:52px;display:flex;align-items:flex-start;justify-content:center;gap:4px}
 .btn-set{display:flex;gap:8px}
 .actions.split{container-type:inline-size;justify-content:space-between;flex-wrap:wrap;gap:8px}
