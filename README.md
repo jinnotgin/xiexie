@@ -70,8 +70,8 @@ past month, and nothing until there are 20 real rounds. There is no leaderboard 
 random for a guest or made from the account when signed in, so an account gets one go across all its devices. A guest
 gets one per browser.
 
-- **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on Daily until the
-  day's five are done, then on Practice. Both count towards the one day streak.
+- **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on the one used last
+  on that device, and on Daily the first time. Both count towards the one day streak.
 - **Number:** 听写 #1 is `FIRST_DAY` in `src/lib/daily.ts`, and it goes up by one a day. Set it to the launch day.
 - **Rules and scoring:** `src/lib/daily.ts`, on top of the relaxed checker.
 - **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink

@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
-import { BEYOND, dailyKey, endOfDaily, levelName } from "../../lib/daily";
+import { BEYOND, COUNT, dailyKey, endOfDaily, levelName } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { streakLive, writtenThisWeek } from "../../lib/srs";
@@ -59,10 +59,8 @@ async function warmupChose(strict: boolean) {
 // Home has two sides: the daily, then practice. It opens on the daily until that's done, then on practice. Someone who
 // has never practised starts there instead. After that it stays where it was left, until there are new words.
 const daily = useDailyStore();
-const newcomer = computed(() => !learner.progress.size);
-const dailyLeads = computed(() => daily.status === "ready" && !daily.done && !newcomer.value);
 const hasDaily = computed(() => daily.status !== "off");
-const tab = computed(() => hasDaily.value ? homeTab.value ?? "practice" : "practice");
+const tab = computed(() => hasDaily.value ? homeTab.value : "practice");
 function openTab(t: "daily" | "practice") {
   homeTab.value = t;
   said.value = "";
@@ -126,8 +124,6 @@ const loadingTurn = setInterval(() => { if (ready.value) clearInterval(loadingTu
 onBeforeUnmount(() => clearInterval(loadingTurn));
 const ready = computed(() => learner.status === "ready" && !splashHeld.value);
 // Chosen as home appears, so a slow connection can't swap sides under someone's finger.
-watch(ready, r => { if (r) homeTab.value ??= dailyLeads.value ? "daily" : "practice"; }, { immediate: true });
-watch(() => daily.saved.daily?.day, (day, before) => { if (ready.value && before && day !== before) homeTab.value = dailyLeads.value ? "daily" : "practice"; });
 const failed = computed(() => learner.status === "error");
 const pct = computed(() => learner.loaded === null ? null : Math.round(learner.loaded * 100));
 const unpacking = computed(() => pct.value === null || pct.value >= 100);
@@ -319,7 +315,7 @@ async function signOut() {
         <DailyResult v-else-if="daily.done" :ends-in="endsIn" />
         <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
           <DailyBoard />
-          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? "Carry on" : "Start today's test" }}</button>
+          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? `Carry on, ${Math.min(COUNT, daily.saved.attempts.length)} of ${COUNT} done` : "Start today's test" }}</button>
           <p class="ends">New words in {{ endsIn }}</p>
         </section>
         <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />
