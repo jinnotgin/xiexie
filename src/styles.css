@@ -434,8 +434,8 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .picks .slot{padding:3px;color:var(--soft);font-size:1rem;font-weight:600}
 .picks .slot > svg{color:var(--ink)}
 .picks .slot.done{cursor:pointer}
-.picks .slot.up{border-color:var(--accent);color:var(--accent);animation:up 1.4s ease-in-out infinite alternate}
-@keyframes up{to{background:color-mix(in srgb,var(--accent) 20%,transparent)}}
+.picks .slot.up{border-color:var(--accent);color:var(--accent)}
+#submit{gap:8px;padding-inline:8px;white-space:nowrap}
 .picks.off{visibility:hidden}
 #submit.busy{animation:busy .55s ease-in-out infinite alternate}
 @keyframes busy{to{opacity:.55}}

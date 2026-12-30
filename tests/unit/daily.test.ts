@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { RESERVED, specialDays, specialWords } from "../../server/specialDays";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
@@ -49,6 +49,13 @@ describe("daily rules", () => {
     const s = standingOf([{ points: 100, n: 3 }, { points: 300, n: 2 }, { points: 500, n: 1 }], 300);
     expect(s).toMatchObject({ total: 6, better: 60 });
     expect(Math.max(...s.bars)).toBe(100);
+  });
+  it("dares friends without giving the words away", () => {
+    const r: DailyResult = { day: "2020-01-01", match: 23, points: 113, words: [71, 0, 42, 0, 0], bonus: null, standing: null };
+    expect(shareText(r, "https://x.test/daily")).toBe("I wrote at Primary 2 level in today's 听写 #1 ✍️\n🟩🟥🟥🟥🟥\nCan you beat me?\nhttps://x.test/daily");
+    const all = shareText({ ...r, words: [90, 90, 90, 90, 90], bonus: 80 }, "");
+    expect(all).toContain("I wrote beyond Primary 6 level");
+    expect(all).toContain("🟩🟩🟩🟩🟩 密");
   });
   it("doesn't rub in a low standing", () => {
     const s = { recent: false, bars: [] };
@@ -116,6 +123,7 @@ describe("special days", () => {
     for (const [d] of all) {
       const six = specialWords(d)!;
       expect(new Set(six.map(w => w.w)).size, d).toBe(6);
+      for (const { w, p } of six) expect(p.split(" ").length, w).toBe([...w].length);   // the button names each sound
       for (const { w, p } of six) {
         expect([...w].every(c => DATA[c]), w).toBe(true);
         expect(p, w).toBe(known.get(w) ?? p);

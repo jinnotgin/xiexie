@@ -65,6 +65,8 @@ const nextEmpty = computed(() => {
   const empty = chars.value.map((_, i) => i).filter(i => i !== ci.value && !drafts.value[i]?.length);
   return empty.find(i => i > ci.value) ?? empty[0] ?? -1;
 });
+/** What the main button leads to while there is more to write: the next character, by its sound. */
+const nextSound = computed(() => nextEmpty.value < 0 ? "" : word.value.p.split(" ")[nextEmpty.value] ?? "");
 // How marking plays out, in ms: the writing settles, each character is marked, then the score, the answer, the paper.
 const markAt = (i: number) => 450 + i * 450;
 const scoreAt = computed(() => markAt(chars.value.length) + 50);
@@ -226,7 +228,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
         <template v-if="!settled">
           <button class="quiet icon-btn" aria-label="Undo" title="Undo" :disabled="phase !== 'writing'" @click="inkPad?.undo()"><Icon name="undo" /></button>
           <button class="quiet icon-btn" aria-label="Clear" title="Clear" :disabled="phase !== 'writing'" @click="inkPad?.clear()"><Icon name="clear" /></button>
-          <button class="btn primary" id="submit" :class="{ waiting: phase === 'writing' && !ready, busy: phase !== 'writing' }" :disabled="phase !== 'writing'" :aria-disabled="!ready" @click="submit">{{ phase === "writing" ? "Submit" : "Marking…" }}</button>
+          <button class="btn primary" id="submit" :class="{ waiting: phase === 'writing' && !hasInk, busy: phase !== 'writing' }" :disabled="phase !== 'writing'" :aria-disabled="!hasInk" @click="submit"><template v-if="phase === 'writing' && nextSound">Next: {{ nextSound }}<Icon name="next" /></template><template v-else>{{ phase === "writing" ? "Submit" : "Marking…" }}</template></button>
         </template>
         <button v-else class="btn primary" id="next" ref="nextBtn" @click="next">{{ nextLabel }}</button>
       </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { BEYOND, dailyNumber, isRight, levelName, levelOf, standingLine } from "../../../lib/daily";
+import { BEYOND, dailyNumber, isRight, levelName, levelOf, shareText, standingLine } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
 import Icon from "../../../components/Icon.vue";
@@ -20,8 +20,7 @@ const level = computed(() => levelOf(r.value.words, r.value.bonus));
 
 const copied = ref(false);
 async function share() {
-  const marks = r.value.words.map(n => n >= 85 ? "🟩" : n > 0 ? "🟨" : "⬜").join("") + (r.value.bonus === null ? "" : " 密");
-  const text = [`写写 ${number.value}: ${levelName(level.value)}`, `${r.value.match}% match`, marks, location.origin + "/daily"].join("\n");
+  const text = shareText(r.value, location.origin + "/daily");
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try { await navigator.share({ text }); track("daily_shared", { how: "sheet" }); } catch { /* closed without sharing */ }
     return;

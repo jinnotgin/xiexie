@@ -82,6 +82,13 @@ export function levelOf(words: number[], bonus: number | null): number {
 }
 export const levelName = (level: number) => level === BEYOND ? "Beyond P6" : `Primary ${Math.floor(level) + 1}`;
 
+/** What is sent to friends: the level, how each word went without giving any away, and a dare. */
+export function shareText(r: DailyResult, link: string): string {
+  const level = levelOf(r.words, r.bonus);
+  const marks = r.words.map(n => isRight(n) ? "🟩" : "🟥").join("") + (r.bonus === null ? "" : " 密");
+  return `I wrote ${level === BEYOND ? "beyond Primary 6" : `at ${levelName(level)}`} level in today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
+}
+
 const BOX = 1000, STEP = 10, MAX_POINTS_PER_STROKE = 200;
 /** Ink as it is sent and scored: whole numbers in a 1000-wide box, without points that barely move. */
 export function packInk(ink: Ink, size: number): Ink {
