@@ -9,8 +9,10 @@ import { useDailyStore } from "../stores/daily";
 import PenMark from "./PenMark.vue";
 import WrittenInk from "./WrittenInk.vue";
 
-const props = defineProps<{ at?: number; ci?: number; drafts?: Ink[]; sixth?: boolean }>();
+const props = defineProps<{ at?: number; ci?: number; drafts?: Ink[]; sixth?: boolean; markAfter?: number }>();
 const daily = useDailyStore();
+/** The word just marked waits its turn. When the whole paper appears at once, the marks run along it. */
+const after = (i: number) => i === props.at ? props.markAfter ?? 0 : i * 120;
 const words = computed(() => daily.words.slice(0, props.sixth ? COUNT + 1 : COUNT).map((word, i) => {
   const done = daily.saved.attempts[i], now = i === props.at && !done;
   const n = [...word.w].length;
@@ -27,8 +29,8 @@ const words = computed(() => daily.words.slice(0, props.sixth ? COUNT + 1 : COUN
     <li v-for="(w, i) in words" :key="i" :class="{ now: w.now, bonus: w.bonus }">
       <span :class="['no', w.bonus && 'han']" aria-hidden="true">{{ w.bonus ? "密" : i + 1 }}</span>
       <span class="cells">
-        <span v-for="(c, k) in w.cells" :key="k" :class="{ on: c.on }"><WrittenInk v-if="c.ink?.length" :ink="c.ink" /><PenMark v-if="c.wrong" mark="ring" /></span>
-        <PenMark v-if="w.done?.skipped" mark="line" /><PenMark v-else-if="w.done && !w.done.wrong?.length" mark="tick" />
+        <span v-for="(c, k) in w.cells" :key="k" :class="{ on: c.on }"><WrittenInk v-if="c.ink?.length" :ink="c.ink" /><PenMark v-if="c.wrong" mark="ring" :after="after(i)" /></span>
+        <PenMark v-if="w.done?.skipped" mark="line" :after="after(i)" /><PenMark v-else-if="w.done && !w.done.wrong?.length" mark="tick" :after="after(i)" />
       </span>
       <span class="unseen">{{ w.label }}</span>
     </li>

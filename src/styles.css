@@ -389,9 +389,9 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .dock .quiet{flex:none;min-height:62px;white-space:nowrap}
 /* ---------- The daily ---------- */
 /* The test: a paper that fills up as it goes, and red kept for the teacher's pen. */
-.pen-mark{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--seal);stroke-width:3.5px;stroke-linecap:round;pointer-events:none;animation:pen .35s .1s ease-out backwards}
-.pen-mark path{vector-effect:non-scaling-stroke}
-@keyframes pen{from{clip-path:inset(-20% 120% -20% -20%)}to{clip-path:inset(-20%)}}
+.pen-mark{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--seal);stroke-width:5;stroke-linecap:round;pointer-events:none}
+.pen-mark path{stroke-dasharray:1 2;animation:pen .38s cubic-bezier(.45,0,.3,1) backwards}
+@keyframes pen{0%{stroke-dashoffset:1.02;opacity:0}8%{opacity:1}100%{stroke-dashoffset:0}}
 .written{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:34;stroke-linecap:round;stroke-linejoin:round}
 .printed{display:block;width:100%;height:100%;fill:currentColor}
 .paper-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;font-size:1.75rem;font-weight:400;line-height:1.1;white-space:nowrap}
@@ -406,7 +406,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .paper .written{stroke-width:58}
 .paper .now .cells{border-color:var(--ink);outline:1.5px solid var(--ink)}
 .paper .on{background:color-mix(in srgb,var(--accent) 20%,transparent)}
-.paper .pen-mark{stroke-width:2.2px}
+.paper .pen-mark{stroke-width:9}
 .paper .cells > .tick{inset:auto -9px -10px auto;width:23px;height:23px}
 .paper .bonus .no{width:20px;border-radius:50%;background:var(--seal);color:#fff;font-size:.85rem;font-weight:400}
 .paper .bonus .cells{border-color:var(--marker);box-shadow:0 0 12px 3px color-mix(in srgb,var(--marker) 55%,transparent)}
@@ -429,7 +429,10 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .picks .slot{padding:3px;color:var(--soft);font-size:1rem;font-weight:600}
 .picks .slot > svg{color:var(--ink)}
 .picks .slot.done{cursor:pointer}
+.picks .slot.up{border-color:var(--accent);color:var(--accent);animation:up 1.4s ease-in-out infinite alternate}
+@keyframes up{to{background:color-mix(in srgb,var(--accent) 20%,transparent)}}
 .picks.off{visibility:hidden}
+#submit.waiting{background:var(--hair);color:var(--soft)}
 #practice.test .pad-area{width:clamp(164px,min(100%,100svh - 384px),520px)}
 @media (max-height:700px){
   .desk{flex-direction:row;justify-content:center;gap:10px}
@@ -444,7 +447,13 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .stage.marked > div > div{position:relative;flex:0 1 50%;aspect-ratio:1}
 .yours > div{border-radius:20px;background:linear-gradient(var(--grid),var(--grid)) 50%/1px 100% no-repeat,linear-gradient(var(--grid),var(--grid)) 50%/100% 1px no-repeat,var(--square)}
 .yours .pen-mark:has(path){inset:5%;width:90%;height:90%}
-.yours > div .pen-mark.tick{inset:auto 4% 4% auto;width:34%;height:34%}
+.yours .pen-mark.ring{stroke-width:2.6}
+.yours > div .pen-mark.tick{stroke-width:7;inset:auto 4% 4% auto;width:34%;height:34%}
+.yours > div{animation:settle .4s cubic-bezier(.3,.9,.4,1) backwards}
+@keyframes settle{from{transform:translate(var(--x),var(--y)) scale(var(--k));border-radius:12px}}
+.correct{animation:appear .35s ease-out backwards}
+.printed .stroke{animation:appear .16s linear backwards}
+@keyframes appear{from{opacity:0}}
 .correct > div{padding:3%}
 .correct .wrong{color:var(--seal)}
 .bonus .stage:not(.marked){box-shadow:0 0 34px 4px color-mix(in srgb,var(--marker) 45%,transparent)}

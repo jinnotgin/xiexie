@@ -20,6 +20,7 @@ import { useTimers, type Timer } from "../../composables/useTimers";
 import InkPad from "../../features/practice/components/InkPad.vue";
 import DailyHeading from "../../features/daily/components/DailyHeading.vue";
 import DailyPaper from "../../features/daily/components/DailyPaper.vue";
+import DailyScore from "../../features/daily/components/DailyScore.vue";
 import PenMark from "../../features/daily/components/PenMark.vue";
 import PrintedChar from "../../features/daily/components/PrintedChar.vue";
 import WrittenInk from "../../features/daily/components/WrittenInk.vue";
@@ -57,11 +58,18 @@ const live = computed(() => {
   return drafts.value.map((d, i): Ink => i === ci.value && strokes ? strokes.map(s => s.map(([x, y]): [number, number] => [x * k, y * k])) : d);
 });
 const hasInk = computed(() => !!inkPad.value?.strokes.length);
+const ready = computed(() => hasInk.value && nextEmpty.value < 0);
 /** The character to write after this one, or -1 when this is the last. */
 const nextEmpty = computed(() => {
   const empty = chars.value.map((_, i) => i).filter(i => i !== ci.value && !drafts.value[i]?.length);
   return empty.find(i => i > ci.value) ?? empty[0] ?? -1;
 });
+// How marking plays out, in ms: the writing settles, each character is marked, then the score, the answer, the paper.
+const markAt = (i: number) => 450 + i * 450;
+const scoreAt = computed(() => markAt(chars.value.length) + 50);
+const answerAt = computed(() => scoreAt.value + 550);
+/** Where a character's box starts from: the one on the pad shrinks out of it, the others slide in from below. */
+const from = (i: number) => i === ci.value ? { "--x": (chars.value.length / 2 - i - .5) * 100 + "%", "--y": "50%", "--k": chars.value.length } : { "--x": "0%", "--y": "60%", "--k": .4 };
 const nextLabel = computed(() => daily.finished ? "See my result" : daily.canBonus ? "Next" : "Next word");
 const verdict = computed(() => {
   const m = marked.value;
@@ -101,7 +109,7 @@ function warm() { if (!relaxedChecker().warm()) later(warm, 16); }
 
 async function submit() {
   if (phase.value !== "writing" || !hasInk.value) return;
-  if (nextEmpty.value >= 0) return goTo(nextEmpty.value);
+  if (!ready.value) return goTo(nextEmpty.value);   // not all there yet: on to what's missing
   keepInk();
   phase.value = "marking";
   const i = at.value, w = chars.value;
@@ -180,13 +188,13 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       <DailyHeading :day="daily.saved.daily!.day" />
     </div>
     <div v-show="phase === 'writing' || phase === 'marking' || phase === 'done'" class="sheet">
-      <DailyPaper :at="at" :ci="ci" :drafts="live" :sixth="onBonus" />
+      <DailyPaper :at="at" :ci="ci" :drafts="live" :sixth="onBonus" :mark-after="marked?.skipped ? 0 : answerAt" />
       <div class="ask" @click.capture="guardTap">
         <button v-if="speechOk" class="speak" aria-label="Hear it" @click="word && speak(word.w)"><Icon name="speaker" /></button>
         <div class="ask-word"><p id="p-py">{{ word?.p }}</p><p id="p-en">{{ word?.e }}</p></div>
         <button v-if="phase !== 'done'" class="quiet" id="skip" :disabled="phase === 'marking'" @click="skip">Skip</button>
         <span v-else-if="marked?.skipped" class="note">Skipped</span>
-        <span v-else class="score" aria-hidden="true"><PenMark mark="ring" />{{ marked?.score }}</span>
+        <DailyScore v-else :key="at" :score="marked?.score ?? 0" :after="scoreAt" />
       </div>
       <div class="desk">
         <div ref="padArea" class="pad-area">
@@ -196,13 +204,13 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
               <InkPad :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" />
             </template>
             <template v-else-if="phase === 'done' && marked">
-              <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" /></div></div>
-              <div class="correct"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" /></div></div>
+              <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i" :style="from(i)"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" :after="markAt(i)" /></div></div>
+              <div class="correct" :style="{ animationDelay: (marked.skipped ? 0 : answerAt) + 'ms' }"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" :write-after="marked.wrong.includes(i) ? answerAt + 150 : undefined" /></div></div>
             </template>
           </div>
         </div>
         <div v-if="chars.length > 1" :class="['picks', { off: phase === 'done' }]" role="group" aria-label="Characters in this word">
-          <button v-for="(_, i) in chars" :key="i" :class="['slot', i === ci ? 'now' : live[i]?.length && 'done']" :disabled="phase !== 'writing'" :aria-label="`Character ${i + 1}, ${live[i]?.length ? 'written' : 'empty'}`" :aria-current="i === ci" @click="goTo(i)"><WrittenInk v-if="live[i]?.length" :ink="live[i]" /><template v-else>{{ i + 1 }}</template></button>
+          <button v-for="(_, i) in chars" :key="i" :class="['slot', i === ci ? 'now' : live[i]?.length ? 'done' : hasInk && i === nextEmpty && 'up']" :disabled="phase !== 'writing'" :aria-label="`Character ${i + 1}, ${live[i]?.length ? 'written' : 'empty'}`" :aria-current="i === ci" @click="goTo(i)"><WrittenInk v-if="live[i]?.length" :ink="live[i]" /><template v-else>{{ i + 1 }}</template></button>
         </div>
       </div>
       <p class="unseen" role="status">{{ phase === "done" ? verdict : "" }}</p>
@@ -210,7 +218,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
         <template v-if="phase !== 'done'">
           <button class="quiet icon-btn" aria-label="Undo" title="Undo" :disabled="phase === 'marking'" @click="inkPad?.undo()"><Icon name="undo" /></button>
           <button class="quiet icon-btn" aria-label="Clear" title="Clear" :disabled="phase === 'marking'" @click="inkPad?.clear()"><Icon name="clear" /></button>
-          <button class="btn primary" id="submit" :disabled="phase === 'marking' || !hasInk" @click="submit">{{ phase === "marking" ? "Marking…" : nextEmpty >= 0 ? "Next character" : "Submit" }}</button>
+          <button class="btn primary" id="submit" :class="{ waiting: !ready }" :disabled="phase === 'marking'" :aria-disabled="!ready" @click="submit">{{ phase === "marking" ? "Marking…" : "Submit" }}</button>
         </template>
         <button v-else class="btn primary" id="next" ref="nextBtn" @click="next">{{ nextLabel }}</button>
       </div>
