@@ -1,6 +1,11 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref } from "vue";
+import { track, trackError, type Events } from "../../../lib/analytics";
 import { COUNT, bonusOpen, dailyKey, levelOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
+
+const WAITS = [1000, 3000];   // ms before a second and a third try
+const PATIENCE = 15000;       // ms after which it stops trying by itself
+interface Answer { status: number; body: { daily?: Daily; result?: DailyResult | null; error?: string } | null }
 
 /** A word as written on this device, with the scores shown along the way (the server works out its own). */
 export interface Written extends Attempt { score: number }
@@ -61,11 +66,41 @@ export const useDailyStore = defineStore("daily", () => {
   const finished = computed(() => saved.attempts.length > COUNT || (saved.attempts.length === COUNT && !canBonus.value));
   const done = computed(() => !!saved.result);
 
-  async function ask(init?: RequestInit): Promise<{ status: number; body: { daily?: Daily; result?: DailyResult | null; error?: string } | null }> {
-    const res = await fetch(init ? URL : `${URL}?player=${saved.player}`, { ...init, signal: AbortSignal.timeout(12000) });
-    // A host without the server answers with the app's own page.
-    const isJson = res.headers.get("Content-Type")?.includes("json");
-    return { status: res.status, body: isJson ? await res.json() : null };
+  /**
+   * Asks the server, and again if it is unreachable or stopped: a server that has just started can run out of time, and
+   * is quicker the next time. Asking twice is safe, since the first round to arrive counts. Throws when it gives up.
+   */
+  async function ask(request: "load" | "send", init?: RequestInit): Promise<Answer> {
+    const start = performance.now();
+    for (let n = 1; ; n++) {
+      let status = 0, code = "", reason: Events["daily_request_failed"]["reason"] = "refused";
+      try {
+        const res = await fetch(init ? URL : `${URL}?player=${saved.player}`, { ...init, signal: AbortSignal.timeout(12000) });
+        // A host without the server answers with the app's own page.
+        const isJson = res.headers.get("Content-Type")?.includes("json"), text = await res.text();
+        const body: Answer["body"] = isJson ? JSON.parse(text) : null;
+        ({ status } = res);
+        code = body?.error ?? /error[ -]code\D{0,3}(\d{4})/i.exec(text)?.[1] ?? "";
+        if (status < 500 && status !== 429) {
+          if (request === "send" && body?.result) track("daily_sent", { tries: n, ms: Math.round(performance.now() - start) });
+          else if (request === "send" && status !== 410) report(false);
+          return { status, body };
+        }
+      } catch (e) {
+        reason = !navigator.onLine ? "offline" : (e as Error)?.name === "TimeoutError" ? "timeout" : "blocked";
+      }
+      // Not without a connection, nor once the player has waited a while: they can try again themselves.
+      const wait = WAITS[n - 1], again = !!wait && reason !== "offline" && performance.now() - start < PATIENCE;
+      report(again);
+      if (!again) throw new Error("daily-unreachable");
+      await new Promise(res => setTimeout(res, wait));
+
+      function report(will_retry: boolean) {
+        track("daily_request_failed", { request, try: n, will_retry, ms: Math.round(performance.now() - start), reason, status, code });
+        // Being offline is nobody's fault, so it isn't an error to look into.
+        if (!will_retry && reason !== "offline") trackError(new Error(`Daily ${request} failed: ${[reason, status || "", code].filter(Boolean).join(" ")}`));
+      }
+    }
   }
 
   function keep(result: DailyResult) {
@@ -83,7 +118,7 @@ export const useDailyStore = defineStore("daily", () => {
     if (!today) saved.claim = false;
     try {
       const { player, claim } = saved;
-      const { body } = await ask(claim ? { method: "POST", body: JSON.stringify({ day: saved.daily!.day, player, was: saved.guest }) } : undefined);
+      const { body } = await ask("load", claim ? { method: "POST", body: JSON.stringify({ day: saved.daily!.day, player, was: saved.guest }) } : undefined);
       if (player !== saved.player) return;   // someone signed in or out meanwhile, which asks again
       if (body && claim) saved.claim = false;
       if (!body?.daily) { if (!today) status.value = "off"; return; }
@@ -122,7 +157,7 @@ export const useDailyStore = defineStore("daily", () => {
     const attempts = saved.attempts.map(({ ink, wrong, skipped, ms }) => ({ ink, wrong, skipped, ms }));
     try {
       // Sent as plain text: JSON would make browsers on the old address ask permission first, with a request of its own.
-      const { status: code, body } = await ask({ method: "POST", body: JSON.stringify({ day: saved.daily!.day, player: saved.player, attempts }) });
+      const { status: code, body } = await ask("send", { method: "POST", body: JSON.stringify({ day: saved.daily!.day, player: saved.player, attempts }) });
       if (body?.result) { keep(body.result); return "ok"; }
       return code === 410 ? "late" : "failed";
     } catch { return "failed"; }

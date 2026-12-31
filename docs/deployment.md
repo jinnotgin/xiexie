@@ -126,6 +126,17 @@ connection. The address stays the same while the channel exists.
 
 **On this machine:** `npm run build`, `npm run daily:local` once, then `npm run preview:cloudflare`.
 
+### When the daily can't reach its server
+
+The app tries up to three times, then shows "Couldn't send your words" with Try again. In PostHog:
+
+- **Error tracking:** `Daily send failed: ...` or `Daily load failed: ...`, once the app gives up.
+- **Events:** `daily_request_failed` for each try that failed, `daily_sent` with how many tries a round took.
+- **What to look for:** `code` 1102 means the server ran out of CPU, which the paid plan fixes. On xiexie.web.app the browser
+  hides that page, so it shows as `reason` "blocked" with `status` 0; compare with exceeded CPU in the Cloudflare dashboard.
+
+Rounds failing with no connection are events only, and arrive if the app is still open when the connection returns.
+
 ## Roll back
 
 - **xiexie.web.app:** Firebase console, Hosting, release history, roll back. People get it the next time they open the app
