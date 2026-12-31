@@ -50,11 +50,11 @@ if (values.input) {
   if (wantCasia && !existsSync(casiaPath)) {
     if (requireCasia) {
       console.error(`Handwriting dataset not found at ${casiaPath}`);
-      console.error("See docs/relaxed-benchmark.md for CASIA download and import instructions. Run npm run bench:synthetic without CASIA.");
+      console.error("See docs/freehand-benchmark.md for CASIA download and import instructions. Run npm run bench:synthetic without CASIA.");
       process.exit(1);
     }
     runCasia = false;
-    console.error(`Note: local CASIA dataset not found at ${casiaPath}; running synthetic suite only. See docs/relaxed-benchmark.md to add CASIA.`);
+    console.error(`Note: local CASIA dataset not found at ${casiaPath}; running synthetic suite only. See docs/freehand-benchmark.md to add CASIA.`);
   } else {
     runCasia = wantCasia;
   }

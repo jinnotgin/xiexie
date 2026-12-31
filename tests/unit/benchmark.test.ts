@@ -29,7 +29,7 @@ it("explains how to obtain missing CASIA samples without running the synthetic s
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("casia-test.jsonl");
-    expect(result.stderr).toContain("docs/relaxed-benchmark.md");
+    expect(result.stderr).toContain("docs/freehand-benchmark.md");
     expect(result.stderr).toContain("bench:synthetic");
     expect(result.stderr).not.toContain("Error:");
   });
