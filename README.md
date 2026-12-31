@@ -1,9 +1,9 @@
 # 写写 Xiě Xiě
 
-[![Xiě Xiě: Momo the ink drop in a little boat on a lake at sunrise, with the tagline: Remember how to write Chinese, one stroke at a time.](public/og-image.png)](https://xiexie.itsjin.com)
+[![Xiě Xiě: Momo the ink drop in a little boat on a lake at sunrise, with the tagline: Remember how to write Chinese, one stroke at a time.](public/og-image.png)](https://xiexie.web.app)
 
 Chinese handwriting practice for Singaporeans who learnt Chinese in school but have barely written it since.
-Live at [xiexie.itsjin.com](https://xiexie.itsjin.com).
+Live at [xiexie.web.app](https://xiexie.web.app).
 
 ## Why
 
@@ -35,8 +35,8 @@ npm run build        # static site in dist/
 npm run bench        # relaxed-mode accuracy and latency benchmarks (see docs/relaxed-benchmark.md)
 ```
 
-The app has two addresses, **xiexie.itsjin.com** on Cloudflare Pages, which also serves the daily, and **xiexie.web.app** on
-Firebase Hosting. See [docs/deployment.md](docs/deployment.md) for how they fit together, releasing, testing and rolling back. Screen sizes to check are in [TESTING.md](TESTING.md).
+The app has two addresses, **xiexie.web.app** on Firebase Hosting, the main one for now, and **xiexie.itsjin.com** on
+Cloudflare Pages, which also serves the daily. Link previews and shared results use the main one, set in `index.html`. See [docs/deployment.md](docs/deployment.md) for how they fit together, releasing, testing and rolling back. Screen sizes to check are in [TESTING.md](TESTING.md).
 
 ## Word bank
 
