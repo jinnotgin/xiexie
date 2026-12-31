@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted, ref } from "vue";
-import { COUNT, TOP, dailyNumber, isRight, levelName, levelOf, neatness, shareText, standingLine } from "../../../lib/daily";
+import { COUNT, TOP, clockTime, dailyNumber, isRight, levelName, levelOf, neatness, shareText, standingLine } from "../../../lib/daily";
 import { track } from "../../../lib/analytics";
 import { useDailyStore } from "../stores/daily";
 import Icon from "../../../components/Icon.vue";
@@ -36,7 +36,7 @@ onMounted(() => { daily.load(true); });
 
 <template>
   <section :class="['card', { beyond: level === TOP }]" id="daily-result" aria-labelledby="daily-title">
-    <h2 id="daily-title"><small><span class="han">{{ number }}</span></small>{{ level === TOP ? "Beyond Primary 6" : levelName(level) }}</h2>
+    <h2 id="daily-title"><small><span class="han">{{ number }}</span><span v-if="r.ms" class="clock"><Icon name="stopwatch" /><span class="unseen">Time writing </span>{{ clockTime(r.ms) }}</span></small>{{ level === TOP ? "Beyond Primary 6" : levelName(level) }}</h2>
     <p>{{ r.words.filter(isRight).length }} of {{ COUNT }} right · <span>New words in {{ endsIn }}</span></p>
     <DailyLevel :level="level" :neat="neatness(r.words)" />
     <ul class="scores" aria-label="Your words">

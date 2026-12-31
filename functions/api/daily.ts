@@ -11,7 +11,7 @@ import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
 import { closeness } from "../../src/features/practice/lib/closeness";
 import {
-  COUNT, bonusOpen, dailyKey, isInk, matchOf, standingOf, totals, wordScore,
+  COUNT, bonusOpen, dailyKey, isInk, matchOf, standingOf, timeOf, totals, wordScore,
   type Attempt, type DailyResult, type DailyWord, type Ink,
 } from "../../src/lib/daily";
 
@@ -31,6 +31,7 @@ const MIN_PLAYERS = 20;
 const RECENT_DAYS = 30;
 const LATE_MS = 30 * 60000;     // a round begun before midnight can still be sent this long after
 const MAX_BODY = 400_000;
+const MAX_MS = 3_600_000;       // longest believable time on one word
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -100,8 +101,8 @@ async function submit({ request, env }: Context): Promise<Response> {
   if (scores.length > COUNT && !bonusOpen(scores)) return refuse("bad-attempts");
   const t = totals(scores);
   // Sending twice (a lost reply, a second tab) keeps the first score.
-  await env.DB.prepare("INSERT INTO scores (day, player, points, words, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
-    .bind(day, player, t.points, JSON.stringify(scores), now).run();
+  await env.DB.prepare("INSERT INTO scores (day, player, points, words, at, times) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+    .bind(day, player, t.points, JSON.stringify(scores), now, JSON.stringify(attempts.map(a => a.ms ?? null))).run();
   return json({ result: await resultFor(env, day, player) });
 }
 
@@ -112,13 +113,15 @@ function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
   for (const [i, a] of v.entries()) {
     const skipped = a?.skipped === true, wrong = Array.isArray(a?.wrong) ? a.wrong : [], ink = skipped ? [] : a?.ink;
     if (!Array.isArray(ink) || (!skipped && ink.length !== [...words[i].w].length) || !ink.every(isInk)) return null;
-    out.push({ ink, wrong, skipped });
+    // The time is the app's word for it, and missing from copies that haven't updated yet. It scores nothing.
+    const ms = !skipped && Number.isFinite(a?.ms) && a.ms >= 0 && a.ms <= MAX_MS ? Math.round(a.ms) : undefined;
+    out.push({ ink, wrong, skipped, ms });
   }
   return out;
 }
 
 async function resultFor(env: Env, day: string, player: string): Promise<DailyResult | null> {
-  const mine = await env.DB.prepare("SELECT points, words FROM scores WHERE day = ? AND player = ?").bind(day, player).first<{ points: number; words: string }>();
+  const mine = await env.DB.prepare("SELECT points, words, times FROM scores WHERE day = ? AND player = ?").bind(day, player).first<{ points: number; words: string; times: string | null }>();
   if (!mine) return null;
   const tally = await env.DB.prepare("SELECT points, n FROM tally WHERE day = ?").bind(day).all<{ points: number; n: number }>();
   const min = Number(env.DAILY_MIN_PLAYERS) || MIN_PLAYERS;
@@ -130,5 +133,5 @@ async function resultFor(env: Env, day: string, player: string): Promise<DailyRe
   }
   const { total, better, bars } = all;
   const { words, bonus, match } = totals(JSON.parse(mine.words));
-  return { day, match, points: mine.points, words, bonus, standing: total >= min ? { better, bars } : null };
+  return { day, match, points: mine.points, words, bonus, ms: timeOf(JSON.parse(mine.times ?? "[]")), standing: total >= min ? { better, bars } : null };
 }

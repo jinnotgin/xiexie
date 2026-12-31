@@ -8,8 +8,8 @@ export type Point = [number, number];
 /** One character's pen strokes. */
 export type Ink = Point[][];
 export interface DailyWord { w: string; p: string; e: string }
-/** One word as written: ink for each character (none if skipped), and the places of the ones marked wrong. */
-export interface Attempt { ink: Ink[]; wrong: number[]; skipped: boolean }
+/** One word as written: ink for each character (none if skipped), the places of the ones marked wrong, and the time spent writing. */
+export interface Attempt { ink: Ink[]; wrong: number[]; skipped: boolean; ms?: number }
 
 export interface Daily { day: string; words: DailyWord[]; bonus: DailyWord }
 export interface DailyResult {
@@ -18,6 +18,7 @@ export interface DailyResult {
   points: number;        // the five words and the bonus added up, 0 to 600
   words: number[];
   bonus: number | null;  // null when the sixth word wasn't written
+  ms?: number | null;    // time spent writing the five. Only shown: it scores nothing
   // Against everyone today or, while they're few, everyone in the past month. Null until there are enough
   // real rounds to compare with. How many there are is never sent.
   standing: { better: number; bars: number[] } | null;
@@ -27,6 +28,7 @@ export const COUNT = 5;
 export const MAX_POINTS = (COUNT + 1) * 100;
 export const BARS = 15;
 const HALF = 50;   // a word is right above this: with one of its two characters wrong it never gets there
+const NEAT = 85;   // as neat as handwriting gets without tracing: full marks
 const FAR = 35;    // below this the ink is hardly the character at all. On real handwriting, 0.6% of what the checker passes is
 const DAY = 86400000, SGT = 8 * 3600000;
 
@@ -47,11 +49,13 @@ export function dateInChinese(day: string): [string, string] {
 
 /**
  * A shape's cost (see `closeness` in features/practice/lib/closeness.ts) as a percentage. On simulated writing neat
- * ink costs 0.03 to 0.05 and comes to 90 or more; real joined-up writing costs about 0.08 and comes to about 80.
+ * ink costs 0.03 to 0.05, and real joined-up writing about 0.08. Of real characters that pass, 1 in 20 gets past NEAT
+ * before stretching, mostly by going slowly, so that already counts as perfect and the rest above HALF moves up with it.
  */
 export function matchOf(cost: number): number {
   if (!(cost < Infinity)) return 0;
-  return Math.max(0, Math.round(100 * (1 - (Math.max(0, cost - 0.02) / 0.2) ** 1.3)));
+  const m = Math.max(0, 100 * (1 - (Math.max(0, cost - 0.02) / 0.2) ** 1.3));
+  return Math.round(m <= HALF ? m : Math.min(100, HALF + (m - HALF) * (100 - HALF) / (NEAT - HALF)));
 }
 
 /** Too far from the character to be right, whatever the checker says. */
@@ -98,10 +102,18 @@ export const levelNumber = (level: number) => Math.max(1, Math.floor(level));
 /** As it reads within a sentence. */
 export const levelName = (level: number) => level >= TOP ? `beyond Primary ${TOP - 1}` : `Primary ${levelNumber(level)}`;
 
-/** What is sent to friends: the level, how each word went without giving any away, and a dare. */
+/** Time as a stopwatch shows it: 0:09, 1:12. */
+export const clockTime = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+/** The time spent writing the five words, whichever were written. Null when none was timed. */
+export function timeOf(times: (number | null | undefined)[]): number | null {
+  const timed = times.slice(0, COUNT).filter(t => typeof t === "number");
+  return timed.length ? timed.reduce((a, b) => a + b, 0) : null;
+}
+
+/** What is sent to friends: the level, the time, how each word went without giving any away, and a dare. */
 export function shareText(r: DailyResult, link: string): string {
   const level = levelOf(r.words, r.bonus);
-  const marks = r.words.map(n => isRight(n) ? "🟩" : "🟥").join("") + (r.bonus === null ? "" : " 密");
+  const marks = r.words.map(n => isRight(n) ? "🟩" : "🟥").join("") + (r.bonus === null ? "" : " 密") + (r.ms ? ` ⏱️ ${clockTime(r.ms)}` : "");
   const did = level === TOP ? `went ${levelName(level)} in` : r.words.some(isRight) ? `reached ${levelName(level)} in` : "tried";
   return `I ${did} today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Small line icons drawn in the current text colour, with the same rounded weight as the app's borders. */
-defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "menu" | "tabs" | "chevron" | "undo" | "reset" | "clear" | "down" | "words" | "close" | "back" | "next" | "search" }>();
+defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "install" | "share" | "menu" | "tabs" | "chevron" | "undo" | "reset" | "clear" | "down" | "words" | "close" | "back" | "next" | "search" | "stopwatch" | "pause" }>();
 </script>
 
 <template>
@@ -31,6 +31,8 @@ defineProps<{ name: "flame" | "person" | "speaker" | "cloud" | "device" | "insta
     </template>
     <template v-else-if="name === 'down'"><path d="m6 9.500 6 6 6-6" /></template>
     <template v-else-if="name === 'close'"><path d="M6 6l12 12M18 6 6 18" /></template>
+    <template v-else-if="name === 'stopwatch'"><circle cx="12" cy="13.5" r="7.500" /><path d="M12 13.500v-4M9.500 2.800h5" /></template>
+    <template v-else-if="name === 'pause'"><path d="M8 6v12M16 6v12" stroke-width="4.500" /></template>
     <template v-else-if="name === 'search'"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.500 4.500" /></template>
     <template v-else-if="name === 'next'"><path d="M5 12h14m-6-6 6 6-6 6" /></template>
     <template v-else-if="name === 'back'"><path d="M19 12H5m6-6-6 6 6 6" /></template>

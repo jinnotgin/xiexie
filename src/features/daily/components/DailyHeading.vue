@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** The top of the test paper: which 听写 it is, and the date. */
-import { dailyNumber, dateInChinese } from "../../../lib/daily";
+/** The top of the test paper: which 听写 it is, and the clock. */
+import { dailyNumber } from "../../../lib/daily";
 
 defineProps<{ day: string }>();
 </script>
 
 <template>
-  <h1 class="paper-head han"><span>听写 #{{ dailyNumber(day) }}</span><small>{{ dateInChinese(day)[0] }}</small></h1>
+  <div class="paper-head"><h1 class="han">听写 #{{ dailyNumber(day) }}</h1><slot /></div>
 </template>

@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isFar, matchOf, packInk, wordScore, type Ink } from "../../lib/daily";
+import { COUNT, isFar, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
 import { closeness } from "../../features/practice/lib/closeness";
 import type { CharMedians } from "../../features/practice/lib/relaxed";
 import { relaxedChecker } from "../../features/practice/lib/checker";
@@ -19,6 +19,8 @@ import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useTimers, type Timer } from "../../composables/useTimers";
 import InkPad from "../../features/practice/components/InkPad.vue";
+import { useWritingClock } from "../../features/daily/composables/useWritingClock";
+import DailyClock from "../../features/daily/components/DailyClock.vue";
 import DailyHeading from "../../features/daily/components/DailyHeading.vue";
 import DailyPaper from "../../features/daily/components/DailyPaper.vue";
 import DailyScore from "../../features/daily/components/DailyScore.vue";
@@ -51,6 +53,9 @@ const mountId = ref(0);
 const ci = ref(0);                       // which character the pad is for
 const drafts = ref<Ink[]>([]);           // the word as written so far, by character
 const marked = computed(() => daily.saved.attempts[at.value]);   // once it's submitted or skipped
+const clock = useWritingClock();
+/** Adds up over the five words. The sixth is timed too, but finding it shouldn't make the total look slower. */
+const spent = computed(() => (timeOf(daily.saved.attempts.map(a => a.ms)) ?? 0) + (onBonus.value ? 0 : clock.ms.value));
 const settled = ref(false);              // the marks and the score are on the page
 let burst: HTMLElement | undefined;
 
@@ -86,6 +91,7 @@ function startWord(i: number) {
   drafts.value = chars.value.map(() => []);
   phase.value = "writing";
   settled.value = false;
+  clock.reset();
   nextTick(() => openChar(0));
 }
 
@@ -115,6 +121,7 @@ function warm() { if (!relaxedChecker().warm()) later(warm, 16); }
 async function submit() {
   if (phase.value !== "writing" || !hasInk.value) return;
   if (!ready.value) return goTo(nextEmpty.value);   // not all there yet: on to what's missing
+  const ms = clock.pause();
   keepInk();
   phase.value = "marking";
   const i = at.value, w = chars.value;
@@ -126,14 +133,15 @@ async function submit() {
   const matches = ink.map((d, k) => matchOf(closeness(d, (charData()[w[k]] as CharMedians).medians)));
   const wrong = right.flatMap((ok, k) => ok && !isFar(matches[k]) ? [] : [k]);
   track("daily_word_marked", { word: w.join(""), wrong: wrong.length, matches });
-  finishWord(ink, wrong, matches);
+  finishWord(ink, wrong, matches, ms);
 }
 function skip() { if (phase.value === "writing") finishWord([], [], []); }
 
-function finishWord(ink: Ink[], wrong: number[], matches: number[]) {
+function finishWord(ink: Ink[], wrong: number[], matches: number[], ms?: number) {
   const skipped = !ink.length, a = { ink, wrong, skipped };
   const score = wordScore(matches, a);
-  daily.add({ ...a, score });
+  clock.reset();   // what it had is in the attempt now, or dropped with a skip
+  daily.add({ ...a, score, ms });
   phase.value = "done";
   if (skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
 }
@@ -196,7 +204,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
   <section id="practice" :class="['test', { bonus: onBonus }]">
     <div class="topbar">
       <button class="close" id="quit" aria-label="Back home. Today's words are kept" @click="router.replace({ name: 'home' })"><Icon name="close" /></button>
-      <DailyHeading :day="daily.saved.daily!.day" />
+      <DailyHeading :day="daily.saved.daily!.day"><DailyClock :ms="spent" :running="clock.running.value && !onBonus" /></DailyHeading>
     </div>
     <div v-show="phase === 'writing' || phase === 'marking' || phase === 'done'" class="sheet">
       <DailyPaper :at="at" :ci="ci" :drafts="live" :sixth="onBonus" :mark-after="marked?.skipped ? 0 : answerAt" />
@@ -212,7 +220,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
           <div class="stage" :class="{ marked: phase === 'done' }" :style="size ? { width: size + 4 + 'px', height: size + 4 + 'px' } : undefined">
             <template v-if="size && (phase === 'writing' || phase === 'marking')">
               <GridSvg :size="size" />
-              <InkPad :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" />
+              <InkPad :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" @start="clock.start" />
             </template>
             <template v-else-if="phase === 'done' && marked">
               <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i" :style="from(i)"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" :after="markAt(i)" /></div></div>

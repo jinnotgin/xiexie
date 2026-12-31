@@ -62,7 +62,8 @@ Everyone gets the same five words each day, changing at midnight in Singapore, w
 test: write the word, then Submit or Skip, with no hints and nothing checked along the way. Each word is marked before
 the next one, and a wrong character scores nothing. Getting all five right opens a secret sixth. The five words come
 from Primary 2 to 6, easiest first, and the secret one from Sec 1. The result is a level for that day alone: the words are
-worth 1 to 5 points, and 1, 3, 6, 10 and 15 points reach Primary 2 to 6. Nothing right is Primary 1, and only the secret word goes beyond Primary 6. Neatness moves the dot within a level, never to another. How others did is there to open: everyone today once 20 have played, before that everyone in the
+worth 1 to 5 points, and 1, 3, 6, 10 and 15 points reach Primary 2 to 6. Nothing right is Primary 1, and only the secret word goes beyond Primary 6. Neatness moves the dot within a level, never to another. The time spent writing, from each
+word's first stroke to Submit, is shown and kept for each word but scores nothing. How others did is there to open: everyone today once 20 have played, before that everyone in the
 past month, and nothing until there are 20 real rounds. There is no leaderboard and nobody has a name, only an id that is
 random for a guest or made from the account when signed in, so an account gets one go across all its devices. A guest
 gets one per browser.

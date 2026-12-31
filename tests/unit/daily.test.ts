@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
@@ -27,6 +27,8 @@ describe("daily rules", () => {
     expect(matchOf(0)).toBe(100);
     expect(matchOf(0.05)).toBeGreaterThanOrEqual(90);
     expect(matchOf(0.08)).toBeGreaterThan(70);
+    expect(matchOf(0.0664)).toBe(100);   // as neat as real handwriting gets
+    expect(matchOf(0.138)).toBe(50);     // where right begins hasn't moved
     expect(matchOf(0.5)).toBe(0);
     expect(matchOf(Infinity)).toBe(0);
   });
@@ -66,6 +68,16 @@ describe("daily rules", () => {
     expect(all).toContain("I went beyond Primary 6 in");
     expect(all).toContain("🟩🟩🟩🟩🟩 密");
     expect(shareText({ ...r, words: [0, 0, 42, 0, 0] }, "")).toContain("I tried today's");
+  });
+  it("shares the time when there is one", () => {
+    const r: DailyResult = { day: "2027-01-01", match: 90, points: 450, words: [90, 90, 90, 90, 90], bonus: 90, ms: 72900, standing: null };
+    expect(shareText(r, "")).toContain("🟩🟩🟩🟩🟩 密 ⏱️ 1:12\n");
+  });
+  it("adds up the time on the five words, not the sixth or a skip", () => {
+    expect(timeOf([9000, null, 14000, undefined, 1000, 50000])).toBe(24000);
+    expect(timeOf([null, null, null, null, null])).toBeNull();
+    expect(timeOf([])).toBeNull();
+    expect([0, 9999, 72000, 600000].map(clockTime)).toEqual(["0:00", "0:09", "1:12", "10:00"]);
   });
   it("puts a standing into words", () => {
     const s = { bars: [] };
@@ -136,6 +148,14 @@ describe("daily server", () => {
     const again = await send(WORDS.slice(0, 5).map(() => SKIP));
     expect(again.result.points).toBe(600);
     expect(env.DB.raw.prepare("SELECT SUM(n) AS n FROM tally").get()).toEqual({ n: 1 });
+  });
+  it("keeps the time on each word without scoring it, and does without it", async () => {
+    const [a, , c, d, e] = WORDS;
+    const { result } = await send([wrote(a, { ms: 9000.4 }), { ...SKIP, ms: 5000 }, wrote(c, { ms: -1 }), wrote(d, { ms: 1e12 }), wrote(e, { ms: "x" as unknown as number })]);
+    expect(result.ms).toBe(9000);
+    expect(result.points).toBe(400);
+    expect(env.DB.raw.prepare("SELECT times FROM scores").get()).toEqual({ times: "[9000,null,null,null,null]" });
+    expect((await send(WORDS.slice(0, 5).map(w => wrote(w)), "o".repeat(20))).result.ms).toBeNull();
   });
   it("gives little for the wrong character", async () => {
     const { result } = await send([wrote("礼物"), ...WORDS.slice(1, 5).map(w => wrote(w))]);

@@ -430,8 +430,16 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 @keyframes pen{0%{stroke-dashoffset:1.02;opacity:0}8%{opacity:1}100%{stroke-dashoffset:0}}
 .written{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:34;stroke-linecap:round;stroke-linejoin:round}
 .printed{display:block;width:100%;height:100%;fill:currentColor}
-.paper-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;font-size:1.75rem;font-weight:400;line-height:1.1;white-space:nowrap}
-.paper-head small{color:var(--soft);font-size:1.12rem;line-height:1.15}
+.paper-head{display:flex;align-items:center;justify-content:space-between;gap:12px;white-space:nowrap}
+.paper-head h1{margin:0;font-size:1.75rem;font-weight:400;line-height:1.1}
+.clock{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 8px;border-radius:99px;background:var(--tint);color:var(--ink);font:700 .95rem/1 Gabarito,Figtree,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:0}
+.clock .icon{width:16px;height:16px;stroke-width:2.6}
+.paper-head .clock{height:30px;padding:0 11px 0 9px;font-size:1.05rem}
+.clock.running{background:var(--ink);color:var(--paper);animation:clock-on .28s ease-out}
+.clock.paused{background:none;box-shadow:inset 0 0 0 2px var(--hair);color:var(--soft)}
+.clock.paused:not(:has(.icon)){padding:0 12px;font:600 .9rem/1 Figtree,sans-serif}
+@media (max-width:359px){.clock.paused:not(:has(.icon)){padding:0 9px;font-size:.76rem}}
+@keyframes clock-on{40%{transform:scale(1.07)}}
 .paper{width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;margin:0;padding:8px 12px 13px;list-style:none;border-radius:10px;background:var(--square);box-shadow:0 2px 10px #0000000f}
 .paper li{position:relative;display:grid;justify-items:center;gap:4px}
 .paper .no{height:20px;display:grid;place-items:center;color:var(--soft);font-size:.82rem;font-weight:600;line-height:1}
@@ -515,7 +523,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #daily-result > p span{white-space:nowrap}
 #daily-result h2{margin-bottom:8px;font-size:3rem;line-height:1.05;letter-spacing:-.02em}
 #daily-result h2 small .han{font-size:1.3rem}
-#daily-result h2 small{display:block;margin-bottom:2px;color:var(--soft);font-size:1rem;letter-spacing:0}
+#daily-result h2 small{display:flex;align-items:center;justify-content:center;gap:13px;margin-bottom:2px;color:var(--soft);font-size:1rem;letter-spacing:0}
 .scores{list-style:none;display:flex;gap:6px;margin:16px 0 14px}
 .scores li{flex:1 1 0;min-width:0;padding:9px 0 8px;border-radius:14px;background:var(--tint);text-align:center}
 .scores .han{display:block;font-size:clamp(1.15rem,5.4vw,1.7rem);line-height:1.25;white-space:nowrap}
