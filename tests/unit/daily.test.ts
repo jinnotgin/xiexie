@@ -29,6 +29,7 @@ describe("daily rules", () => {
     expect(matchOf(0.08)).toBeGreaterThan(70);
     expect(matchOf(0.0664)).toBe(100);   // as neat as real handwriting gets
     expect(matchOf(0.138)).toBe(50);     // where right begins hasn't moved
+    expect(matchOf(0.111)).toBe(73);     // plain, readable writing (70 before the lift)
     expect(matchOf(0.5)).toBe(0);
     expect(matchOf(Infinity)).toBe(0);
   });

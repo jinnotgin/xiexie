@@ -29,6 +29,7 @@ export const MAX_POINTS = (COUNT + 1) * 100;
 export const BARS = 15;
 const HALF = 50;   // a word is right above this: with one of its two characters wrong it never gets there
 const NEAT = 85;   // as neat as handwriting gets without tracing: full marks
+const LIFT = 0.85; // below 1 lifts the marks between HALF and NEAT, leaving both ends where they are
 const FAR = 35;    // below this the ink is hardly the character at all. On real handwriting, 0.6% of what the checker passes is
 const DAY = 86400000, SGT = 8 * 3600000;
 
@@ -50,12 +51,13 @@ export function dateInChinese(day: string): [string, string] {
 /**
  * A shape's cost (see `closeness` in features/practice/lib/closeness.ts) as a percentage. On simulated writing neat
  * ink costs 0.03 to 0.05, and real joined-up writing about 0.08. Of real characters that pass, 1 in 20 gets past NEAT
- * before stretching, mostly by going slowly, so that already counts as perfect and the rest above HALF moves up with it.
+ * before stretching, mostly by going slowly, so that already counts as perfect. The rest above HALF moves up with it,
+ * and LIFT adds a few points more in between: plain, readable writing gets about 73.
  */
 export function matchOf(cost: number): number {
   if (!(cost < Infinity)) return 0;
   const m = Math.max(0, 100 * (1 - (Math.max(0, cost - 0.02) / 0.2) ** 1.3));
-  return Math.round(m <= HALF ? m : Math.min(100, HALF + (m - HALF) * (100 - HALF) / (NEAT - HALF)));
+  return Math.round(m <= HALF ? m : HALF + (100 - HALF) * Math.min(1, (m - HALF) / (NEAT - HALF)) ** LIFT);
 }
 
 /** Too far from the character to be right, whatever the checker says. */
