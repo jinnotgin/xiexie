@@ -36,7 +36,9 @@
 *,*::before,*::after{box-sizing:border-box}
 html,body,button,a{touch-action:manipulation}
 html{background:var(--paper);scroll-padding-top:80px;-webkit-text-size-adjust:100%}
-body{margin:0;color:var(--ink);font:500 1.0625rem/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+/* A camera on one side only (a foldable iPhone) moves the page over. --shift is how far its middle then is from the screen's. */
+/* --tall is the height left between a notch and the home bar. */
+body{--tall:calc(100svh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));--shift:calc((env(safe-area-inset-right,0px) - env(safe-area-inset-left,0px))/2);margin:0;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);color:var(--ink);font:500 1.0625rem/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 .han{font-family:"Ma Shan Zheng","KaiTi","STKaiti","Kaiti SC",serif;font-weight:400}
 main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 24px calc(env(safe-area-inset-bottom,0px) + 24px)}
 [hidden]{display:none!important}
@@ -66,7 +68,7 @@ a{color:inherit;text-underline-offset:3px}
 
 /* ---------- The view ---------- */
 .scene{--horizon:60svh;position:relative;min-height:calc(100svh - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
-.view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw) calc(-24px - env(safe-area-inset-bottom,0px));overflow:hidden}
+.view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw - var(--shift)) calc(-24px - env(safe-area-inset-bottom,0px)) calc(50% - 50vw + var(--shift));overflow:hidden}
 /* Colour spreads out from the middle, where the boat is, and the sky's rises from the horizon. Each --t is how
    coloured the view is that far out (50 is the edge), so the fade is wide and there's never a line where it stops. */
 @property --share{syntax:"<number>";inherits:true;initial-value:0}
@@ -207,11 +209,11 @@ a{color:inherit;text-underline-offset:3px}
 /* ---------- Sheets and dialogs ---------- */
 html:has(.modal:not([hidden])){overflow:hidden}
 .btn.danger{color:var(--miss);box-shadow:inset 0 0 0 1px currentColor;background:transparent}
-.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:var(--scrim)}
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px calc(20px + env(safe-area-inset-right,0px)) 20px calc(20px + env(safe-area-inset-left,0px));background:var(--scrim)}
 .modal .sheet{position:relative;width:100%;max-width:420px;max-height:90svh;overflow:auto;overscroll-behavior:contain;background:var(--card);border-radius:28px;padding:26px 24px;text-align:center}
 .modal.bottom .sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;text-align:left}
 .modal.bottom header{display:flex;align-items:center;justify-content:space-between;margin:-4px -4px 4px 0}
-@media (max-width:560px){.modal.bottom{padding:0;place-items:end stretch}.modal.bottom .sheet{max-width:none;border-radius:28px 28px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:560px){.modal.bottom{padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);place-items:end stretch}.modal.bottom .sheet{max-width:none;border-radius:28px 28px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}}
 .close.corner{position:absolute;top:8px;right:8px}
 .close,.speak{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:none;border-radius:50%;background:var(--hair);color:var(--ink);font-size:1.15rem;transition:transform .12s ease-out}
 :is(.close,.speak):active{transform:scale(.94)}
@@ -311,10 +313,10 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .slot.done:enabled{cursor:pointer}
 .slot.done{border:2px solid transparent;background:var(--square);cursor:default}
 /* The same size and place for every word: the box row always shows, and a rare second line of meaning grows up into the gap under the progress bar. */
-.pad-area{width:clamp(164px,min(100%,100svh - 360px),580px);align-self:center}
-#practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,100svh - 400px),580px)}
+.pad-area{width:clamp(164px,min(100%,var(--tall) - 360px),580px);align-self:center}
+#practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,var(--tall) - 400px),580px)}
 /* A practice-only round of several words has a second row at the top. */
-@media (min-height:501px){#practice:has(.mode-switch):has(.round:not([hidden])) .pad-area{width:clamp(164px,min(100%,100svh - 426px),580px)}}
+@media (min-height:501px){#practice:has(.mode-switch):has(.round:not([hidden])) .pad-area{width:clamp(164px,min(100%,var(--tall) - 426px),580px)}}
 .stage{position:relative;margin:0 auto;border:2px solid transparent;border-radius:28px;background:var(--square);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .stage *{touch-action:none}
 .stage svg{display:block}
@@ -419,7 +421,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .wall .han{display:block;font-size:2.1rem;line-height:1.2;white-space:nowrap}
 @media (max-width:350px){.wall .long .han{font-size:1.85rem}}
 .wall small{display:block;color:var(--soft);font-size:.86rem;line-height:1.3}
-.foot{--side:calc(50vw - 50%);position:sticky;bottom:0;align-self:stretch;display:grid;gap:12px;margin:0 calc(var(--side)*-1) calc(-24px - env(safe-area-inset-bottom,0px));padding:18px var(--side) calc(24px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,color-mix(in srgb,var(--water-on) 60%,var(--water)) 18px)}
+.foot{--left:calc(50vw - 50% - var(--shift));--right:calc(50vw - 50% + var(--shift));position:sticky;bottom:0;align-self:stretch;display:grid;gap:12px;margin:0 calc(var(--right)*-1) calc(-24px - env(safe-area-inset-bottom,0px)) calc(var(--left)*-1);padding:18px var(--right) calc(24px + env(safe-area-inset-bottom,0px)) var(--left);background:linear-gradient(transparent,color-mix(in srgb,var(--water-on) 60%,var(--water)) 18px)}
 .dock{width:100%;display:flex;flex-direction:row-reverse;align-items:center;gap:8px}
 .dock .big{flex:1}
 .dock .quiet{flex:none;min-height:62px;white-space:nowrap}
@@ -479,12 +481,12 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #submit.busy{animation:busy .55s ease-in-out infinite alternate}
 @keyframes busy{to{opacity:.55}}
 #submit.waiting{background:var(--hair);color:var(--soft)}
-#practice.test .pad-area{width:clamp(164px,min(100%,100svh - 406px),520px)}
+#practice.test .pad-area{width:clamp(164px,min(100%,var(--tall) - 406px),520px)}
 @media (max-height:700px){
   .desk{flex-direction:row;justify-content:center;gap:10px}
   .picks{flex-direction:column}
   .picks.off{display:none}
-  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,100svh - 346px),520px)}
+  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,var(--tall) - 346px),520px)}
 }
 /* What was written on top, how it's written below. */
 .stage.marked{display:grid;grid-template-rows:1fr 1fr;gap:8px;align-content:center;background:none}
@@ -624,8 +626,8 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 
 @media (max-height:700px){
   .slot{width:46px;height:46px}
-  .pad-area{width:clamp(164px,min(100%,100svh - 358px),580px)}
-  #practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,100svh - 396px),580px)}
+  .pad-area{width:clamp(164px,min(100%,var(--tall) - 358px),580px)}
+  #practice:has(.practice-note) .pad-area{width:clamp(164px,min(100%,var(--tall) - 396px),580px)}
   #home:not(.tabbed){--horizon:50svh}
   #home .deck{gap:10px}
   #home #start{margin-top:0}
@@ -675,11 +677,11 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   .btn.big{font-size:1.15rem}
 }
 @media (orientation:landscape) and (max-height:500px){
-  main:has(#practice){max-width:850px;padding-inline:max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
+  main:has(#practice){max-width:850px;padding-inline:max(0px,16px - env(safe-area-inset-left,0px)) max(0px,16px - env(safe-area-inset-right,0px))}
   #practice .sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:16px;align-content:center}
   #practice .sheet::before{content:none}
   #practice .sheet > :not(.pad-area){grid-column:2}
-  #practice:has(.sheet) .sheet .pad-area{grid-column:1;grid-row:1 / span 4;justify-self:center;width:clamp(164px,min(100% - 24px,100svh - 108px),324px)}
+  #practice:has(.sheet) .sheet .pad-area{grid-column:1;grid-row:1 / span 4;justify-self:center;width:clamp(164px,min(100% - 24px,var(--tall) - 108px),324px)}
   #practice .topbar{margin-bottom:0}
   .topbar:has(.mode-switch){grid-template-columns:auto 1fr auto}
   .topbar:has(.mode-switch) .round{grid-area:1/2}
@@ -694,7 +696,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   #practice.test .topbar{margin-bottom:8px}
   #practice.test .sheet{grid-template-rows:auto 1fr auto auto}
   #practice.test .sheet > .desk{grid-column:1;grid-row:1 / span 4}
-  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,100svh - 84px),324px)}
+  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,var(--tall) - 84px),324px)}
   .ask{margin:8px 0}
   #bonus{gap:8px}
   #bonus .found{display:none}

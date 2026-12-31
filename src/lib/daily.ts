@@ -37,7 +37,7 @@ export const dailyKey = (now = Date.now()) => new Date(now + SGT).toISOString().
 export const endOfDaily = (day: string) => Date.parse(day + "T00:00:00Z") - SGT + DAY;
 
 /** The day of 听写 #1. Set this to the launch day: every number counts from it. */
-const FIRST_DAY = "2026-12-31";
+const FIRST_DAY = "2027-01-01";
 /** Which 听写 a day is. It comes from the date alone, so everyone has the same number. */
 export const dailyNumber = (day: string) => Math.max(1, Math.round((Date.parse(day) - Date.parse(FIRST_DAY)) / DAY) + 1);
 

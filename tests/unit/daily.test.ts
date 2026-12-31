@@ -305,8 +305,8 @@ describe("the day's level", () => {
 
 describe("the 听写 number", () => {
   it("goes up by one a day, and never below 1", () => {
-    expect(dailyNumber("2026-12-31")).toBe(1);
-    expect(dailyNumber("2027-01-15")).toBe(16);
+    expect(dailyNumber("2027-01-01")).toBe(1);
+    expect(dailyNumber("2027-01-15")).toBe(15);
     expect(dailyNumber("2026-12-01")).toBe(1);
   });
 });

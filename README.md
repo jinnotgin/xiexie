@@ -36,7 +36,7 @@ npm run bench        # relaxed-mode accuracy and latency benchmarks (see docs/re
 ```
 
 The app has two addresses, **xiexie.itsjin.com** on Cloudflare Pages, which also serves the daily, and **xiexie.web.app** on
-Firebase Hosting. See [docs/deployment.md](docs/deployment.md) for how they fit together, releasing, testing and rolling back.
+Firebase Hosting. See [docs/deployment.md](docs/deployment.md) for how they fit together, releasing, testing and rolling back. Screen sizes to check are in [TESTING.md](TESTING.md).
 
 ## Word bank
 
