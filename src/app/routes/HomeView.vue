@@ -325,7 +325,7 @@ async function signOut() {
         <DailyResult v-else-if="daily.done" :ends-in="endsIn" />
         <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
           <DailyBoard />
-          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my 听写" : daily.saved.attempts.length ? `Carry on, ${Math.min(COUNT, daily.saved.attempts.length)} of ${COUNT} done` : "Start today's test" }}</button>
+          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "See my result" : daily.saved.attempts.length ? `Carry on, ${Math.min(COUNT, daily.saved.attempts.length)} of ${COUNT} done` : "Start today's test" }}</button>
           <p class="ends">New words in {{ endsIn }}</p>
         </section>
         <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />
