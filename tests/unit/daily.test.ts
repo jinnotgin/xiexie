@@ -162,6 +162,15 @@ describe("daily server", () => {
     expect(result.words[0]).toBeLessThan(50);
     expect(result.words[1]).toBe(100);
   });
+  it("takes a word with one character left blank as wrong, but not one left blank altogether", async () => {
+    const rest = WORDS.slice(1, 5).map(w => wrote(w)), [a, b] = [...WORDS[0]].map(asInk);
+    for (const ink of [[[], b], [a, []]]) {   // blank even if the app didn't mark it wrong
+      const { result } = await send([{ ink, wrong: [], skipped: false }, ...rest], (ink[0].length ? "f" : "s").repeat(20));
+      expect(result.words).toEqual([50, 100, 100, 100, 100]);
+      expect(result.words.map(isRight)).toEqual([false, true, true, true, true]);
+    }
+    expect((await send([{ ink: [[], []], wrong: [0, 1], skipped: false }, ...rest])).error).toBe("bad-attempts");
+  });
   it("refuses a bonus that wasn't earned, and nonsense", async () => {
     const five = WORDS.slice(0, 5).map(w => wrote(w));
     expect((await send([...five.slice(0, 4), wrote("距离", { wrong: [0] }), wrote("翠绿")])).error).toBe("bad-attempts");

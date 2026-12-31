@@ -479,12 +479,12 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #submit.busy{animation:busy .55s ease-in-out infinite alternate}
 @keyframes busy{to{opacity:.55}}
 #submit.waiting{background:var(--hair);color:var(--soft)}
-#practice.test .pad-area{width:clamp(164px,min(100%,100svh - 384px),520px)}
+#practice.test .pad-area{width:clamp(164px,min(100%,100svh - 406px),520px)}
 @media (max-height:700px){
   .desk{flex-direction:row;justify-content:center;gap:10px}
   .picks{flex-direction:column}
   .picks.off{display:none}
-  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,100svh - 324px),520px)}
+  #practice.test .pad-area{width:clamp(164px,min(100% - 58px,100svh - 346px),520px)}
 }
 /* What was written on top, how it's written below. */
 .stage.marked{display:grid;grid-template-rows:1fr 1fr;gap:8px;align-content:center;background:none}
@@ -504,9 +504,12 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .boxed > div{padding:6%}
 .correct .wrong{color:var(--seal)}
 .bonus .stage:not(.marked){box-shadow:0 0 34px 4px color-mix(in srgb,var(--marker) 45%,transparent)}
-.test .actions{align-items:center;gap:8px;margin-top:auto;padding-top:14px}
+.test .actions{align-items:center;gap:8px;margin-top:auto;padding-top:36px}
 .test #next{max-width:none}
 .test .actions .btn{flex:1;min-height:52px;font-size:1.1rem}
+.submit{position:relative;flex:1;min-width:0;display:flex}
+/* Sits in the space kept above Submit, so nothing moves when it appears. */
+.blank-note{position:absolute;bottom:calc(100% + 8px);left:50%;translate:-50%;margin:0;text-align:center;white-space:nowrap;color:var(--soft);font-size:.9rem;font-weight:600;line-height:1.4;pointer-events:none}
 @media (max-height:620px){#bonus{gap:10px}#bonus h1{font-size:1.6rem}#bonus .aside svg{display:none}#bonus .aside{text-align:center;text-wrap:balance}#bonus .found{margin-top:28px}#bonus .btn.big{min-height:54px}}
 .found{display:grid;place-items:center;width:min(34vw,18svh,140px);aspect-ratio:1;margin:auto 0 14px;border-radius:50%;background:var(--seal);color:#fff;font-size:min(20vw,11svh,84px);line-height:1;box-shadow:0 0 0 10px color-mix(in srgb,var(--marker) 38%,transparent),0 0 0 22px color-mix(in srgb,var(--marker) 18%,transparent),0 0 60px 26px color-mix(in srgb,var(--marker) 55%,transparent)}
 /* A page with one thing to say: the secret word, sending, or something went wrong. */

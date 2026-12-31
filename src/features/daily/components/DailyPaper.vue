@@ -29,7 +29,7 @@ const words = computed(() => daily.words.slice(0, props.sixth ? COUNT + 1 : COUN
     <li v-for="(w, i) in words" :key="i" :class="{ now: w.now, bonus: w.bonus }">
       <span :class="['no', w.bonus && 'han']" aria-hidden="true">{{ w.bonus ? "密" : i + 1 }}</span>
       <span class="cells">
-        <span v-for="(c, k) in w.cells" :key="k" :class="{ on: c.on }"><WrittenInk v-if="c.ink?.length" :ink="c.ink" /><PenMark v-if="c.wrong" mark="ring" :after="after(i)" /></span>
+        <span v-for="(c, k) in w.cells" :key="k" :class="{ on: c.on }"><WrittenInk v-if="c.ink?.length" :ink="c.ink" /><PenMark v-if="c.wrong" :mark="c.ink?.length ? 'ring' : 'line'" :after="after(i)" /></span>
         <PenMark v-if="w.done?.skipped" mark="line" :after="after(i)" /><PenMark v-else-if="w.done && !w.done.wrong?.length" mark="tick" :after="after(i)" />
       </span>
       <span class="unseen">{{ w.label }}</span>

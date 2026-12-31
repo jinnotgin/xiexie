@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The daily five, a test: write each word from memory, then Submit or Skip. Nothing is checked or hinted at while
- * writing. Submitting marks the word in red pen, above the answer, and there is no second go. Getting all five
+ * writing. One character can be left blank, which gets it wrong. Submitting marks the word in red pen, above the answer, and there is no second go. Getting all five
  * right finds a sixth. Each marked word is kept, so leaving and coming back carries on.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
@@ -52,6 +52,7 @@ const size = ref(0);
 const mountId = ref(0);
 const ci = ref(0);                       // which character the pad is for
 const drafts = ref<Ink[]>([]);           // the word as written so far, by character
+const seen = ref<boolean[]>([]);         // which characters have been on the pad: one left empty after that is a blank
 const marked = computed(() => daily.saved.attempts[at.value]);   // once it's submitted or skipped
 const clock = useWritingClock();
 /** Adds up over the five words. The sixth is timed too, but finding it shouldn't make the total look slower. */
@@ -65,14 +66,19 @@ const live = computed(() => {
   return drafts.value.map((d, i): Ink => i === ci.value && strokes ? strokes.map(s => s.map(([x, y]): [number, number] => [x * k, y * k])) : d);
 });
 const hasInk = computed(() => !!inkPad.value?.strokes.length);
-const ready = computed(() => hasInk.value && nextEmpty.value < 0);
-/** The character to write after this one, or -1 when this is the last. */
-const nextEmpty = computed(() => {
-  const empty = chars.value.map((_, i) => i).filter(i => i !== ci.value && !drafts.value[i]?.length);
-  return empty.find(i => i > ci.value) ?? empty[0] ?? -1;
+const soundOf = (i: number) => word.value.p.split(" ")[i] ?? "";
+/** The character still to come, or -1 once each has had its turn. */
+const nextUp = computed(() => chars.value.findIndex((_, i) => i !== ci.value && !seen.value[i]));
+/** What the main button leads to while there is more to come: the next character, by its sound. */
+const nextSound = computed(() => nextUp.value < 0 ? "" : soundOf(nextUp.value));
+const blanks = computed(() => chars.value.flatMap((_, i) => live.value[i]?.length ? [] : [i]));
+/** Every character has had its turn and at least one is written. */
+const ready = computed(() => nextUp.value < 0 && blanks.value.length < chars.value.length);
+/** Said above Submit before a word goes in with a blank. By sound: the character itself would be a hint. */
+const blankNote = computed(() => {
+  if (phase.value !== "writing" || nextUp.value >= 0 || chars.value.length < 2 || !blanks.value.length) return "";
+  return ready.value ? `${blanks.value.map(soundOf).join(", ")} left blank` : "Write at least one character";
 });
-/** What the main button leads to while there is more to write: the next character, by its sound. */
-const nextSound = computed(() => nextEmpty.value < 0 ? "" : word.value.p.split(" ")[nextEmpty.value] ?? "");
 // How marking plays out, in ms: the writing settles, each character is marked, then the score, the answer, the paper.
 const markAt = (i: number) => 450 + i * 450;
 const scoreAt = computed(() => markAt(chars.value.length) + 50);
@@ -89,6 +95,7 @@ const verdict = computed(() => {
 function startWord(i: number) {
   at.value = i;
   drafts.value = chars.value.map(() => []);
+  seen.value = [];
   phase.value = "writing";
   settled.value = false;
   clock.reset();
@@ -99,6 +106,7 @@ function startWord(i: number) {
 function openChar(i: number) {
   if (!padArea.value) return;
   ci.value = i;
+  seen.value[i] = true;
   size.value = padArea.value.clientWidth - 4;   // the square's border
   mountId.value++;
   const kept = drafts.value[i].map(s => s.map(([x, y]): [number, number] => [x * size.value / BOX, y * size.value / BOX]));
@@ -119,15 +127,16 @@ function goTo(i: number) {
 function warm() { if (!relaxedChecker().warm()) later(warm, 16); }
 
 async function submit() {
-  if (phase.value !== "writing" || !hasInk.value) return;
-  if (!ready.value) return goTo(nextEmpty.value);   // not all there yet: on to what's missing
+  if (phase.value !== "writing") return;
+  if (nextUp.value >= 0) { ignoreTapUntil = performance.now() + 400; return goTo(nextUp.value); }
+  if (!ready.value) return;
   const ms = clock.pause();
   keepInk();
   phase.value = "marking";
   const i = at.value, w = chars.value;
   const ink = drafts.value.map(d => packInk(d, BOX));
   await new Promise(res => setTimeout(res, 50));   // the button changes before the checker takes over
-  const right = await Promise.all(ink.map((d, k) => markInk(d, w[k], BOX)));
+  const right = await Promise.all(ink.map((d, k) => d.length > 0 && markInk(d, w[k], BOX)));
   if (!timers.alive() || daily.saved.attempts.length !== i) return;
   // The same sum the server does, so what is shown here is what counts.
   const matches = ink.map((d, k) => matchOf(closeness(d, (charData()[w[k]] as CharMedians).medians)));
@@ -154,7 +163,7 @@ async function settle() {
   nextBtn.value?.focus({ preventScroll: true });
 }
 
-let ignoreTapUntil = 0;   // a second tap on Submit can land on Next, and one on Next on Submit
+let ignoreTapUntil = 0;   // a second tap on Submit can land on Next, and one on Next on Submit, which can't be undone
 function guardTap(e: MouseEvent) { if (e.detail && performance.now() < ignoreTapUntil) e.stopPropagation(); }
 /** Whatever comes after the words written so far: the next word, the bonus, or the result. */
 function next() {
@@ -169,7 +178,7 @@ function passBonus() { burst?.remove(); daily.passBonus(); finish(); }
 async function finish() {
   phase.value = "sending";
   const { attempts } = daily.saved;
-  const written = attempts.map((a, i) => a.skipped ? "" : daily.words[i].w).join("");
+  const written = attempts.map((a, i) => [...daily.words[i].w].filter((_, k) => a.ink[k]?.length).join("")).join("");
   if (!daily.saved.counted && written) { daily.markCounted(); await learner.countDaily(written); }
   const sent = await daily.send();
   if (!timers.alive()) return;
@@ -223,13 +232,13 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
               <InkPad :key="mountId" ref="inkPad" :locked="phase === 'marking'" :size="size" :width="Math.max(6, Math.round(size / 35))" @start="clock.start" />
             </template>
             <template v-else-if="phase === 'done' && marked">
-              <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i" :style="from(i)"><WrittenInk :ink="d" /><PenMark :mark="marked.wrong.includes(i) ? 'ring' : 'tick'" :after="markAt(i)" /></div></div>
+              <div v-if="!marked.skipped" class="yours"><div v-for="(d, i) in marked.ink" :key="i" :style="from(i)"><WrittenInk :ink="d" /><PenMark :mark="!d.length ? 'line' : marked.wrong.includes(i) ? 'ring' : 'tick'" :after="markAt(i)" /></div></div>
               <div :class="['correct', { boxed: marked.skipped }]" :style="{ animationDelay: (marked.skipped ? 0 : answerAt) + 'ms' }"><div v-for="(ch, i) in chars" :key="i" :class="{ wrong: marked.wrong.includes(i) }"><PrintedChar :char="ch" :write-after="marked.wrong.includes(i) ? answerAt + 150 : undefined" /></div></div>
             </template>
           </div>
         </div>
         <div v-if="chars.length > 1" :class="['picks', { off: phase === 'done' }]" role="group" aria-label="Characters in this word">
-          <button v-for="(_, i) in chars" :key="i" :class="['slot', i === ci ? 'now' : live[i]?.length ? 'done' : hasInk && i === nextEmpty && 'up']" :disabled="phase !== 'writing'" :aria-label="`Character ${i + 1}, ${live[i]?.length ? 'written' : 'empty'}`" :aria-current="i === ci" @click="goTo(i)"><WrittenInk v-if="live[i]?.length" :ink="live[i]" /><template v-else>{{ i + 1 }}</template></button>
+          <button v-for="(_, i) in chars" :key="i" :class="['slot', i === ci ? 'now' : live[i]?.length ? 'done' : hasInk && i === nextUp && 'up']" :disabled="phase !== 'writing'" :aria-label="`Character ${i + 1}, ${live[i]?.length ? 'written' : 'empty'}`" :aria-current="i === ci" @click="goTo(i)"><WrittenInk v-if="live[i]?.length" :ink="live[i]" /><template v-else>{{ i + 1 }}</template></button>
         </div>
       </div>
       <p class="unseen" role="status">{{ phase === "done" ? verdict : "" }}</p>
@@ -237,7 +246,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
         <template v-if="!settled">
           <button class="quiet icon-btn" aria-label="Undo" title="Undo" :disabled="phase !== 'writing'" @click="inkPad?.undo()"><Icon name="undo" /></button>
           <button class="quiet icon-btn" aria-label="Clear" title="Clear" :disabled="phase !== 'writing'" @click="inkPad?.clear()"><Icon name="clear" /></button>
-          <button class="btn primary" id="submit" :class="{ waiting: phase === 'writing' && !hasInk, busy: phase !== 'writing' }" :disabled="phase !== 'writing'" :aria-disabled="!hasInk" @click="submit"><template v-if="phase === 'writing' && nextSound">Next: {{ nextSound }}<Icon name="next" /></template><template v-else>{{ phase === "writing" ? "Submit" : "Marking…" }}</template></button>
+          <div class="submit"><p class="blank-note" role="status">{{ blankNote }}</p><button class="btn primary" id="submit" :class="{ waiting: phase === 'writing' && !nextSound && !ready, busy: phase !== 'writing' }" :disabled="phase !== 'writing'" :aria-disabled="!nextSound && !ready" @keydown.enter="e => e.repeat && e.preventDefault()" @click="submit"><template v-if="phase === 'writing' && nextSound">Next: {{ nextSound }}<Icon name="next" /></template><template v-else>{{ phase === "writing" ? "Submit" : "Marking…" }}</template></button></div>
         </template>
         <button v-else class="btn primary" id="next" ref="nextBtn" @click="next">{{ nextLabel }}</button>
       </div>

@@ -113,6 +113,7 @@ function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
   for (const [i, a] of v.entries()) {
     const skipped = a?.skipped === true, wrong = Array.isArray(a?.wrong) ? a.wrong : [], ink = skipped ? [] : a?.ink;
     if (!Array.isArray(ink) || (!skipped && ink.length !== [...words[i].w].length) || !ink.every(isInk)) return null;
+    if (!skipped && !ink.some(d => d.length)) return null;   // one character can be left blank, not the whole word
     // The time is the app's word for it, and missing from copies that haven't updated yet. It scores nothing.
     const ms = !skipped && Number.isFinite(a?.ms) && a.ms >= 0 && a.ms <= MAX_MS ? Math.round(a.ms) : undefined;
     out.push({ ink, wrong, skipped, ms });

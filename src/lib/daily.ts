@@ -8,7 +8,7 @@ export type Point = [number, number];
 /** One character's pen strokes. */
 export type Ink = Point[][];
 export interface DailyWord { w: string; p: string; e: string }
-/** One word as written: ink for each character (none if skipped), the places of the ones marked wrong, and the time spent writing. */
+/** One word as written: ink for each character (empty for one left blank, none at all if skipped), the places of the ones marked wrong, and the time spent writing. */
 export interface Attempt { ink: Ink[]; wrong: number[]; skipped: boolean; ms?: number }
 
 export interface Daily { day: string; words: DailyWord[]; bonus: DailyWord }
@@ -135,9 +135,9 @@ export function packInk(ink: Ink, size: number): Ink {
   });
 }
 
-/** Whether something sent to the server is ink of a believable size. */
+/** Whether something sent to the server is ink of a believable size, or a blank. */
 export const isInk = (v: unknown): v is Ink =>
-  Array.isArray(v) && v.length > 0 && v.length <= 60 && v.every(s =>
+  Array.isArray(v) && v.length <= 60 && v.every(s =>
     Array.isArray(s) && s.length > 0 && s.length <= MAX_POINTS_PER_STROKE + 1 && s.every(p =>
       Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && Math.abs(n) <= 5 * BOX)));
 
