@@ -535,24 +535,26 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #daily-result.still *{animation:none}
 /* The result's own screen. */
 #report{--accent:var(--daily)}
+#report .aside{width:320px;max-width:100%;min-height:60px}
 #report .card{text-align:center;width:100%;max-width:460px;margin:0;font-weight:600}
-#report h1{margin-bottom:8px;font-size:clamp(3rem,15vw,4.4rem);line-height:1;letter-spacing:-.03em;outline:none;animation:land .45s 2.3s cubic-bezier(.3,0,.3,1) backwards}
-#report .beyond h1{font-size:clamp(2.4rem,11vw,3.4rem)}
+#report h1{--big:clamp(3rem,15vw,4.4rem);margin-bottom:8px;outline:none}
 #report h1 small{display:block;margin-bottom:6px;color:var(--soft);font-size:1.15rem;line-height:1.2;letter-spacing:0}
+/* One line of the same height whatever the level, so nothing under it moves. */
+#report .level{display:grid;place-items:center;height:var(--big);font-size:var(--big);line-height:1;letter-spacing:-.03em;white-space:nowrap}
+#report .level b{font-weight:inherit;animation:tick .22s ease-out}
+#report .level b.landed{animation:land .4s cubic-bezier(.3,0,.3,1)}
+#report .beyond .level{font-size:clamp(1.9rem,9.2vw,2.9rem)}
+#report .card > p{font-size:max(14px,min(3.95vw,1rem))}
 #report .card > p span{white-space:nowrap}
-/* The words come first, then the bar runs, and the level lands last (LANDS_MS in DailyReport.vue). */
-#report .scores li{animation:pop .35s calc(.3s + var(--i)*.2s) backwards}
-#report .track i{animation-delay:1.55s}
-#report .ladder em{animation-delay:2.15s}
-#report .ladder .here{animation:unmarked .2s 2.2s backwards}
-#report .burst b{animation-delay:2.2s}
-#report .burst u{animation-delay:2.4s}
-#report .card.beyond{animation:plain .4s 2.3s backwards}
-#report .card > p,#report .aside span{animation:appear .3s 2.55s backwards}
-@keyframes unmarked{from{color:var(--soft);font-weight:400}}
-@keyframes land{0%{opacity:0;transform:scale(1.7)}60%{opacity:1;transform:scale(.96)}100%{transform:none}}
-@keyframes plain{from{background:var(--raised);box-shadow:0 2px 10px var(--hair)}}
+#report .track i{animation:none;transition:width .26s ease-out}
+#report .ladder em{animation:none;transition:left .26s ease-out}
+#report .burst b{animation-delay:.1s}
+#report .burst u{animation-delay:.3s}
 #report .scores{margin-bottom:4px}
+#report .scores li{transition:background-color .2s,box-shadow .2s}
+#report .scores small{display:block;animation:pop .22s ease-out}
+@keyframes tick{from{opacity:.4;transform:translateY(.18em)}}
+@keyframes land{40%{transform:scale(1.13)}}
 @keyframes card-up{from{opacity:0;transform:translateY(60px)}}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}
 .moment:not(#bonus):has(.moment-actions)::before{content:"";margin-top:auto}
@@ -574,7 +576,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .scores small{font-size:.95rem;font-weight:700}
 .scores .missed{background:none;box-shadow:inset 0 0 0 2px var(--hair);color:var(--soft)}
 .scores .bonus:not(.missed),.scores .bonus:not(.missed) small{background:#c62f2a;color:#fff}
-.scores:has(.bonus){display:grid;grid-template-columns:repeat(3,1fr)}
+.scores.six{display:grid;grid-template-columns:repeat(3,1fr)}
 .ladder{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-top:20px;color:var(--soft);font-size:.9rem}
 .track{grid-column:1/-1;height:12px;margin-bottom:8px;border-radius:9px;background:var(--tint)}
 .track i{display:block;height:100%;border-radius:9px;background:color-mix(in srgb,var(--accent) 38%,transparent);transform-origin:left;animation:run .7s ease-out backwards}

@@ -92,6 +92,9 @@ export function levelOf(words: number[], bonus: number | null): number {
   while (points > level) points -= ++level;
   return level + 1;
 }
+/** A result as it stood after its first `n` words. */
+export const upTo = (r: Pick<DailyResult, "words" | "bonus">, n: number) =>
+  ({ words: r.words.map((score, i) => i < n ? score : 0), bonus: n > COUNT ? r.bonus : null });
 /** How neat the right words were, from 0 (only just right) to 1. */
 export function neatness(words: number[]): number {
   const right = words.filter(isRight);

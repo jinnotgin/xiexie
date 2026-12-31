@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
@@ -300,6 +300,14 @@ describe("the day's level", () => {
   it("goes beyond Primary 6 only with the secret word", () => {
     expect(level([1, 2, 3, 4, 5], 75)).toBe("beyond Primary 6");
     expect(level([1, 2, 3, 4, 5], 40)).toBe("Primary 6");
+  });
+});
+
+describe("a result read out word by word", () => {
+  it("climbs from Primary 1 to the day's level", () => {
+    const at = (r: { words: number[]; bonus: number | null }) => Array.from({ length: 7 }, (_, n) => { const s = upTo(r, n); return levelOf(s.words, s.bonus); });
+    expect(at({ words: [92, 88, 100, 0, 81], bonus: null })).toEqual([1, 2, 3, 4, 4, 5, 5]);
+    expect(at({ words: [92, 88, 100, 90, 81], bonus: 84 })).toEqual([1, 2, 3, 4, 5, 6, TOP]);
   });
 });
 

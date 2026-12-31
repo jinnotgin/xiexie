@@ -70,6 +70,8 @@ gets one per browser.
 
 - **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on the one used last
   on that device, and on Daily the first time. Both count towards the one day streak.
+- **The result** gets a screen of its own at the end of the test (`DailyReport.vue`), where each word's score takes the level up from
+  Primary 1. Done moves its card to the Daily tab, where it stays until the next day.
 - **Number:** 听写 #1 is `FIRST_DAY` in `src/lib/daily.ts`, and it goes up by one a day. Set it to the launch day.
 - **Rules and scoring:** `src/lib/daily.ts`. The app decides whether a character is right
   (`src/features/practice/lib/mark.ts`), a little more forgiving than practice because there is no second try. It never asks Google. How neat it is
