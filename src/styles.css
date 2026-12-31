@@ -540,10 +540,17 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #report h1{--big:clamp(3rem,15vw,4.4rem);margin-bottom:8px;outline:none}
 #report h1 small{display:block;margin-bottom:6px;color:var(--soft);font-size:1.15rem;line-height:1.2;letter-spacing:0}
 /* One line of the same height whatever the level, so nothing under it moves. */
-#report .level{display:grid;place-items:center;height:var(--big);font-size:var(--big);line-height:1;letter-spacing:-.03em;white-space:nowrap}
-#report .level b{font-weight:inherit;animation:tick .22s ease-out}
-#report .level b.landed{animation:land .4s cubic-bezier(.3,0,.3,1)}
-#report .beyond .level{font-size:clamp(1.9rem,9.2vw,2.9rem)}
+#report .level{display:grid;place-items:center;height:var(--big);font-size:var(--big);line-height:1;letter-spacing:-.03em;white-space:nowrap;clip-path:inset(-.1em -1em)}
+#report .level b,#report .digit i{grid-area:1/1;font:inherit}
+#report .level .past{font-size:clamp(1.9rem,9.2vw,2.9rem)}
+/* Every number is as wide, so "Primary" stays put while they roll. */
+#report .digit{display:inline-grid;justify-items:center;width:.6em;vertical-align:bottom;clip-path:inset(-.1em 0)}
+#report .level.landed{animation:land .4s .12s cubic-bezier(.3,0,.3,1)}
+.roll-enter-active,.roll-leave-active{transition:transform .24s cubic-bezier(.3,.1,.2,1)}
+.past.roll-enter-active,b.roll-leave-active{transition-duration:.42s}
+.roll-enter-from{transform:translateY(125%)}
+.roll-leave-to{transform:translateY(-125%)}
+b.past.roll-enter-from{transform:translateY(190%)}
 #report .card > p{font-size:max(14px,min(3.95vw,1rem))}
 #report .card > p span{white-space:nowrap}
 #report .track i{animation:none;transition:width .26s ease-out}
@@ -553,7 +560,6 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 #report .scores{margin-bottom:4px}
 #report .scores li{transition:background-color .2s,box-shadow .2s}
 #report .scores small{display:block;animation:pop .22s ease-out}
-@keyframes tick{from{opacity:.4;transform:translateY(.18em)}}
 @keyframes land{40%{transform:scale(1.13)}}
 @keyframes card-up{from{opacity:0;transform:translateY(60px)}}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}

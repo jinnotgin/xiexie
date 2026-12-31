@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * The end of the test: the result on a screen of its own, before it takes its place on home. Everything is on the card
- * from the start, at Primary 1. Each word's score then takes the bar and the level up, and Momo reacts to the last one.
+ * from the start, at Primary 1. Each word's score then takes the bar up and rolls the level's number on (the
+ * whole line, for going beyond Primary 6), and Momo reacts to the last one.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { COUNT, TOP, isRight, levelName, levelOf, standingLine, upTo, type DailyResult } from "../../../lib/daily";
@@ -46,7 +47,7 @@ onBeforeUnmount(() => burst?.remove());
   <div class="moment" id="report">
     <p class="aside"><Momo :mood="landed && finalRight === COUNT ? 'wow' : 'happy'" /><Transition name="line" mode="out-in"><span :key="+landed">{{ landed ? reaction : "Let's see…" }}</span></Transition></p>
     <section :class="['card', { beyond: level === TOP }]" aria-labelledby="report-title">
-      <h1 id="report-title" ref="title" tabindex="-1" :aria-label="nameOf(final)"><small>{{ landed && !finalRight ? "Good try!" : level === TOP ? "You went" : "You reached" }}</small><span class="level"><b :key="level" :class="{ landed }">{{ nameOf(level) }}</b></span></h1>
+      <h1 id="report-title" ref="title" tabindex="-1" :aria-label="nameOf(final)"><small>{{ landed && !finalRight ? "Good try!" : level === TOP ? "You went" : "You reached" }}</small><span :class="['level', { landed }]"><Transition name="roll"><b v-if="level === TOP" key="beyond" class="past">{{ nameOf(level) }}</b><b v-else key="year">Primary&nbsp;<span class="digit"><Transition name="roll"><i :key="level">{{ level }}</i></Transition></span></b></Transition></span></h1>
       <p>{{ right }} of {{ COUNT }} right<template v-if="result.standing"> · <span>{{ standingLine(result.standing) }}</span></template></p>
       <DailyMarks :result="result" :shown="shown" />
     </section>
