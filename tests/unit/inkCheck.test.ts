@@ -76,19 +76,15 @@ describe("judgeInk", () => {
 });
 
 describe("countsAs, marking a character handed in once", () => {
-  const handed = (v: Partial<Verdict>, more: Partial<Assessment> = {}) => assessment({ v: verdict(v), fullCount: true, fullMiss: true, ...more });
-  it("takes the checker's pass, whatever Google says", () => expect(countsAs(handed({ ok: true }), ["大"], "太")).toBe(true));
-  it("lets Google settle a miss either way", () => {
-    expect(countsAs(handed({ score: 0.3 }), ["太"], "太")).toBe(true);
-    expect(countsAs(handed({ score: 0.121 }), ["大"], "太")).toBe(false);
-  });
-  it("gives a near miss the benefit of the doubt when Google can't say", () => {
-    expect(countsAs(handed({ score: 0.13 }), null, "太")).toBe(true);
-    expect(countsAs(handed({ score: 0.14 }), [], "太")).toBe(false);
+  const handed = (v: Partial<Verdict>, more: Partial<Assessment> = {}) => countsAs(assessment({ v: verdict(v), fullCount: true, fullMiss: true, ...more }));
+  it("takes the checker's pass", () => expect(handed({ ok: true })).toBe(true));
+  it("gives a near miss the benefit of the doubt", () => {
+    expect(handed({ score: 0.13 })).toBe(true);
+    expect(handed({ score: 0.14 })).toBe(false);
   });
   it("doesn't for unfinished ink", () => {
-    expect(countsAs(handed({ score: 0.12 }, { fullMiss: false }), null, "太")).toBe(false);
-    expect(countsAs(handed({ score: 0.12, incomplete: true }), null, "太")).toBe(false);
+    expect(handed({ score: 0.12 }, { fullMiss: false })).toBe(false);
+    expect(handed({ score: 0.12, incomplete: true })).toBe(false);
   });
 });
 

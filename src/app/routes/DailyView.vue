@@ -133,8 +133,8 @@ async function submit() {
   const i = at.value, w = chars.value;
   const ink = drafts.value.map(d => packInk(d, BOX));
   await new Promise(res => setTimeout(res, 50));   // the button changes before the checker takes over
-  const right = await Promise.all(ink.map((d, k) => d.length > 0 && markInk(d, w[k], BOX)));
   if (!timers.alive() || daily.saved.attempts.length !== i) return;
+  const right = ink.map((d, k) => d.length > 0 && markInk(d, w[k]));
   // The same sum the server does, so what is shown here is what counts.
   const matches = ink.map((d, k) => matchOf(closeness(d, (charData()[w[k]] as CharMedians).medians)));
   const wrong = right.flatMap((ok, k) => ok && !isFar(matches[k]) ? [] : [k]);
