@@ -463,8 +463,8 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .ask{display:flex;align-items:center;gap:12px;min-height:56px;margin:auto 0 14px;text-align:left}
 .test .speak{width:52px;height:52px;margin:0;background:var(--ink);color:var(--paper);font-size:1.4rem}
 .ask-word{flex:1;min-width:0}
-#p-py{margin:0;font:700 clamp(1.4rem,7vw,1.8rem)/1.15 Gabarito,Figtree,sans-serif}
-#p-en{margin:0;color:var(--soft);line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.ask #p-py{margin:0;font:700 clamp(1.4rem,7vw,1.8rem)/1.15 Gabarito,Figtree,sans-serif}
+.ask #p-en{margin:0;color:var(--soft);line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .ask .quiet{flex:none;min-height:44px}
 .ask .note{margin:0;font-weight:600}
 .score{position:relative;flex:none;width:68px;height:58px;display:grid;place-items:center;color:var(--seal);font:700 1.75rem/1 Gabarito,Figtree,sans-serif;rotate:-4deg}
