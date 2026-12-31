@@ -36,9 +36,8 @@
 *,*::before,*::after{box-sizing:border-box}
 html,body,button,a{touch-action:manipulation}
 html{background:var(--paper);scroll-padding-top:80px;-webkit-text-size-adjust:100%}
-/* A camera on one side only (a foldable iPhone) moves the page over. --shift is how far its middle then is from the screen's. */
 /* --tall is the height left between a notch and the home bar. */
-body{--tall:calc(100svh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));--shift:calc((env(safe-area-inset-right,0px) - env(safe-area-inset-left,0px))/2);margin:0;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);color:var(--ink);font:500 1.0625rem/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{--tall:calc(100svh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));margin:0;color:var(--ink);font:500 1.0625rem/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 .han{font-family:"Ma Shan Zheng","KaiTi","STKaiti","Kaiti SC",serif;font-weight:400}
 main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 24px calc(env(safe-area-inset-bottom,0px) + 24px)}
 [hidden]{display:none!important}
@@ -68,7 +67,7 @@ a{color:inherit;text-underline-offset:3px}
 
 /* ---------- The view ---------- */
 .scene{--horizon:60svh;position:relative;min-height:calc(100svh - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
-.view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw - var(--shift)) calc(-24px - env(safe-area-inset-bottom,0px)) calc(50% - 50vw + var(--shift));overflow:hidden}
+.view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw) calc(-24px - env(safe-area-inset-bottom,0px));overflow:hidden}
 /* Colour spreads out from the middle, where the boat is, and the sky's rises from the horizon. Each --t is how
    coloured the view is that far out (50 is the edge), so the fade is wide and there's never a line where it stops. */
 @property --share{syntax:"<number>";inherits:true;initial-value:0}
@@ -209,11 +208,11 @@ a{color:inherit;text-underline-offset:3px}
 /* ---------- Sheets and dialogs ---------- */
 html:has(.modal:not([hidden])){overflow:hidden}
 .btn.danger{color:var(--miss);box-shadow:inset 0 0 0 1px currentColor;background:transparent}
-.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px calc(20px + env(safe-area-inset-right,0px)) 20px calc(20px + env(safe-area-inset-left,0px));background:var(--scrim)}
+.modal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:var(--scrim)}
 .modal .sheet{position:relative;width:100%;max-width:420px;max-height:90svh;overflow:auto;overscroll-behavior:contain;background:var(--card);border-radius:28px;padding:26px 24px;text-align:center}
 .modal.bottom .sheet{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;text-align:left}
 .modal.bottom header{display:flex;align-items:center;justify-content:space-between;margin:-4px -4px 4px 0}
-@media (max-width:560px){.modal.bottom{padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);place-items:end stretch}.modal.bottom .sheet{max-width:none;border-radius:28px 28px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:560px){.modal.bottom{padding:0;place-items:end stretch}.modal.bottom .sheet{max-width:none;border-radius:28px 28px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}}
 .close.corner{position:absolute;top:8px;right:8px}
 .close,.speak{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:none;border-radius:50%;background:var(--hair);color:var(--ink);font-size:1.15rem;transition:transform .12s ease-out}
 :is(.close,.speak):active{transform:scale(.94)}
@@ -421,7 +420,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .wall .han{display:block;font-size:2.1rem;line-height:1.2;white-space:nowrap}
 @media (max-width:350px){.wall .long .han{font-size:1.85rem}}
 .wall small{display:block;color:var(--soft);font-size:.86rem;line-height:1.3}
-.foot{--left:calc(50vw - 50% - var(--shift));--right:calc(50vw - 50% + var(--shift));position:sticky;bottom:0;align-self:stretch;display:grid;gap:12px;margin:0 calc(var(--right)*-1) calc(-24px - env(safe-area-inset-bottom,0px)) calc(var(--left)*-1);padding:18px var(--right) calc(24px + env(safe-area-inset-bottom,0px)) var(--left);background:linear-gradient(transparent,color-mix(in srgb,var(--water-on) 60%,var(--water)) 18px)}
+.foot{--side:calc(50vw - 50%);position:sticky;bottom:0;align-self:stretch;display:grid;gap:12px;margin:0 calc(var(--side)*-1) calc(-24px - env(safe-area-inset-bottom,0px));padding:18px var(--side) calc(24px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,color-mix(in srgb,var(--water-on) 60%,var(--water)) 18px)}
 .dock{width:100%;display:flex;flex-direction:row-reverse;align-items:center;gap:8px}
 .dock .big{flex:1}
 .dock .quiet{flex:none;min-height:62px;white-space:nowrap}
@@ -677,7 +676,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
   .btn.big{font-size:1.15rem}
 }
 @media (orientation:landscape) and (max-height:500px){
-  main:has(#practice){max-width:850px;padding-inline:max(0px,16px - env(safe-area-inset-left,0px)) max(0px,16px - env(safe-area-inset-right,0px))}
+  main:has(#practice){max-width:850px;padding-inline:max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
   #practice .sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:16px;align-content:center}
   #practice .sheet::before{content:none}
   #practice .sheet > :not(.pad-area){grid-column:2}

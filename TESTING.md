@@ -38,15 +38,18 @@ Heights in a browser are roughly what is left with its bars showing.
 
 ### iPhone Duo
 
-| How it's held | Size | Cut-outs | When |
-|---|---|---|---|
-| **Folded** | 466 × 678 | 0 / 34 / 0 / 84 | Always |
-| Folded, sideways | 678 × 466 | 0 / 34 / 84 / 0 | Release |
-| **Unfolded**, wide | 951 × 669 | 0 / 34 / 0 / 84 | Always |
-| Unfolded, tall | 669 × 951 | 82 / 34 / 0 / 0 | Release |
+| How it's held | In Safari | Installed | Installed cut-outs | When |
+|---|---|---|---|---|
+| **Folded** | 382 × 580 | 382 × 678 | 0 / 34 / 0 / 0 | Always |
+| Folded, sideways | 594 × 368 | | | Release |
+| **Unfolded**, wide | 951 × 585 | 867 × 669 | 0 / 34 / 0 / 0 | Always |
+| Unfolded, tall | 669 × 867 | 669 × 869 | 82 / 34 / 0 / 0 | Release |
+| Unfolded, two windows side by side | 385 × 571 | | | Release |
 
-Its camera and clock take a column down **one side only**, so the page has to sit off-centre. Fold and unfold it in the
-middle of a word too: the ink has to stay and fit the new square.
+The folded screen is 466 wide, but the page only gets 382: the phone keeps the column with the camera and clock for
+itself and fills it with our background colour. So there is no camera to avoid, only an ordinary rectangle.
+
+Fold and unfold it in the middle of a word too: the ink has to stay and fit the new square.
 
 ### Tablets and computers
 
@@ -61,7 +64,7 @@ middle of a word too: the ink has to stay and fit the new square.
 
 ### What to look for
 
-- Nothing overlaps, runs off the side or sits under a camera.
+- Nothing overlaps, runs off the side or sits under a notch.
 - The writing screens don't scroll: the square, the boxes and the main button are all in view. Home and the result may
   scroll down, never sideways.
 - Nothing jumps when a note appears or a button changes.
@@ -80,7 +83,7 @@ In Chrome, open DevTools, turn on the device toolbar and add each size under Edi
 from the Protocol monitor (in DevTools, under More tools):
 
 ```json
-{ "command": "Emulation.setSafeAreaInsetsOverride", "parameters": { "insets": { "top": 0, "bottom": 34, "left": 0, "right": 84 } } }
+{ "command": "Emulation.setSafeAreaInsetsOverride", "parameters": { "insets": { "top": 50, "bottom": 34, "left": 0, "right": 0 } } }
 ```
 
 Emulation doesn't show how writing feels, Safari's moving bars or the keyboard. Before a release, play on one real
@@ -91,5 +94,8 @@ iPhone and one real Android phone, installed and in the browser.
 Test on the preview addresses, never the real one: a round there counts in everyone's comparison. See
 [docs/deployment.md](docs/deployment.md#test-before-a-release).
 
-Upright sizes and cut-outs come from [screens.guide](https://screens.guide/), which measures them in simulators, and so do
-all of the iPhone Duo's. It doesn't have the iPhone 13 mini: check those numbers on a real one.
+Where the numbers come from: the Duo in Safari from
+[Apple's WebKit team](https://webkit.org/blog/18486/webkit-features-for-safari-27-1/), the Duo installed from
+[one developer's simulator readings](https://github.com/mic7aelro/chess/pull/43), and other upright sizes and cut-outs
+from [screens.guide](https://screens.guide/). The iPhone 13 mini and sideways phones aren't in any of them: check those on
+a real phone.
