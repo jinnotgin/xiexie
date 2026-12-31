@@ -15,8 +15,8 @@ import { WORDS, wordsIn } from "../../data/words";
 import { TOP, COUNT, dailyKey, endOfDaily, levelName } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
-import { streakLive, writtenThisWeek } from "../../lib/srs";
-import { homeTab } from "../homeTab";
+import { DAY, streakLive, writtenThisWeek } from "../../lib/srs";
+import { homeTab, showTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useAccountStore } from "../../features/account/stores/account";
@@ -48,12 +48,12 @@ const startSession = useStartSession();
 const warmup = ref(false);
 function start() {
   if (learner.needsWarmup()) warmup.value = true;
-  else startSession();
+  else startSession(undefined, tricky.value);
 }
 async function warmupChose(strict: boolean) {
   warmup.value = false;
   await learner.setStrict(strict);
-  startSession();
+  startSession(undefined, tricky.value);
 }
 
 // Home has two sides: the daily, then practice. It opens on the daily until that's done, then on practice. Someone who
@@ -67,7 +67,7 @@ const tab = computed(() => hasDaily.value && !stranded.value ? homeTab.value : "
 function openTab(t: "daily" | "practice") {
   picked.value = true;
   stranded.value = false;
-  homeTab.value = t;
+  showTab(t);
   said.value = "";
   window.scrollTo(0, 0);
 }
@@ -81,20 +81,16 @@ const back = () => { if (document.hidden) return; now.value = Date.now(); daily.
 const clock = setInterval(tick, 30000);
 onMounted(() => { back(); document.addEventListener("visibilitychange", back); });
 onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", back); });
-/** The two lowest of today's five, to offer for practice. */
+const dayStart = computed(() => endOfDaily(daily.saved.daily!.day) - DAY);
+/** The two lowest of today's five, until they've been practised. They open the next round. */
 const tricky = computed(() => {
   const r = daily.saved.result;
-  if (!r || daily.saved.added) return [];
+  if (!r) return [];
   return r.words.map((score, i) => ({ score, w: daily.words[i].w })).filter(x => x.score < 90).sort((a, b) => a.score - b.score).slice(0, 2)
-    .flatMap(x => WORDS.find(w => w.w === x.w && w.l !== "biz") ?? []);
+    .flatMap(x => WORDS.find(w => w.w === x.w && w.l !== "biz") ?? []).filter(w => !learner.practisedSince(dayStart.value, w.id));
 });
-async function addTricky() {
-  const words = tricky.value;
-  daily.markAdded();
-  await learner.reviewSoon(words);
-  track("daily_words_added", { word_count: words.length });
-  react(["Added. They'll be first in your next round."]);
-}
+/** The daily is done and there's been no practice today. */
+const practiceNext = computed(() => daily.status === "ready" && daily.done && !learner.practisedSince(dayStart.value));
 
 /** Momo's opening line for the daily: the dare the first time, then a nudge to beat the last level. */
 const classLines = computed(() => {
@@ -307,7 +303,7 @@ async function signOut() {
     </header>
     <nav v-if="hasDaily" class="tabs" aria-label="Daily or practice">
       <button id="tab-daily" :aria-pressed="tab === 'daily'" @click="openTab('daily')">Daily<template v-if="daily.status === 'ready' && !daily.done"><i class="dot"></i><span class="unseen">, not played yet</span></template></button>
-      <button id="tab-practice" :aria-pressed="tab === 'practice'" @click="openTab('practice')">Practice</button>
+      <button id="tab-practice" :aria-pressed="tab === 'practice'" @click="openTab('practice')">Practice<template v-if="practiceNext"><i class="dot"></i><span class="unseen">, not done today</span></template></button>
     </nav>
     <div class="boat">
       <div role="status" class="announcement"><Transition name="line" mode="out-in"><p v-if="!offering" :key="speech" class="speech" id="home-bubble">{{ speech }}</p></Transition></div>
@@ -340,7 +336,7 @@ async function signOut() {
       </template>
 
       <template v-else>
-        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to practice</button></div>
+        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span></div>
         <div class="setup">
           <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
             <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />

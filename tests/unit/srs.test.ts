@@ -110,6 +110,17 @@ describe("buildSession", () => {
     // The 10 most overdue are p1[19]..p1[10].
     for (const w of p1.slice(10, 20)) expect(ids.has(w.id)).toBe(true);
   });
+  it("opens with the words it is given, in order and once each, even with a full backlog", () => {
+    const p1 = WORDS.filter(w => w.l === "p1"), p5 = WORDS.filter(w => w.l === "p5");
+    const first = [p5[3], p1[4]];
+    for (const progress of [new Map<string, ProgressRec>(), dueRecs(p1.slice(0, 20))]) {
+      const s = buildSession(WORDS, progress, ["p1"], 10, seeded(), NOW, new Set(), first);
+      expect(s.slice(0, 2)).toEqual(first);
+      expect(s).toHaveLength(10);
+      expect(new Set(s.map(w => w.w)).size).toBe(10);
+    }
+    expect(buildSession(WORDS, new Map(), ["p1"], 10, seeded(), NOW, new Set([p5[3].id]), first)[0]).toEqual(p1[4]);
+  });
   it("offers other new words after a skip without changing the saved record", () => {
     const words = [word("一"), word("二"), word("三")];
     const progress = new Map<string, ProgressRec>();

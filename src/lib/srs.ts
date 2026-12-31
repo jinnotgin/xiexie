@@ -54,10 +54,12 @@ export function shuffle<T>(a: T[], rand: () => number = Math.random) {
 /**
  * Due reviews first (longest overdue first, from every level), then new words from the chosen levels, then anything
  * else in them. Reviews fill up to 60% of a round, or all of it once a whole round's worth is waiting.
+ * `first` opens the round, in that order, whatever its progress says.
  */
 export function buildSession(
   words: Word[], progress: ProgressMap, levels: string[], n = 10,
   rand: () => number = Math.random, now = Date.now(), skipped: ReadonlySet<string> = new Set(),
+  first: Word[] = [],
 ) {
   const pool = words.filter(w => levels.includes(w.l));
   const due = dueWords(words, progress, now).sort((a, b) => progress.get(a.id)!.due - progress.get(b.id)!.due);
@@ -69,6 +71,8 @@ export function buildSession(
       if (!picked.has(w.w)) picked.set(w.w, w);
     }
   }
+  take(first.filter(w => !skipped.has(w.id)));
+  const firstCount = picked.size;
   // Defer a skip within its group, preserving review priority even with a full backlog.
   const dueCount = new Set(due.map(w => w.w)).size;
   const quota = dueCount >= n ? n : Math.ceil(n * 0.6);
@@ -79,7 +83,7 @@ export function buildSession(
   if (picked.size < n) take(pool.filter(w => statusOf(progress, w.id) === "new"));
   if (picked.size < n) take(shuffle(pool, rand));
   const cards = [...picked.values()];
-  return [...shuffle(cards.slice(0, reviewCount), rand), ...shuffle(cards.slice(reviewCount), rand)];
+  return [...cards.slice(0, firstCount), ...shuffle(cards.slice(firstCount, reviewCount), rand), ...shuffle(cards.slice(reviewCount), rand)];
 }
 
 /** The progress record after writing a word with the given grade. */

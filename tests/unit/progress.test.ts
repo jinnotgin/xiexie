@@ -48,4 +48,37 @@ describe("progress store", () => {
     expect(await open({}, true)).toBe(false);                             // practised before there was a choice
     expect(await open({ relaxed: true }, true)).toBe(true);
   });
+
+  it("takes a level from the daily only for someone who has never practised or chosen", async () => {
+    const word = { w: "大", p: "dà", e: "big", l: "p1", id: "大" };
+    const after = async (act: (l: ReturnType<typeof useProgressStore>) => Promise<unknown>) => {
+      setActivePinia(createPinia());
+      await Store.reset();
+      const learner = useProgressStore();
+      await learner.load();
+      await act(learner);
+      await learner.suggestLevel("p4");
+      return learner.meta;
+    };
+    const fresh = await after(l => l.countDaily("朋友"));
+    expect(fresh.levels).toEqual(["p4"]);
+    expect(fresh.sync!.settingsAt).toBe(0);   // so a level chosen on another device still wins
+    expect((await after(l => l.setLevel("p2"))).levels).toEqual(["p2"]);
+    expect((await after(l => l.setStrict(true))).levels).toEqual(["p1"]);
+    expect((await after(l => l.record(word, "good"))).levels).toEqual(["p1"]);
+  });
+
+  it("knows what was practised since a moment", async () => {
+    await Store.reset();
+    const learner = useProgressStore();
+    await learner.load();
+    const from = Date.now();
+    await learner.countDaily("朋友");
+    expect(learner.practisedSince(from)).toBe(false);   // the daily isn't practice
+    await learner.record({ w: "大", p: "dà", e: "big", l: "p1", id: "大" }, "again");
+    expect(learner.practisedSince(from)).toBe(true);
+    expect(learner.practisedSince(from, "大")).toBe(true);
+    expect(learner.practisedSince(from, "小")).toBe(false);
+    expect(learner.practisedSince(Date.now() + 1000)).toBe(false);
+  });
 });

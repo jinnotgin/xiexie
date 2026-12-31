@@ -115,13 +115,18 @@ export const useProgressStore = defineStore("progress", () => {
     await saveMeta(); changed();
   }
 
-  /** Puts words at the front of the next practice round. */
-  async function reviewSoon(words: Word[]) {
-    const recs = words.map(w => nextProgress(progress.get(w.id), w.id, "again"));
-    recs.forEach(p => progress.set(p.id, p));
-    await Store.putAllProgress(recs);
-    changed();
+  /**
+   * Starts someone who has never practised, or chosen anything, at the level their daily reached. It isn't their own
+   * choice, so it doesn't count as one when syncing: a level picked on another device still wins.
+   */
+  async function suggestLevel(id: string) {
+    if (!needsWarmup() || sync().settingsAt) return;
+    meta.levels = [id];
+    await saveMeta(); changed();
   }
+  /** Whether a word, or this one, was practised since `from`. */
+  const practisedSince = (from: number, id?: string) =>
+    (id ? [progress.get(id)] : [...progress.values()]).some(p => (p?.updatedAt ?? 0) >= from);
 
   /** Clears everything on this device and starts a fresh, unlinked profile (a new cloud counter id too). */
   async function wipe(link: Pick<SyncState, "uid" | "epoch"> = { uid: null, epoch: null }) {
@@ -148,6 +153,6 @@ export const useProgressStore = defineStore("progress", () => {
 
   return {
     status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty, needsWarmup,
-    init, load, setLevel, setStrict, record, countDaily, reviewSoon, wipe, applyPull, setLink,
+    init, load, setLevel, setStrict, record, countDaily, suggestLevel, practisedSince, wipe, applyPull, setLink,
   };
 });

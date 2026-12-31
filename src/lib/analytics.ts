@@ -39,7 +39,7 @@ interface StrictStallProps {
 
 /** Every event the app sends, with its properties. */
 export interface Events {
-  practice_session_started: { session_type: "single_word" | "recommended"; word_count: number; mode: Mode; counts_progress: boolean };
+  practice_session_started: { session_type: "single_word" | "recommended"; word_count: number; mode: Mode; counts_progress: boolean; from_daily: number };
   practice_session_completed: { initial_word_count: number; completed_card_count: number; requeued_word_count: number };
   practice_session_abandoned: { initial_word_count: number; completed_card_count: number };
   practice_word_completed: {
@@ -69,7 +69,8 @@ export interface Events {
     code: string;     // the server's own word for it, or Cloudflare's number: 1102 is too much CPU
   };
   daily_shared: { how: "sheet" | "copied" };
-  daily_words_added: { word_count: number };
+  /** "Practise more" on the result. */
+  daily_practise_more: { right: number };
   practice_hint_requested: { hint_count: number };
   practice_word_revealed: Record<string, never>;
   practice_word_skipped: Record<string, never>;

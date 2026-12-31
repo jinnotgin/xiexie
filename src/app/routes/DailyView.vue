@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isFar, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
+import { COUNT, isFar, isRight, levelOf, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
 import { closeness } from "../../features/practice/lib/closeness";
 import type { CharMedians } from "../../features/practice/lib/relaxed";
 import { relaxedChecker } from "../../features/practice/lib/checker";
@@ -15,6 +15,7 @@ import { charData } from "../../lib/chardata";
 import { confetti, glide, reduceMotion } from "../../lib/dom";
 import { LINES, pick } from "../../lib/momo";
 import { speak, speechOk } from "../../lib/speech";
+import { showTab } from "../homeTab";
 import { roundFinished } from "../../lib/install";
 import { track } from "../../lib/analytics";
 import { useProgressStore } from "../../stores/progress";
@@ -195,12 +196,19 @@ async function finish() {
   if (sent !== "ok") { phase.value = sent; return; }
   if (written) roundFinished("daily");
   const r = daily.saved.result!;
+  await learner.suggestLevel("p" + Math.min(6, levelOf(r.words, r.bonus)));   // the secret word's level is past the last there is
   track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null });
   later(() => glide(async () => { phase.value = "result"; await nextTick(); }), Math.max(0, ADDING_MS - (performance.now() - shown)));
 }
 const home = () => router.replace({ name: "home" });
 /** From the result, its card shrinks into its place on home. */
 const leave = () => phase.value === "result" ? glide(home) : home();
+/** From the result to the practice side of home, for this visit only: tomorrow starts with the daily again. */
+function practiseMore() {
+  track("daily_practise_more", { right: daily.saved.result!.words.filter(isRight).length });
+  showTab("practice", false);
+  home();
+}
 
 // The square changed size (rotation, split view): fit the ink to it once it settles.
 let refitTimer: Timer | undefined;
@@ -274,7 +282,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       <div class="moment-actions"><button class="btn primary big" id="bonus-yes" @click="startWord(COUNT)">Write it</button><button class="quiet" id="bonus-no" @click="passBonus">Skip it</button></div>
     </div>
     <div v-else-if="phase === 'sending'" class="moment" id="adding" role="status"><Momo mood="happy" /><Transition name="line" mode="out-in"><h1 :key="adding">{{ adding }}</h1></Transition></div>
-    <DailyReport v-else-if="phase === 'result'" :result="daily.saved.result!" @done="leave" />
+    <DailyReport v-else-if="phase === 'result'" :result="daily.saved.result!" @done="leave" @more="practiseMore" />
     <div v-else-if="phase === 'failed'" class="moment" role="alert">
       <Momo mood="hmm" /><h1>Couldn't send your words</h1><p class="note">They're safe on this device. Send them before midnight in Singapore.</p>
       <div class="moment-actions"><button class="btn primary big" @click="finish">Try again</button><button class="quiet" @click="router.replace({ name: 'home' })">Later</button></div>

@@ -16,7 +16,7 @@ import DailyShare from "./DailyShare.vue";
 const START_MS = 450, STEP_MS = 320, LAND_MS = 420;   // the first waits for the card to arrive, the last for the bar to settle
 
 const props = defineProps<{ result: DailyResult }>();
-defineEmits<{ done: [] }>();
+defineEmits<{ done: []; more: [] }>();
 const all = props.result.words.length + (props.result.bonus === null ? 0 : 1);
 const shown = ref(reduceMotion ? all : 0);
 const landed = ref(reduceMotion);
@@ -51,6 +51,6 @@ onBeforeUnmount(() => burst?.remove());
       <p>{{ right }} of {{ COUNT }} right<template v-if="result.standing"> · <span>{{ standingLine(result.standing) }}</span></template></p>
       <DailyMarks :result="result" :shown="shown" />
     </section>
-    <div class="moment-actions"><DailyShare :result="result" /><button class="quiet" id="report-done" @click="$emit('done')">Done</button></div>
+    <div class="moment-actions"><DailyShare :result="result" /><div class="dock"><button class="btn big" id="report-more" @click="$emit('more')">Practise more</button><button class="quiet" id="report-done" @click="$emit('done')">Done</button></div></div>
   </div>
 </template>

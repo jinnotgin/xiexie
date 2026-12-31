@@ -53,7 +53,6 @@ export const LINES = {
   ],
   home: [
     "Your primary-school self could read about 1,600 characters. We're just waking them up.",
-    "No 听写 today. Nobody's collecting your book.",
     "Let's dig a few characters out of memory.",
     "Let's write a few. Won't take long one.",
     "Back again! Shall we?",
