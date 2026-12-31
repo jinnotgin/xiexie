@@ -75,10 +75,7 @@ const blanks = computed(() => chars.value.flatMap((_, i) => live.value[i]?.lengt
 /** Every character has had its turn and at least one is written. */
 const ready = computed(() => nextUp.value < 0 && blanks.value.length < chars.value.length);
 /** Said above Submit before a word goes in with a blank. By sound: the character itself would be a hint. */
-const blankNote = computed(() => {
-  if (phase.value !== "writing" || nextUp.value >= 0 || chars.value.length < 2 || !blanks.value.length) return "";
-  return ready.value ? `${blanks.value.map(soundOf).join(", ")} left blank` : "Write at least one character";
-});
+const blankNote = computed(() => phase.value === "writing" && ready.value && blanks.value.length ? `${blanks.value.map(soundOf).join(", ")} left blank` : "");
 // How marking plays out, in ms: the writing settles, each character is marked, then the score, the answer, the paper.
 const markAt = (i: number) => 450 + i * 450;
 const scoreAt = computed(() => markAt(chars.value.length) + 50);
