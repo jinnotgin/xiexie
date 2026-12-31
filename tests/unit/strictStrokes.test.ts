@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import HanziWriter from "../../src/vendor/hanzi-writer.js";
-import type { QuizMistake } from "../../src/lib/writer";
+import type { QuizStroke } from "../../src/lib/writer";
 
 type XY = { x: number; y: number };
 const DATA = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
@@ -11,12 +11,12 @@ const { Quiz, parseCharData, getStrokeEnding } = HanziWriter.internals;
 /** A strict-mode quiz, set up as in PracticeView, waiting for stroke `n` (from 1) of `char`. */
 function quizAt(char: string, n: number) {
   const character = parseCharData(char, DATA[char]);
-  const misses: QuizMistake[] = [], hits: QuizMistake[] = [];
+  const misses: QuizStroke[] = [], hits: QuizStroke[] = [];
   const renderState = { state: { character: { outline: { opacity: 0 } } }, run: () => Promise.resolve() };
   const quiz = new Quiz(character, renderState, { convertExternalPoint: (p: XY) => p });
   quiz.startQuiz({
     leniency: 1.25, showHintAfterMisses: 3, highlightColor: "#aaaaaa", quizStartStrokeNum: n - 1,
-    onMistake: (d: QuizMistake) => misses.push(d), onCorrectStroke: (d: QuizMistake) => hits.push(d),
+    onMistake: (d: QuizStroke) => misses.push(d), onCorrectStroke: (d: QuizStroke) => hits.push(d),
   });
   const draw = (points: XY[]) => {
     const before = hits.length;
@@ -111,5 +111,56 @@ describe("strict mode stroke endings", () => {
     const q = quizAt(...at(s));
     expect(q.draw(q.full)).toBe(true);
     expect(q.hits[0].missingHook).toBeUndefined();
+  });
+});
+
+describe("strict mode gentle curves and brush lifts", () => {
+  const long = [{ x: 166, y: 520 }, { x: 203, y: 522 }, { x: 284, y: 522 }, { x: 380, y: 532 },
+    { x: 461, y: 545 }, { x: 534, y: 555 }, { x: 679, y: 560 }];
+
+  it("题14 accepts the straighter 撇 traced from the phone", () => {
+    expect(quizAt("题", 14).draw([{ x: 679, y: 539 }, { x: 664, y: 492 }, { x: 652, y: 389 },
+      { x: 630, y: 279 }, { x: 590, y: 102 }])).toBe(true);
+  });
+
+  it.each([0, 9, 18])("题 accepts the short 横 rising %i units, then the long 横", rise => {
+    const q = quizAt("题", 4);
+    expect(q.draw([{ x: 296, y: 541 }, { x: 391, y: 541 + rise }])).toBe(true);
+    expect(q.hits[0].isMisplaced).toBe(false);
+    expect(q.draw(long)).toBe(true);
+    expect(q.misses).toEqual([]);
+  });
+
+  it.each([20, 40, 60])("题4 accepts a straight 横 displaced by %i units", offset => {
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      for (const rise of [0, 9, 18]) {
+        const x = 296 + offset * Math.cos(angle), y = 541 + offset * Math.sin(angle);
+        const line = [{ x, y }, { x: x + 95, y: y + rise }];
+        expect(quizAt("题", 4).draw(sampled(line, SLOW)), `direction ${i}, rise ${rise}`).toBe(true);
+      }
+    }
+  });
+
+  it("counts an overlong 横 along 题4 once and still requires 题5", () => {
+    const q = quizAt("题", 4);
+    expect(q.draw(long)).toBe(true);
+    expect(q.hits[0].isMisplaced).toBe(true);
+    expect(q.draw(long)).toBe(true);
+    expect(q.hits.map(hit => hit.strokeNum)).toEqual([3, 4]);
+  });
+
+  it("still refuses a reversed or unfinished 撇 and the neighbouring 竖 in 拂", () => {
+    const q = quizAt("题", 14);
+    expect(q.draw([...q.full].reverse())).toBe(false);
+    expect(q.draw(q.full.slice(0, 5))).toBe(false);
+    const other = sampled(quizAt("拂", 8).full, SLOW);
+    const target = quizAt("拂", 7);
+    for (let i = 0; i < 3; i++) expect(target.draw(other)).toBe(false);
+  });
+
+  it.each(["宏3", "学5"])("%s still needs the hook of its 横钩", s => {
+    const q = quizAt(...at(s));
+    expect(q.draw(q.full.slice(0, 4))).toBe(false);
   });
 });
