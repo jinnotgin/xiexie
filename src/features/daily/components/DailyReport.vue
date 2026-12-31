@@ -13,7 +13,7 @@ import Momo from "../../../components/Momo.vue";
 import DailyMarks from "./DailyMarks.vue";
 import DailyShare from "./DailyShare.vue";
 
-const START_MS = 450, STEP_MS = 260;   // the first waits for the card to arrive
+const START_MS = 450, STEP_MS = 320, LAND_MS = 420;   // the first waits for the card to arrive, the last for the bar to settle
 
 const props = defineProps<{ result: DailyResult }>();
 defineEmits<{ done: [] }>();
@@ -32,7 +32,7 @@ const title = ref<HTMLElement>();
 const { later } = useTimers();
 let burst: HTMLElement | undefined;
 function step() {
-  if (shown.value < all) { shown.value++; later(step, STEP_MS); return; }
+  if (shown.value < all) { shown.value++; later(step, shown.value < all ? STEP_MS : LAND_MS); return; }
   landed.value = true;
   if (finalRight === COUNT) burst = confetti();
 }

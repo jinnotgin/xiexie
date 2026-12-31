@@ -546,20 +546,22 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 /* Every number is as wide, so "Primary" stays put while they roll. */
 #report .digit{display:inline-grid;justify-items:center;width:.6em;vertical-align:bottom;clip-path:inset(-.1em 0)}
 #report .level.landed{animation:land .4s .12s cubic-bezier(.3,0,.3,1)}
-.roll-enter-active,.roll-leave-active{transition:transform .24s cubic-bezier(.3,.1,.2,1)}
+.roll-enter-active,.roll-leave-active{transition:transform .3s cubic-bezier(.3,.1,.2,1)}
 .past.roll-enter-active,b.roll-leave-active{transition-duration:.42s}
 .roll-enter-from{transform:translateY(125%)}
 .roll-leave-to{transform:translateY(-125%)}
 b.past.roll-enter-from{transform:translateY(190%)}
 #report .card > p{font-size:max(14px,min(3.95vw,1rem))}
 #report .card > p span{white-space:nowrap}
-#report .track i{animation:none;transition:width .26s ease-out}
-#report .ladder em{animation:none;transition:left .26s ease-out}
+#report :is(.track i,.ladder em){animation:none}
 #report .burst b{animation-delay:.1s}
 #report .burst u{animation-delay:.3s}
 #report .scores{margin-bottom:4px}
 #report .scores li{transition:background-color .2s,box-shadow .2s}
 #report .scores small{display:block;animation:pop .22s ease-out}
+#report .scores .missed{animation:miss .3s ease-out}
+#report .scores .bonus small{background:none}
+@keyframes miss{25%{transform:translateX(-4px)}60%{transform:translateX(3px)}}
 @keyframes land{40%{transform:scale(1.13)}}
 @keyframes card-up{from{opacity:0;transform:translateY(60px)}}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}
@@ -584,19 +586,23 @@ b.past.roll-enter-from{transform:translateY(190%)}
 .scores .bonus:not(.missed),.scores .bonus:not(.missed) small{background:#c62f2a;color:#fff}
 .scores.six{display:grid;grid-template-columns:repeat(3,1fr)}
 .ladder{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-top:20px;color:var(--soft);font-size:.9rem}
-.track{grid-column:1/-1;height:12px;margin-bottom:8px;border-radius:9px;background:var(--tint)}
-.track i{display:block;height:100%;border-radius:9px;background:color-mix(in srgb,var(--accent) 38%,transparent);transform-origin:left;animation:run .7s ease-out backwards}
+.track{grid-column:1/-1;height:12px;margin-bottom:8px;border-radius:9px;background:var(--tint);clip-path:inset(0 round 9px)}
+.track i{display:block;height:100%;border-radius:9px;background:color-mix(in srgb,var(--accent) 38%,transparent);animation:run .7s ease-out backwards}
 .ladder .here{color:var(--ink);font-weight:700}
-.ladder em{position:absolute;top:-6px;width:24px;height:24px;border:4px solid var(--raised);border-radius:50%;background:var(--accent);translate:-50% 0;animation:pop .3s .6s backwards}
+.pin{position:absolute;top:-6px;left:0;width:100%}
+.ladder em{position:absolute;top:0;right:0;width:24px;height:24px;border:4px solid var(--raised);border-radius:50%;background:var(--accent);translate:50% 0;animation:pop .3s .6s backwards}
 /* The secret word: the bar turns gold, runs off the end, and its dot turns into a glowing 密. */
 .card.beyond{background:radial-gradient(circle at 100% 30%,color-mix(in srgb,var(--marker) 42%,transparent),transparent 62%),var(--raised);box-shadow:0 0 0 2.5px var(--marker),0 0 46px 6px color-mix(in srgb,var(--marker) 55%,transparent)}
 .ladder.beyond{margin-right:22px}
-.beyond .track i{width:calc(100% + 14px)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--marker) 45%,transparent),var(--marker) 62%,#c62f2a);animation:run .75s cubic-bezier(.6,0,.9,.6) backwards}
+.beyond .track{clip-path:inset(0 -14px 0 0 round 9px)}
+.beyond .track i{width:calc(100% + 14px);background:linear-gradient(90deg,color-mix(in srgb,var(--marker) 45%,transparent),var(--marker) 62%,#c62f2a);animation:run .75s cubic-bezier(.6,0,.9,.6) backwards}
 .burst{position:absolute;right:-14px;top:6px}
+/* Sparks that fly past a phone's edge don't make the page wider. */
+@media (max-width:640px){main:has(.burst){overflow-x:clip}}
 .burst b{position:absolute;left:-20px;top:-20px;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#c62f2a;box-shadow:0 0 0 6px color-mix(in srgb,var(--marker) 38%,transparent),0 0 0 12px color-mix(in srgb,var(--marker) 18%,transparent),0 0 32px 14px color-mix(in srgb,var(--marker) 75%,transparent);color:#fff;font-size:25px;line-height:1;animation:rise .5s .65s cubic-bezier(.3,1.5,.5,1) backwards}
 .burst u{position:absolute;left:-3px;top:-6px;width:6px;height:12px;border-radius:9px;background:var(--marker);opacity:0;transform:rotate(var(--turn));animation:fly .8s .85s ease-out}
 .burst u:nth-child(3n){background:#c62f2a}
-@keyframes run{from{transform:scaleX(0)}}
+@keyframes run{from{transform:translateX(-100%)}}
 @keyframes rise{from{opacity:0;transform:scale(.2)}}
 @keyframes fly{0%{opacity:1;transform:rotate(var(--turn)) translateY(-22px)}60%{opacity:1}100%{opacity:0;transform:rotate(var(--turn)) translateY(calc(-22px - var(--far))) scaleY(.4)}}
 .week .played.beyond b{border-color:#c62f2a;background:#c62f2a;color:#fff;font:400 1.45rem/1 "Ma Shan Zheng",KaiTi,serif}
