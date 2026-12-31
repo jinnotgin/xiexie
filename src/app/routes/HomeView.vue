@@ -354,7 +354,7 @@ async function signOut() {
 
       <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
         <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
-        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> The daily 听写 is always freehand, so scores are fair.</template></p>
+        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}</p>
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">
