@@ -524,10 +524,13 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .aside svg{flex:none;width:60px;height:60px}
 #daily-card .note{margin:0 0 14px}
 #daily-result{text-align:center;font-weight:600}
+#daily-result > p{font-size:min(4.27vw,1rem)}
 #daily-result > p span{white-space:nowrap}
 #daily-result h2{margin-bottom:8px;font-size:3rem;line-height:1.05;letter-spacing:-.02em}
 #daily-result h2 small .han{font-size:1.3rem}
-#daily-result h2 small{display:flex;align-items:center;justify-content:center;gap:13px;margin-bottom:2px;color:var(--soft);font-size:1rem;letter-spacing:0}
+#daily-result h2 small{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:3px;color:var(--soft);font-size:1rem;letter-spacing:0}
+/* Only a detail beside the number: no badge. */
+#daily-result .clock{height:16px;gap:3px;padding:0 0 0 11px;border-left:1px solid var(--hair);border-radius:0;background:none;color:var(--soft);font:600 .94rem/1 Figtree,sans-serif}
 .scores{list-style:none;display:flex;gap:6px;margin:16px 0 14px}
 .scores li{flex:1 1 0;min-width:0;padding:9px 0 8px;border-radius:14px;background:var(--tint);text-align:center}
 .scores .han{display:block;font-size:clamp(1.15rem,5.4vw,1.7rem);line-height:1.25;white-space:nowrap}
