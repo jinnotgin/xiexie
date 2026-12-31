@@ -1,29 +1,28 @@
 /* =========================================================
    Marking a character once, after it's handed in: the daily's
-   test. Practice checks after every stroke and lets the
-   learner try again; here one reading decides, so ink that
-   only just loses to another character gets the benefit of
-   the doubt when Google can't settle it.
+   test, on the phone and again on its server. Practice checks
+   after every stroke and lets the learner try again; here one
+   reading decides, so ink that only just loses to another
+   character gets the benefit of the doubt. Google is never
+   asked: the server couldn't be sure of the same answer.
    ========================================================= */
-import type { Pt } from "./relaxed";
-import { relaxedChecker } from "./checker";
-import { googleHandwriting, recognize } from "./handwriting";
+import { isFar, matchOf } from "../../../lib/daily";
+import { closeness } from "./closeness";
 import { assessInk, type Assessment } from "./inkCheck";
+import type { Pt, makeChecker } from "./relaxed";
 
-// On 2,520 samples of CASIA's real handwriting, without Google, this marks 84.7% right (84.5% on the checker's own bar),
+// On 2,520 samples of CASIA's real handwriting this marks 84.7% right (84.5% on the checker's own bar),
 // and 1.4% of them as their closest look-alike (1.2%).
 const NEARLY = 1.1;      // the target may trail the best fit by this factor...
 const MAX_SCORE = 0.18;  // ...if it is this good a fit itself
 
-/** Whether handed-in ink counts as `ch`, given Google's reading (null when it wasn't asked or can't say). */
-export function countsAs({ v, fullMiss }: Assessment, google: string[] | null, ch: string): boolean {
-  if (v.ok) return true;
-  if (google?.length) return google[0] === ch;
-  return fullMiss && !v.incomplete && v.score <= MAX_SCORE && v.score <= v.bestScore * NEARLY;
-}
+/** Whether handed-in ink counts as the character it was checked against. */
+export const countsAs = ({ v, fullMiss }: Assessment): boolean =>
+  v.ok || (fullMiss && !v.incomplete && v.score <= MAX_SCORE && v.score <= v.bestScore * NEARLY);
 
-/** Marks ink written in a `size` square. */
-export async function markInk(ink: Pt[][], ch: string, size: number): Promise<boolean> {
-  const a = assessInk(relaxedChecker(), ink, ch, googleHandwriting);
-  return countsAs(a, a.sendAs ? await recognize(ink, size) : null, ch);
+/** Marks one character's ink: whether it is `ch`, and how neat it is out of 100. Left blank, it's wrong. */
+export function markInk(checker: ReturnType<typeof makeChecker>, ink: Pt[][], ch: string): { right: boolean; match: number } {
+  if (!ink.length) return { right: false, match: 0 };
+  const match = matchOf(closeness(ink, checker.medians(ch)));
+  return { right: !isFar(match) && countsAs(assessInk(checker, ink, ch, false, { needClean: false })), match };
 }

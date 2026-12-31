@@ -25,6 +25,11 @@ only. Never redirect it: a guest would lose their progress.
 Cloudflare's free plan covers 100,000 server requests and 5 million database rows read a day, and allows 10 ms of CPU per
 request. Past that the daily stops until the next day (00:00 UTC) and nothing is billed.
 
+Marking a character takes about 5 ms, so the app sends them one at a time and a round is 11 to 13 requests, or about
+7,000 rounds a day. Marking a whole round in one request takes about 45 ms, which needs the paid plan. To switch to that,
+set `WHOLE_ROUND` to `true` in `src/features/daily/stores/daily.ts` and release the app. The server takes both already,
+and copies that haven't updated keep working.
+
 ## How xiexie.web.app finds Cloudflare
 
 `npm run build:firebase` builds to `dist-firebase/` with `VITE_CLOUDFLARE_HOST` set to `https://xiexie.itsjin.com`. That

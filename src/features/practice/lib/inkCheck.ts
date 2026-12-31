@@ -31,8 +31,8 @@ export interface Assessment {
  * fits best. That look-alike must have at least the target's strokes: a smaller one may be part
  * of it (相 on the way to 想).
  */
-export function assessInk(checker: Checker, ink: Pt[][], ch: string, googleOn: boolean): Assessment {
-  const v = checker.check(ink, ch);
+export function assessInk(checker: Checker, ink: Pt[][], ch: string, googleOn: boolean, opts?: { needClean?: boolean }): Assessment {
+  const v = checker.check(ink, ch, opts);
   const need = checker.strokeCount(ch);
   const fullCount = ink.length >= need;
   const overshot = !v.ok && ink.length >= need + OVERSHOOT;

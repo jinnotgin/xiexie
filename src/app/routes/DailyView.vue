@@ -6,12 +6,9 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isFar, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
-import { closeness } from "../../features/practice/lib/closeness";
-import type { CharMedians } from "../../features/practice/lib/relaxed";
+import { COUNT, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
 import { relaxedChecker } from "../../features/practice/lib/checker";
 import { markInk } from "../../features/practice/lib/mark";
-import { charData } from "../../lib/chardata";
 import { confetti, reduceMotion } from "../../lib/dom";
 import { speak, speechOk } from "../../lib/speech";
 import { track } from "../../lib/analytics";
@@ -133,11 +130,10 @@ async function submit() {
   const i = at.value, w = chars.value;
   const ink = drafts.value.map(d => packInk(d, BOX));
   await new Promise(res => setTimeout(res, 50));   // the button changes before the checker takes over
-  const right = await Promise.all(ink.map((d, k) => d.length > 0 && markInk(d, w[k], BOX)));
   if (!timers.alive() || daily.saved.attempts.length !== i) return;
-  // The same sum the server does, so what is shown here is what counts.
-  const matches = ink.map((d, k) => matchOf(closeness(d, (charData()[w[k]] as CharMedians).medians)));
-  const wrong = right.flatMap((ok, k) => ok && !isFar(matches[k]) ? [] : [k]);
+  // The server marks the same ink the same way, and its marks are the ones that count.
+  const marks = ink.map((d, k) => markInk(relaxedChecker(), d, w[k]));
+  const matches = marks.map(m => m.match), wrong = marks.flatMap((m, k) => m.right ? [] : [k]);
   track("daily_word_marked", { word: w.join(""), wrong: wrong.length, matches });
   finishWord(ink, wrong, matches, ms);
 }
@@ -181,7 +177,8 @@ async function finish() {
   if (!timers.alive()) return;
   if (sent !== "ok") { phase.value = sent; return; }
   const r = daily.saved.result!;
-  track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null });
+  track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null,
+    differs: attempts.filter((a, i) => a.score !== (r.words[i] ?? r.bonus)).length });   // words the server scored differently
   router.replace({ name: "home" });
 }
 

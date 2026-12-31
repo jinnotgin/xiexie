@@ -56,7 +56,7 @@ export interface Events {
   /** The first-round warm-up: the writing style picked from the two demos, and how long it took. */
   onboarding_warmup: { chosen: Mode; seconds: number };
   daily_started: Record<string, never>;
-  daily_completed: { match: number; points: number; bonus_written: boolean };
+  daily_completed: { match: number; points: number; bonus_written: boolean; differs: number };
   daily_word_marked: { word: string; wrong: number; matches: number[] };
   daily_shared: { how: "sheet" | "copied" };
   daily_words_added: { word_count: number };

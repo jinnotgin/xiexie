@@ -71,16 +71,20 @@ gets one per browser.
 - **Where it is:** the first of home's two tabs, in red; Practice is the other, in green. Home opens on the one used last
   on that device, and on Daily the first time. Both count towards the one day streak.
 - **Number:** 听写 #1 is `FIRST_DAY` in `src/lib/daily.ts`, and it goes up by one a day. Set it to the launch day.
-- **Rules and scoring:** `src/lib/daily.ts`. The app decides whether a character is right
-  (`src/features/practice/lib/mark.ts`), a little more forgiving than practice because there is no second try. How neat it is
+- **Rules and scoring:** `src/lib/daily.ts`. `src/features/practice/lib/mark.ts` decides whether a
+  character is right, a little more forgiving than practice because there is no second try. It never asks Google. How neat it is
   comes from `src/features/practice/lib/closeness.ts`, apart from the practice checker so that changing one leaves the other alone.
   A ticked character is always worth at least 51, so a word with every character ticked is right.
-- **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink
-  itself and keeps only the points. Without it, the daily is hidden and the rest of the app works as usual.
+- **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It marks the ink
+  itself, with the same code and model as the app (`server/marking.ts`), and keeps only the points. The app shows its own
+  marks straight away and sends each character in the background as its word is handed in; the first answer for each one counts. To send the whole round in one request
+  instead, set `WHOLE_ROUND` in `src/features/daily/stores/daily.ts` (see `docs/deployment.md`). Without the server, the daily is hidden and the rest of the app works as usual.
 - **Words:** `server/dailyWords.ts` works them out from the date and a private seed (`DAILY_SEED`, a secret on
   Cloudflare), so a date always gives the same words but nobody can look up the sixth. The first visitor of the day
   saves them to the database, so an update can't change them mid-day.
-- **After editing `words.json`:** run `node scripts/daily-medians.mjs`, which gives the server the stroke data to score with.
+- **After changing `chardata.json.gz`:** run `node scripts/daily-medians.mjs`, which gives the server the stroke data to mark with.
+- **After changing the handwriting model or `wasm/relaxed-kernels/`:** run `node scripts/build-rust-wasm.mjs`, which needs Rust with
+  the `wasm32-unknown-unknown` target. A test says when the server and the app no longer agree.
 
 To run it locally: `npm run build`, `npm run daily:local` once, then `npm run preview:cloudflare`.
 
@@ -111,7 +115,7 @@ To turn it on:
 
 ## On-device handwriting recognition in freehand mode
 
-Freehand mode (`relaxed` in the code) checks handwriting on your device using a **CNN + geometry hybrid** (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`): a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`, 3.81 MB gzipped, running 100% on CPU via an embedded 389-byte WebAssembly SIMD128 kernel with an automatic pure-JS fallback) paired with targeted stroke-geometry fitting and missing-stroke checks.
+Freehand mode (`relaxed` in the code) checks handwriting on your device using a **CNN + geometry hybrid** (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`): a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`, 3.81 MB gzipped, running 100% on CPU via WebAssembly SIMD built from the Rust crate in `wasm/relaxed-kernels/`, with an automatic pure-JS fallback) paired with targeted stroke-geometry fitting and missing-stroke checks.
 
 `src/lib/relaxedModel.ts` fetches and unpacks the model asynchronously after stroke data is ready and precaches it offline via `sw.js`. While the model is still loading, or if loading fails, the checker falls back transparently to the geometry-only matcher.
 
