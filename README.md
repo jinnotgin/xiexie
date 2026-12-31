@@ -14,7 +14,7 @@ Many Singaporeans study Chinese for ten years or more but rarely write it after 
   Sec 1 to Sec 4 cover the remaining characters in China's list of 3,500 everyday characters, grouped by frequency.
   Business includes words used at work.
 - **Practise writing each character.** The stroke checker allows small mistakes.
-  In relaxed mode, you can write strokes in any order or direction, including joined strokes.
+  In freehand mode, you can write strokes in any order or direction, including joined strokes.
   Your answer passes when the character is close enough.
 - **Review words over time.** Spaced repetition schedules words for review to help you remember them.
   Reviews come from every level you've practised, and come first in each round.
@@ -80,9 +80,9 @@ To turn it on:
 3. Register a web app, copy `.env.example` to `.env.local`, fill in its values and rebuild.
    These config values are public. Access to saved progress is controlled by the Firestore rules.
 
-## On-device handwriting recognition in relaxed mode
+## On-device handwriting recognition in freehand mode
 
-Relaxed mode checks handwriting on your device using a **CNN + geometry hybrid** (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`): a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`, 3.81 MB gzipped, running 100% on CPU via an embedded 389-byte WebAssembly SIMD128 kernel with an automatic pure-JS fallback) paired with targeted stroke-geometry fitting and missing-stroke checks.
+Freehand mode (`relaxed` in the code) checks handwriting on your device using a **CNN + geometry hybrid** (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`): a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`, 3.81 MB gzipped, running 100% on CPU via an embedded 389-byte WebAssembly SIMD128 kernel with an automatic pure-JS fallback) paired with targeted stroke-geometry fitting and missing-stroke checks.
 
 `src/lib/relaxedModel.ts` fetches and unpacks the model asynchronously after stroke data is ready and precaches it offline via `sw.js`. While the model is still loading, or if loading fails, the checker falls back transparently to the geometry-only matcher.
 
@@ -90,9 +90,9 @@ The CNN is a closed-set classifier covering only Xiexie's fixed 3,502-character 
 
 See [docs/relaxed-benchmark.md](docs/relaxed-benchmark.md) for the benchmark suites (`npm run bench`, `npm run bench:unfinished`, `npm run bench:overfit`) and results, and `scripts/train-relaxed-cnn.py` for training and export.
 
-## Google handwriting recognition in relaxed mode (optional, off by default)
+## Google handwriting recognition in freehand mode (optional, off by default)
 
-Relaxed mode checks handwriting on your device. You can also enable Google's handwriting recognizer to check
+Freehand mode checks handwriting on your device. You can also enable Google's handwriting recognizer to check
 completed handwriting that the local checker rejects. If Google recognises the expected character, the answer passes
 but does not receive full marks. If both checkers identify the same incorrect character, Momo tells you which character
 your handwriting resembles.
@@ -116,11 +116,11 @@ The conditions for sending handwriting are defined in `src/features/practice/lib
 | Primary levels | 欢乐伙伴 character lists from MOE's [Chinese Language teaching resources](https://www.moe.gov.sg/careers/become-teachers/pri-sec-jc-ci/chinese-language-teaching/useful-information-and-resources) | © Ministry of Education, Singapore; copies in `docs/sources/` for reference only |
 | Pronunciation checks | [Unicode Unihan database](https://www.unicode.org/charts/unihan.html) (`kMandarin`) | [Unicode License](https://www.unicode.org/license.txt) |
 | Stroke data | [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) by Shaunak Kishore, via [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) by David Chanin | [Arphic Public License](https://github.com/skishore/makemeahanzi/blob/master/APL/LICENSE) |
-| Relaxed-mode CNN weights (`src/data/relaxed-cnn.bin.gz`) | Trained via `scripts/train-relaxed-cnn.py` on [CASIA-OLHWDB 1.1](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) (`Pot1.1Train.zip`, C.-L. Liu et al., ICDAR 2011) and Make Me a Hanzi medians | [CASIA academic / non-commercial agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html) (check eligibility before commercial use) |
+| Freehand-mode CNN weights (`src/data/relaxed-cnn.bin.gz`) | Trained via `scripts/train-relaxed-cnn.py` on [CASIA-OLHWDB 1.1](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) (`Pot1.1Train.zip`, C.-L. Liu et al., ICDAR 2011) and Make Me a Hanzi medians | [CASIA academic / non-commercial agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html) (check eligibility before commercial use) |
 | Stroke drawing and checking | [Hanzi Writer](https://hanziwriter.org) 3.7.3 by David Chanin, patched in `src/vendor/` | MIT |
 | App framework | [Vue](https://vuejs.org), [Pinia](https://pinia.vuejs.org), [Vue Router](https://router.vuejs.org), [Vite](https://vite.dev) | MIT |
 | Optional sign-in and sync | [Firebase](https://firebase.google.com) JavaScript SDK | Apache 2.0 |
-| Optional second opinion in relaxed mode | Google's handwriting recognizer, from Google Translate and Input Tools (unofficial, undocumented endpoint; nothing bundled) | Google's service, no published terms for this use |
+| Optional second opinion in freehand mode | Google's handwriting recognizer, from Google Translate and Input Tools (unofficial, undocumented endpoint; nothing bundled) | Google's service, no published terms for this use |
 
 The MOE lists are the 2015 edition for P1 to P6 ([Chinese](https://www.moe.gov.sg/media/files/primary/f607087e-d909-4581-82ac-9c3867c617ee.pdf), [Higher Chinese](https://www.moe.gov.sg/media/files/primary/e055a4ab-c7f4-42b2-96a1-e2b96a370477.pdf)),
 which the app currently follows. The repo also includes 欢乐伙伴 2.0 lists for P1 and P2 ([Chinese](https://www.moe.gov.sg/api/media/6c0f68ed-a8bf-471c-9f32-b5ea75831910/2024-Character-List-Primary-One-to-Two-Chinese.pdf), [Higher Chinese](https://www.moe.gov.sg/api/media/394e06b1-f4f3-4e90-adb4-a33efd9e1c5e/2024-Character-List-Primary-One-to-Two-Higher-Chinese.pdf)).

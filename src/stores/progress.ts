@@ -61,10 +61,12 @@ export const useProgressStore = defineStore("progress", () => {
   /** (Re)reads everything from IndexedDB, e.g. after another tab signed in or out. */
   async function load() {
     const recs = await Store.allProgress();
-    const saved = (await Store.getMeta()) || {};
+    const saved = await Store.getMeta();
     progress.clear();
     recs.forEach(p => progress.set(p.id, p));
-    replaceMeta(saved);
+    // Freehand is only the default for someone new: whoever has practised keeps the mode they had, even if it was
+    // never saved, which meant stroke by stroke.
+    replaceMeta({ ...saved, relaxed: progress.size || saved?.warmedUp ? !!saved?.relaxed : true });
     delete (meta as Partial<Meta> & { id?: string }).id;
     delete (meta as Partial<Meta> & { tracing?: boolean }).tracing; // retired setting
     delete (meta as Partial<Meta> & { xp?: number }).xp;            // retired XP counter

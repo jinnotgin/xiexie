@@ -261,7 +261,7 @@ async function signOut() {
           <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />
         </button>
         <button id="open-mode" aria-haspopup="dialog" @click="sheet = 'mode'">
-          <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Relaxed" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
+          <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Freehand" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
         </button>
       </div>
       <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
