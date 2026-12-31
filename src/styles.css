@@ -531,16 +531,27 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .gliding::view-transition-new(result):only-child{animation:card-up .6s .1s cubic-bezier(.2,.9,.3,1) both}
 .no-glide :is(#home,#report){animation:appear .45s}
 .no-glide :is(#report .card,#daily-result){animation:card-up .6s cubic-bezier(.2,.9,.3,1) both}
+/* The card has just been watched filling up: it doesn't do it again on home. */
+#daily-result.still *{animation:none}
 /* The result's own screen. */
 #report{--accent:var(--daily)}
 #report .card{text-align:center;width:100%;max-width:460px;margin:0;font-weight:600}
-#report h1{margin-bottom:8px;font-size:clamp(3rem,15vw,4.4rem);line-height:1;letter-spacing:-.03em;outline:none;animation:pop .5s .45s cubic-bezier(.3,1.5,.5,1) backwards}
+#report h1{margin-bottom:8px;font-size:clamp(3rem,15vw,4.4rem);line-height:1;letter-spacing:-.03em;outline:none;animation:land .45s 2.3s cubic-bezier(.3,0,.3,1) backwards}
 #report .beyond h1{font-size:clamp(2.4rem,11vw,3.4rem)}
 #report h1 small{display:block;margin-bottom:6px;color:var(--soft);font-size:1.15rem;line-height:1.2;letter-spacing:0}
 #report .card > p span{white-space:nowrap}
-#report .track i{animation-delay:.8s}
-#report .ladder em{animation-delay:1.4s}
-#report .scores li{animation:pop .35s calc(1.5s + var(--i)*.09s) backwards}
+/* The words come first, then the bar runs, and the level lands last (LANDS_MS in DailyReport.vue). */
+#report .scores li{animation:pop .35s calc(.3s + var(--i)*.2s) backwards}
+#report .track i{animation-delay:1.55s}
+#report .ladder em{animation-delay:2.15s}
+#report .ladder .here{animation:unmarked .2s 2.2s backwards}
+#report .burst b{animation-delay:2.2s}
+#report .burst u{animation-delay:2.4s}
+#report .card.beyond{animation:plain .4s 2.3s backwards}
+#report .card > p,#report .aside span{animation:appear .3s 2.55s backwards}
+@keyframes unmarked{from{color:var(--soft);font-weight:400}}
+@keyframes land{0%{opacity:0;transform:scale(1.7)}60%{opacity:1;transform:scale(.96)}100%{transform:none}}
+@keyframes plain{from{background:var(--raised);box-shadow:0 2px 10px var(--hair)}}
 #report .scores{margin-bottom:4px}
 @keyframes card-up{from{opacity:0;transform:translateY(60px)}}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}

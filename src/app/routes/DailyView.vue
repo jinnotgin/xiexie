@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isFar, isRight, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
+import { COUNT, isFar, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
 import { closeness } from "../../features/practice/lib/closeness";
 import type { CharMedians } from "../../features/practice/lib/relaxed";
 import { relaxedChecker } from "../../features/practice/lib/checker";
@@ -194,10 +194,7 @@ async function finish() {
   if (sent !== "ok") { phase.value = sent; return; }
   const r = daily.saved.result!;
   track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null });
-  later(async () => {
-    await glide(async () => { phase.value = "result"; await nextTick(); });
-    if (timers.alive() && r.words.every(isRight)) burst = confetti();
-  }, Math.max(0, ADDING_MS - (performance.now() - shown)));
+  later(() => glide(async () => { phase.value = "result"; await nextTick(); }), Math.max(0, ADDING_MS - (performance.now() - shown)));
 }
 const home = () => router.replace({ name: "home" });
 /** From the result, its card shrinks into its place on home. */

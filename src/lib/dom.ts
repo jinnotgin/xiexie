@@ -11,8 +11,11 @@ export async function glide(change: () => Promise<unknown>) {
   const marks = document.documentElement.classList;
   marks.add("gliding");
   try {
-    if (document.startViewTransition) await document.startViewTransition(async () => { await change(); }).finished;
-    else { marks.add("no-glide"); await change(); await new Promise(res => setTimeout(res, 700)); }
+    if (document.startViewTransition) {
+      const move = document.startViewTransition(async () => { await change(); });
+      move.ready.catch(() => { /* turning the phone cancels the movement, not the change */ });
+      await move.finished;
+    } else { marks.add("no-glide"); await change(); await new Promise(res => setTimeout(res, 700)); }
   } finally { marks.remove("gliding", "no-glide"); }
 }
 
