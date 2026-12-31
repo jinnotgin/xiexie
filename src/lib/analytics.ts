@@ -75,6 +75,10 @@ export interface Events {
   practice_word_skipped: Record<string, never>;
   library_word_opened: { level: string; word_status: string; opened_from_search: boolean };
   progress_reset: { reset_scope: "account" | "device" };
+  /** Momo offered the home screen, and the kind of round that led to it. */
+  install_offer_shown: { platform: "ios" | "prompt"; after: "daily" | "practice" };
+  /** The iPhone steps were opened, from Momo's offer or the progress sheet. */
+  install_steps_opened: { from: "offer" | "menu" };
   /** "Not now" to Momo's offer to go on the home screen. */
   install_banner_dismissed: { platform: "ios" | "prompt" };
   install_prompt_answered: { outcome: "accepted" | "dismissed" };

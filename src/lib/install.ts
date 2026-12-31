@@ -20,7 +20,7 @@ export const isSafari = (agent: string) => /Safari/.test(agent) && !/CriOS|FxiOS
 /** Where the steps for Safari apply. */
 export const inSafari = isSafari(ua);
 
-/** How often someone has said "not now" to Momo's offer on this device, and when they last did. */
+/** How often Momo has offered the home screen on this device, and when the last answer (or, without one, the offer) was. */
 export interface Asked { times: number; at: number }
 const MAX_ASKS = 3;
 const ASK_AGAIN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -46,17 +46,26 @@ function save(a: Asked) {
   try { localStorage.setItem(ASKED, JSON.stringify(a)); }
   catch { /* storage is blocked: Momo may just ask again another time */ }
 }
-/** Leaves it for a week, and for good after the third time. */
-const snooze = () => save({ times: asked().times + 1, at: Date.now() });
 const neverAgain = () => save({ times: MAX_ASKS, at: Date.now() });
 
-/** Whether Momo should offer the home screen now: after a finished round, unless it was turned down lately. */
-export const askDue = () => forced || (install.roundDone && !standalone() && (!isIOS || inSafari) && mayAsk(asked()));
-/** "Not now", or the steps were opened: a page can't tell whether they were followed, so either way leave it a while. */
-export function askAnswered(answer: "later" | "steps") {
-  if (answer === "later") track("install_banner_dismissed", { platform: install.mode === "prompt" ? "prompt" : "ios" });
-  snooze();
+/** A practice round or a daily was finished: either one earns the offer, which Momo makes back at home. */
+export function roundFinished(kind: "daily" | "practice") {
+  install.roundDone = true;
+  install.after = kind;
 }
+/** Whether Momo should offer the home screen now: after a finished round, unless he did lately. */
+export const askDue = () => forced || (install.roundDone && !standalone() && (!isIOS || inSafari) && mayAsk(asked()));
+const platform = () => install.mode === "prompt" ? "prompt" : "ios";
+/**
+ * The offer is on screen. That alone uses it up, whatever the answer: it's left for a week, and for good after the
+ * third time. So practice and the daily share one offer, and ignoring it after one doesn't bring it back after the other.
+ */
+export function askShown() {
+  install.roundDone = false;
+  save({ times: asked().times + 1, at: Date.now() });
+  track("install_offer_shown", { platform: platform(), after: install.after });
+}
+export const askDeclined = () => track("install_banner_dismissed", { platform: platform() });
 
 let deferred: InstallPromptEvent | null = null;
 
@@ -65,6 +74,8 @@ export const install = reactive({
   mode: null as "prompt" | "ios" | null,
   /** A round was finished since Momo last asked. */
   roundDone: false,
+  /** What that round was. */
+  after: "practice" as "daily" | "practice",
 });
 
 export function setupInstall() {
@@ -92,8 +103,8 @@ export async function promptInstall() {
   await ev.prompt();
   const { outcome } = await ev.userChoice;
   track("install_prompt_answered", { outcome });
-  // "Not now" in the browser's own dialog is an answer too.
-  if (outcome === "accepted") neverAgain(); else snooze();
+  // "Not now" in the browser's own dialog starts the week again.
+  if (outcome === "accepted") neverAgain(); else save({ ...asked(), at: Date.now() });
   // A used prompt can't be shown again; Chrome fires a fresh beforeinstallprompt if it allows another.
   install.mode = null;
 }

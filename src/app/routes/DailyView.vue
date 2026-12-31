@@ -15,6 +15,7 @@ import { charData } from "../../lib/chardata";
 import { confetti, glide, reduceMotion } from "../../lib/dom";
 import { LINES, pick } from "../../lib/momo";
 import { speak, speechOk } from "../../lib/speech";
+import { roundFinished } from "../../lib/install";
 import { track } from "../../lib/analytics";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
@@ -192,6 +193,7 @@ async function finish() {
   const sent = await daily.send();
   if (!timers.alive()) return;
   if (sent !== "ok") { phase.value = sent; return; }
+  if (written) roundFinished("daily");
   const r = daily.saved.result!;
   track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null });
   later(() => glide(async () => { phase.value = "result"; await nextTick(); }), Math.max(0, ADDING_MS - (performance.now() - shown)));

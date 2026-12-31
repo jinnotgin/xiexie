@@ -9,7 +9,7 @@ import { PARTS, grownSince, nextPart, partsFor } from "../../lib/world";
 import Landscape from "../../components/Landscape.vue";
 import Momo from "../../components/Momo.vue";
 import Icon from "../../components/Icon.vue";
-import { install } from "../../lib/install";
+import { roundFinished } from "../../lib/install";
 import { useProgressStore } from "../../stores/progress";
 import { useSessionStore } from "../../features/practice/stores/session";
 import { useStartSession } from "../../features/practice/composables/useStartSession";
@@ -68,7 +68,7 @@ const news = computed(() => {
 });
 
 // A real round played to the end is what earns the offer to go on the home screen. Momo makes it back at home.
-if (session.counts && complete.value && session.results.some(r => r && !r.skipped)) install.roundDone = true;
+if (session.counts && complete.value && session.results.some(r => r && !r.skipped)) roundFinished("practice");
 
 const line = pick(allPerfect.value ? LINES.roundPerfect : perfect.value >= list.value.length / 2 ? LINES.roundGood : LINES.roundHard);
 

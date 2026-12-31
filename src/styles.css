@@ -692,6 +692,8 @@ b.past.roll-enter-from{transform:translateY(190%)}
 /* With tabs as well, the smallest phones have room for Practice only if it's packed closer. */
 @media (max-height:620px) and (min-height:501px){
   #home.tabbed,#home.tabbed.daily-side,#home.tabbed:has(.tricky){--horizon:300px}
+  /* Momo's offer is taller than his lines, and would cover the tabs. */
+  #home.tabbed:has(.offer),#home.tabbed.daily-side:has(.offer){--horizon:328px}
   #home.tabbed .deck{padding-top:calc(var(--horizon) - 84px)}
   .tabbed .setup .more{display:none}
 }
