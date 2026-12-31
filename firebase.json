@@ -10,6 +10,7 @@
     "ignore": [
       "firebase.json",
       "_headers",
+      "_redirects",
       "assets/404.html",
       "**/.*",
       "**/node_modules/**"
@@ -20,7 +21,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "public, max-age=31536000, immutable"
+            "value": "public, max-age=60"
           }
         ]
       },
@@ -45,7 +46,7 @@
     ],
     "rewrites": [
       {
-        "source": "**",
+        "regex": "^/(practice|summary|daily|library)/?$",
         "destination": "/index.html"
       }
     ]

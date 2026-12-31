@@ -40,6 +40,15 @@ requests simple (plain text, no custom headers): the server doesn't answer the p
 If the daily can't be reached, home opens on Practice and the Daily tab offers to try again. If the server has no
 words, the Daily tab is hidden.
 
+## Pages and 404s
+
+Both hosts send `index.html` for the app's own pages only. Anything else gets `public/404.html` with a 404: one file that
+needs nothing from the app. A new page goes in `src/app/router.ts`, `firebase.json` and `public/_redirects`; a test checks
+that the three agree.
+
+A missing file in `/assets/` must never be answered with `index.html`, or be kept by the browser for long: for a moment after a
+deploy, some servers have the new page but not yet its files.
+
 ## Settings
 
 | What | Where |

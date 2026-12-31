@@ -1,0 +1,10 @@
+# Cloudflare Pages only; firebase.json holds the same list for Firebase Hosting.
+# The app's own pages all get index.html ("/"). Anything else gets 404.html.
+/practice / 200
+/practice/ / 200
+/summary / 200
+/summary/ / 200
+/daily / 200
+/daily/ / 200
+/library / 200
+/library/ / 200

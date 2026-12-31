@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- What both hosts send, with a 404, for an address that isn't one of the app's pages. It needs none of the app's files,
+     as those may be what's missing. The lake, Momo and the colours are copies of home's (Landscape.vue, styles.css). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Page not found · 写写 Xiě Xiě</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f5f3ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15163a" media="(prefers-color-scheme: dark)">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Gabarito:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#25253f;--soft:#58566c;--accent:#1f6f6a;--on-accent:#fff;--raised:#fffdf8;--sky:#f5f3ea;--sky-low:#fbe9cc;--water:#e8ece2;--water-on:#cfe6dc;--peaks:#a7b7d1;--hills:#7db5a2;--near:#2f8580;--momo:#25253f;--momo-rim:#25253f;--hull:#c07f48;--mist:#fdfcf6;--thick:.9;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--ink:#f7efdf;--soft:#aeadd2;--accent:#7fdcc4;--on-accent:#0d2b2a;--raised:#373a80;--sky:#15163a;--sky-low:#3d4490;--water:#111231;--water-on:#1b2a5c;--peaks:#5b64b0;--hills:#3f6c9e;--near:#1f4a70;--momo:#0b0c24;--momo-rim:#a9a8e6;--hull:#c98f45;--mist:#8d92d6;--thick:.38}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--water);color:var(--ink);font:500 1.0625rem/1.5 Figtree,system-ui,-apple-system,sans-serif}
+main{--horizon:54vh;--boat:50%;position:relative;min-height:100vh;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:calc(var(--horizon) + 64px) 24px calc(env(safe-area-inset-bottom,0px) + 24px);background:linear-gradient(color-mix(in srgb,var(--water-on) 48%,var(--water)),var(--water) 70%) 0 var(--horizon) no-repeat;text-align:center}
+@supports (height:1svh){main{--horizon:54svh;min-height:100svh}}
+/* Sized by height only, so the hills sit in the same place at any width. */
+.sky{position:absolute;inset:0 0 auto;height:var(--horizon);background:linear-gradient(var(--sky) 20%,color-mix(in srgb,var(--sky-low) 42%,var(--sky)))}
+.sky svg{position:absolute;top:0;left:50%;width:calc(var(--horizon)*2);height:100%;overflow:visible;translate:-50% 0}
+.peaks{stop-color:color-mix(in srgb,var(--peaks) 46%,var(--sky))}
+.hills{stop-color:color-mix(in srgb,var(--hills) 46%,var(--sky))}
+.near{stop-color:color-mix(in srgb,var(--near) 50%,var(--sky))}
+.mist{fill:var(--mist);opacity:var(--thick)}
+.ripples{position:absolute;top:var(--horizon);left:var(--boat);width:880px;height:220px;translate:-50% 0;fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;opacity:.1}
+.boat{position:absolute;top:calc(var(--horizon) - 68px);left:var(--boat);width:124px;translate:-50% 0;display:grid;justify-items:center}
+.boat svg{width:78px;height:78px;overflow:visible;margin-bottom:-17px}
+.boat i{position:relative;width:124px;height:30px;border-radius:8px 8px 62px 62px/6px 6px 30px 30px;background:var(--hull)}
+.boat i::after{content:"";position:absolute;left:8%;right:8%;bottom:-9px;height:5px;border-radius:50%;background:var(--ink);opacity:.12}
+.boat p{position:absolute;bottom:calc(100% + 10px);width:max-content;margin:0;padding:9px 18px;border-radius:18px;background:var(--raised);font-weight:600;line-height:1.35}
+.boat p::after{content:"";position:absolute;left:50%;bottom:-6px;width:14px;height:14px;margin-left:-7px;border-radius:0 0 4px;background:inherit;rotate:45deg}
+.words{position:relative;margin:auto 0}
+h1{margin:0;font:700 2rem/1.15 Gabarito,Figtree,sans-serif}
+.words p{margin:6px 0 0;color:var(--soft)}
+a{position:relative;display:flex;flex:none;align-items:center;justify-content:center;width:100%;max-width:420px;min-height:62px;margin-top:20px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:700 1.35rem/1 Gabarito,Figtree,sans-serif;text-decoration:none}
+a:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+/* A phone on its side: the boat on the left, the words beside it. */
+@media (orientation:landscape) and (max-height:560px){
+  main{--boat:25%;--horizon:46vh;padding:calc(var(--horizon) + 12px) calc(env(safe-area-inset-right,0px) + 24px) calc(env(safe-area-inset-bottom,0px) + 16px) 50%}
+  .words{margin:auto 0 0}
+  h1{font-size:1.7rem}
+  .words p{margin-top:2px}
+  a{min-height:52px;margin:12px 0 auto;font-size:1.15rem}
+}
+</style>
+</head>
+<body>
+<main>
+<div class="sky" aria-hidden="true"><svg viewBox="0 0 1200 600">
+<defs><linearGradient id="peaks" x1="0" y1="0" x2="0" y2="1"><stop class="peaks"/><stop offset="1" class="peaks" stop-opacity="0.12"/></linearGradient><linearGradient id="hills" x1="0" y1="0" x2="0" y2="1"><stop class="hills"/><stop offset="1" class="hills" stop-opacity="0.12"/></linearGradient><linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop class="near"/><stop offset="1" class="near" stop-opacity="0.8"/></linearGradient><filter id="blur" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="17"/></filter></defs>
+<path fill="url(#peaks)" d="M-2600 600V470C-2530 470 -2450 330 -2380 322 -2310 316 -2270 430 -2200 412 -2130 394 -2100 292 -2030 284 -1970 278 -1940 372 -1870 388 -1800 402 -1760 330 -1690 320 -1610 310 -1570 410 -1500 416 -1440 420 -1390 350 -1320 350 -1250 350 -1200 420 -1140 416 -1070 410 -1030 310 -950 320 -880 330 -840 402 -770 388 -700 372 -670 278 -610 284 -540 292 -510 394 -440 412 -370 430 -330 316 -260 322 -190 330 -110 470 -40 470 30 470 110 330 180 322 250 316 290 430 360 412 430 394 460 292 530 284 590 278 620 372 690 388 760 402 800 330 870 320 950 310 990 410 1060 416 1120 420 1170 350 1240 350 1310 350 1360 420 1420 416 1490 410 1530 310 1610 320 1680 330 1720 402 1790 388 1860 372 1890 278 1950 284 2020 292 2050 394 2120 412 2190 430 2230 316 2300 322 2370 330 2450 470 2520 470 2590 470 2670 330 2740 322 2810 316 2850 430 2920 412 2990 394 3020 292 3090 284 3150 278 3180 372 3250 388 3320 402 3360 330 3430 320 3510 310 3550 410 3620 416 3680 420 3730 350 3800 350V600Z"/>
+<path fill="url(#hills)" d="M-2600 600V500C-2510 500 -2410 440 -2310 470 -2220 496 -2160 506 -2090 456 -2040 420 -1990 430 -1940 468 -1870 516 -1800 496 -1730 456 -1660 420 -1600 440 -1530 478 -1460 512 -1400 470 -1320 470 -1240 470 -1180 512 -1110 478 -1040 440 -980 420 -910 456 -840 496 -770 516 -700 468 -650 430 -600 420 -550 456 -480 506 -420 496 -330 470 -230 440 -130 500 -40 500 50 500 150 440 250 470 340 496 400 506 470 456 520 420 570 430 620 468 690 516 760 496 830 456 900 420 960 440 1030 478 1100 512 1160 470 1240 470 1320 470 1380 512 1450 478 1520 440 1580 420 1650 456 1720 496 1790 516 1860 468 1910 430 1960 420 2010 456 2080 506 2140 496 2230 470 2330 440 2430 500 2520 500 2610 500 2710 440 2810 470 2900 496 2960 506 3030 456 3080 420 3130 430 3180 468 3250 516 3320 496 3390 456 3460 420 3520 440 3590 478 3660 512 3720 470 3800 470V600Z"/>
+<path fill="url(#near)" d="M-2600 600V562C-2500 562 -2360 544 -2240 570 -2140 588 -2060 574 -1970 578 -1860 582 -1800 540 -1700 530 -1600 522 -1460 552 -1320 552 -1180 552 -1040 522 -940 530 -840 540 -780 582 -670 578 -580 574 -500 588 -400 570 -280 544 -140 562 -40 562 60 562 200 544 320 570 420 588 500 574 590 578 700 582 760 540 860 530 960 522 1100 552 1240 552 1380 552 1520 522 1620 530 1720 540 1780 582 1890 578 1980 574 2060 588 2160 570 2280 544 2420 562 2520 562 2620 562 2760 544 2880 570 2980 588 3060 574 3150 578 3260 582 3320 540 3420 530 3520 522 3660 552 3800 552V600Z"/>
+<path class="mist" filter="url(#blur)" d="M-900 410h700a20 20 0 0 1 0 40h-700a20 20 0 0 1 0-40ZM130 372h530a20 20 0 0 1 0 40h-530a20 20 0 0 1 0-40ZM560 430h560a20 20 0 0 1 0 40h-560a20 20 0 0 1 0-40ZM190 525h390a20 20 0 0 1 0 40h-390a20 20 0 0 1 0-40ZM1000 500h800a20 20 0 0 1 0 40h-800a20 20 0 0 1 0-40ZM-500 520h500a20 20 0 0 1 0 40h-500a20 20 0 0 1 0-40ZM1350 390h800a20 20 0 0 1 0 40h-800a20 20 0 0 1 0-40Z"/>
+</svg></div>
+<svg class="ripples" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMin meet" aria-hidden="true"><path d="M352 34h70M790 26h86M470 74h52M716 84h72M330 112h48M836 120h60"/></svg>
+<div class="boat"><p>Eh… where are we?</p><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 3C60 23 86 42 86 66A36 33 0 0 1 14 66C14 42 40 23 50 3Z" fill="var(--momo)" stroke="var(--momo-rim)" stroke-width="3" stroke-linejoin="round"/><g class="eye"><ellipse cx="38" cy="54" rx="8" ry="9.5" fill="#fff"/><circle cx="40" cy="56" r="4.6" fill="#17162b"/><circle cx="38.6" cy="53.6" r="1.7" fill="#fff"/></g><g class="eye"><ellipse cx="62" cy="54" rx="8" ry="9.5" fill="#fff"/><circle cx="64" cy="56" r="4.6" fill="#17162b"/><circle cx="62.6" cy="53.6" r="1.7" fill="#fff"/></g><ellipse cx="27" cy="67" rx="5.5" ry="3.4" fill="#ff7d6e"/><ellipse cx="73" cy="67" rx="5.5" ry="3.4" fill="#ff7d6e"/><path d="M42 71Q50 65 58 70" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg><i></i></div>
+<div class="words"><h1>Page not found</h1><p>This one drifted off somewhere.</p></div>
+<a href="/">Back home</a>
+</main>
+</body>
+</html>
