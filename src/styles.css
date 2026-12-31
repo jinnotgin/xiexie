@@ -187,7 +187,8 @@ a{color:inherit;text-underline-offset:3px}
 .blackboard::after{content:"";position:absolute;right:18px;bottom:0;width:34px;height:6px;border-radius:3px 3px 0 0;background:#fffdf4}
 .blackboard > div{display:flex;justify-content:space-between;font-size:1.1rem;opacity:.8}
 .blackboard h2{margin:20px 0 24px;font-size:3.3rem;line-height:1.05}
-#daily-offline h2{margin:0 0 2px;font:700 1.25rem/1.2 Gabarito,Figtree,sans-serif}
+#daily-offline{text-align:center}
+#daily-offline h2{margin:4px 0 4px;font:700 1.25rem/1.2 Gabarito,Figtree,sans-serif}
 #daily-offline .note{text-wrap:balance}
 #daily-offline .btn{margin-top:14px}
 .ends{margin-top:10px;color:var(--soft);font-size:.9rem;text-align:center}

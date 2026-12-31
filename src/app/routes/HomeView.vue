@@ -318,7 +318,7 @@ async function signOut() {
         <section v-if="daily.status !== 'ready'" class="card" id="daily-offline">
           <div role="status">
             <p v-if="daily.status === 'loading'" class="note">Getting today's five…</p>
-            <template v-else><h2>{{ daily.unplugged ? "You're offline" : "Couldn't get today's five" }}</h2><p class="note">{{ daily.unplugged ? "Today's five needs a connection. Practice still works." : "Practice still works in the meantime." }}</p></template>
+            <template v-else><h2>{{ daily.unplugged ? "You're offline" : "Couldn't get today's five" }}</h2><p class="note">{{ daily.unplugged ? "Practice still works without a connection." : "Practice still works in the meantime." }}</p></template>
           </div>
           <button v-if="daily.status === 'offline'" class="btn primary big" @click="daily.reload()">Try again</button>
         </section>
