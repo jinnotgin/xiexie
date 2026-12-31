@@ -315,11 +315,17 @@ async function signOut() {
     <div :class="['deck', { 'daily-deck': tab === 'daily' }]">
       <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
       <template v-if="tab === 'daily'">
-        <p v-if="daily.status !== 'ready'" class="card note" id="daily-offline">{{ daily.status === "loading" ? "Getting today's five…" : "Today's five needs a connection." }}</p>
+        <section v-if="daily.status !== 'ready'" class="card" id="daily-offline">
+          <div role="status">
+            <p v-if="daily.status === 'loading'" class="note">Getting today's 听写…</p>
+            <template v-else><h2>{{ daily.unplugged ? "You're offline" : "Couldn't get today's 听写" }}</h2><p class="note">{{ daily.unplugged ? "Practice still works without a connection." : "Practice still works in the meantime." }}</p></template>
+          </div>
+          <button v-if="daily.status === 'offline'" class="btn primary big" @click="daily.reload()">Try again</button>
+        </section>
         <DailyResult v-else-if="daily.done" :ends-in="endsIn" />
         <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
           <DailyBoard />
-          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? `Carry on, ${Math.min(COUNT, daily.saved.attempts.length)} of ${COUNT} done` : "Start today's test" }}</button>
+          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "See my result" : daily.saved.attempts.length ? `Carry on, ${Math.min(COUNT, daily.saved.attempts.length)} of ${COUNT} done` : "Start today's test" }}</button>
           <p class="ends">New words in {{ endsIn }}</p>
         </section>
         <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />
@@ -348,7 +354,7 @@ async function signOut() {
 
       <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
         <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
-        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> Today's five is always freehand, so scores are fair.</template></p>
+        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> The daily 听写 is always freehand, so scores are fair.</template></p>
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">
