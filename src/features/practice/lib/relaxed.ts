@@ -26,7 +26,10 @@
       strokes looks unwritten (so it waits for the last stroke).
    ========================================================= */
 
-import { predictRelaxedCnn, type RelaxedModel } from "../../../lib/relaxedCnn.ts";
+import {
+  predictRelaxedCnn, predictRelaxedCnnBatch2,
+  type CnnPrediction, type RelaxedModel,
+} from "../../../lib/relaxedCnn.ts";
 
 /** Points as [x, y]. Ink is in screen space (y down); medians are Make Me a Hanzi space (y up). */
 export type Pt = [number, number];
@@ -96,7 +99,10 @@ interface DirMap { d8: Float32Array; d4: Float32Array }
 /** Everything the fits need to know about a set of normalised strokes. */
 interface Shape { strokes: Pt[][]; samples: Sampled[]; path: Path; dirs: DirMap; cloud: Cloud }
 
-const dist = (p: Pt, q: Pt) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+const dist = (p: Pt, q: Pt) => {
+  const dx = q[0] - p[0], dy = q[1] - p[1];
+  return Math.sqrt(dx * dx + dy * dy);
+};
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 function dot(a: Float32Array, b: Float32Array): number {
@@ -115,117 +121,219 @@ const MIN_SPREAD = 0.25; // a flat character (一) keeps at least this share of 
  * evened out, across the whole character and between its halves.
  */
 function normalize(strokes: Pt[][], flipY: boolean): Pt[][] {
-  const pts = flipY ? strokes.map(s => s.map(([x, y]): Pt => [x, -y])) : strokes;
+  const nSt = strokes.length;
+  const pts: Pt[][] = new Array(nSt);
   let total = 0, cx = 0, cy = 0;
-  for (const s of pts) {
-    if (s.length === 1) { total += 1e-3; cx += s[0][0] * 1e-3; cy += s[0][1] * 1e-3; }
-    for (let i = 1; i < s.length; i++) {
-      const len = dist(s[i - 1], s[i]);
-      total += len;
-      cx += (s[i][0] + s[i - 1][0]) / 2 * len;
-      cy += (s[i][1] + s[i - 1][1]) / 2 * len;
+  for (let si = 0; si < nSt; si++) {
+    const st = strokes[si], m = st.length;
+    const out: Pt[] = new Array(m);
+    for (let i = 0; i < m; i++) {
+      const x = st[i][0], y = flipY ? -st[i][1] : st[i][1];
+      out[i] = [x, y];
+      if (i > 0) {
+        const px = out[i - 1][0], py = out[i - 1][1];
+        const dx = x - px, dy = y - py;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        total += len;
+        cx += 0.5 * (x + px) * len;
+        cy += 0.5 * (y + py) * len;
+      }
     }
+    if (m === 1) {
+      total += 1e-3;
+      cx += out[0][0] * 1e-3;
+      cy += out[0][1] * 1e-3;
+    }
+    pts[si] = out;
   }
   if (!total) return pts.map(s => s.map((): Pt => [0, 0]));
   cx /= total; cy /= total;
-  /** Spread along one axis, and the factors that scale each side of the centre. */
-  const spread = (axis: 0 | 1, c: number) => {
-    const sq = [0, 0], w = [0, 0];
-    for (const s of pts) for (let i = 1; i < s.length; i++) {
-      const p = s[i - 1][axis] - c, q = s[i][axis] - c, len = dist(s[i - 1], s[i]), side = p + q < 0 ? 0 : 1;
-      sq[side] += len * (p * p + p * q + q * q) / 3;
-      w[side] += len;
+  let sqx0 = 0, sqx1 = 0, wx0 = 0, wx1 = 0;
+  let sqy0 = 0, sqy1 = 0, wy0 = 0, wy1 = 0;
+  for (let si = 0; si < nSt; si++) {
+    const s = pts[si];
+    for (let i = 1; i < s.length; i++) {
+      const x0 = s[i - 1][0], y0 = s[i - 1][1], x1 = s[i][0], y1 = s[i][1];
+      const dx = x1 - x0, dy = y1 - y0;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      const px = x0 - cx, qx = x1 - cx;
+      const vx = len * (px * px + px * qx + qx * qx) * (1 / 3);
+      if (px + qx < 0) { sqx0 += vx; wx0 += len; } else { sqx1 += vx; wx1 += len; }
+      const py = y0 - cy, qy = y1 - cy;
+      const vy = len * (py * py + py * qy + qy * qy) * (1 / 3);
+      if (py + qy < 0) { sqy0 += vy; wy0 += len; } else { sqy1 += vy; wy1 += len; }
     }
-    const all = Math.sqrt((sq[0] + sq[1]) / total);
-    const sides = sq.map((v, k) => Math.pow(clamp(all / ((w[k] > 1e-6 && Math.sqrt(v / w[k])) || all || 1), 0.65, 1.55), HALVES));
-    return { all, sides };
-  };
-  const X = spread(0, cx), Y = spread(1, cy);
-  const size = Math.sqrt((X.all ** 2 + Y.all ** 2) / 2) || 1;
-  // sqrt(12): an even spread of ink then fills about a unit box.
-  const scale = (all: number) => 1 / (Math.sqrt(12) * Math.pow(Math.max(all, MIN_SPREAD * size), ASPECT) * Math.pow(size, 1 - ASPECT));
-  const kx = scale(X.all), ky = scale(Y.all);
-  return pts.map(s => s.map(([x, y]): Pt => [
-    (x - cx) * kx * X.sides[x < cx ? 0 : 1],
-    (y - cy) * ky * Y.sides[y < cy ? 0 : 1],
-  ]));
+  }
+  const xAll = Math.sqrt((sqx0 + sqx1) / total);
+  const yAll = Math.sqrt((sqy0 + sqy1) / total);
+  const sideScale = (all: number, v: number, w: number) =>
+    Math.pow(clamp(all / ((w > 1e-6 && Math.sqrt(v / w)) || all || 1), 0.65, 1.55), HALVES);
+  const xs0 = sideScale(xAll, sqx0, wx0), xs1 = sideScale(xAll, sqx1, wx1);
+  const ys0 = sideScale(yAll, sqy0, wy0), ys1 = sideScale(yAll, sqy1, wy1);
+  const size = Math.sqrt((xAll * xAll + yAll * yAll) * 0.5) || 1;
+  const invSqrt12 = 1 / Math.sqrt(12);
+  const scale = (all: number) => invSqrt12 / (Math.pow(Math.max(all, MIN_SPREAD * size), ASPECT) * Math.pow(size, 1 - ASPECT));
+  const kx = scale(xAll), ky = scale(yAll);
+  const kx0 = kx * xs0, kx1 = kx * xs1, ky0 = ky * ys0, ky1 = ky * ys1;
+  for (let si = 0; si < nSt; si++) {
+    const s = pts[si];
+    for (let i = 0; i < s.length; i++) {
+      const p = s[i], x = p[0], y = p[1];
+      p[0] = (x - cx) * (x < cx ? kx0 : kx1);
+      p[1] = (y - cy) * (y < cy ? ky0 : ky1);
+    }
+  }
+  return pts;
+}
+
+// Reusable flat segment scratch buffers for toPath and inkCloud (eliminates per-segment objects).
+let segCap = 512;
+let segX0 = new Float64Array(segCap), segY0 = new Float64Array(segCap);
+let segX1 = new Float64Array(segCap), segY1 = new Float64Array(segCap);
+let segFrom = new Float64Array(segCap), segTo = new Float64Array(segCap);
+let segS = new Int16Array(segCap);
+function ensureSegs(need: number): void {
+  if (need <= segCap) return;
+  let cap = segCap;
+  while (cap < need) cap *= 2;
+  const growF = (a: Float64Array) => { const b = new Float64Array(cap); b.set(a); return b; };
+  segX0 = growF(segX0); segY0 = growF(segY0); segX1 = growF(segX1); segY1 = growF(segY1);
+  segFrom = growF(segFrom); segTo = growF(segTo);
+  const ns = new Int16Array(cap); ns.set(segS); segS = ns;
+  segCap = cap;
 }
 
 function toPath(strokes: Pt[][], n: number): Path {
-  const segs: { p: Pt; q: Pt; s: number; from: number; to: number }[] = [];
-  let cum = 0, last: Pt | null = null;
-  const add = (p: Pt, q: Pt, s: number, len: number) => { segs.push({ p, q, s, from: cum, to: cum + len }); cum += len; };
-  strokes.forEach((st, s) => {
-    if (!st.length) return;
-    if (last) {
-      const len = dist(last, st[0]) * AIR_LENGTH;
-      if (len > 1e-9) add(last, st[0], -1, len);
+  let m = 0, cum = 0;
+  let hasLast = false, lastX = 0, lastY = 0;
+  for (let si = 0; si < strokes.length; si++) {
+    const st = strokes[si], slen = st.length;
+    if (!slen) continue;
+    if (m + slen + 2 > segCap) ensureSegs(m + slen + 2);
+    if (hasLast) {
+      const dx = st[0][0] - lastX, dy = st[0][1] - lastY;
+      const len = Math.sqrt(dx * dx + dy * dy) * AIR_LENGTH;
+      if (len > 1e-9) {
+        segX0[m] = lastX; segY0[m] = lastY; segX1[m] = st[0][0]; segY1[m] = st[0][1];
+        segS[m] = -1; segFrom[m] = cum; cum += len; segTo[m] = cum; m++;
+      }
     }
-    if (st.length === 1) add(st[0], st[0], s, 1e-4);
-    for (let i = 1; i < st.length; i++) {
-      const len = dist(st[i - 1], st[i]);
-      if (len > 1e-9) add(st[i - 1], st[i], s, len);
+    if (slen === 1) {
+      const x = st[0][0], y = st[0][1];
+      segX0[m] = x; segY0[m] = y; segX1[m] = x; segY1[m] = y;
+      segS[m] = si; segFrom[m] = cum; cum += 1e-4; segTo[m] = cum; m++;
+    } else {
+      for (let i = 1; i < slen; i++) {
+        const x0 = st[i - 1][0], y0 = st[i - 1][1], x1 = st[i][0], y1 = st[i][1];
+        const dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 1e-9) {
+          segX0[m] = x0; segY0[m] = y0; segX1[m] = x1; segY1[m] = y1;
+          segS[m] = si; segFrom[m] = cum; cum += len; segTo[m] = cum; m++;
+        }
+      }
     }
-    last = st[st.length - 1];
-  });
-  const f = () => new Float32Array(n);
-  const out: Path = { x: f(), y: f(), ux: f(), uy: f(), ox: f(), oy: f(), s: new Int16Array(n) };
-  if (!segs.length) return out;
-  const { x, y, ux, uy, s } = out;
+    lastX = st[slen - 1][0]; lastY = st[slen - 1][1]; hasLast = true;
+  }
+  const x = new Float32Array(n), y = new Float32Array(n);
+  const ux = new Float32Array(n), uy = new Float32Array(n);
+  const ox = new Float32Array(n), oy = new Float32Array(n);
+  const s = new Int16Array(n);
+  const out: Path = { x, y, ux, uy, ox, oy, s };
+  if (!m) return out;
+  const invNm1 = 1 / (n - 1);
   for (let k = 0, j = 0; k < n; k++) {
-    const d = cum * k / (n - 1);
-    while (j < segs.length - 1 && segs[j].to < d) j++;
-    const { p, q, from, to } = segs[j], r = (d - from) / ((to - from) || 1);
-    x[k] = p[0] + (q[0] - p[0]) * r;
-    y[k] = p[1] + (q[1] - p[1]) * r;
-    const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy);
+    const d = cum * k * invNm1;
+    while (j < m - 1 && segTo[j] < d) j++;
+    const x0 = segX0[j], y0 = segY0[j], dx = segX1[j] - x0, dy = segY1[j] - y0;
+    const span = segTo[j] - segFrom[j];
+    const r = (d - segFrom[j]) / (span || 1);
+    x[k] = x0 + dx * r;
+    y[k] = y0 + dy * r;
+    const len = Math.sqrt(dx * dx + dy * dy);
     if (len > 1e-9) { ux[k] = dx / len; uy[k] = dy / len; } else { ux[k] = 1; uy[k] = 0; }
-    s[k] = segs[j].s;
+    s[k] = segS[j];
   }
   const w = Math.max(2, Math.round(n * 0.1));
   for (let k = 0; k < n; k++) {
-    // Heading over the neighbouring points of the same stroke, so jitter doesn't sway it.
-    const prev = k > 0 && s[k - 1] === s[k] ? k - 1 : k, next = k < n - 1 && s[k + 1] === s[k] ? k + 1 : k;
-    const dx = x[next] - x[prev], dy = y[next] - y[prev], len = Math.hypot(dx, dy);
+    const prev = k > 0 && s[k - 1] === s[k] ? k - 1 : k;
+    const next = k < n - 1 && s[k + 1] === s[k] ? k + 1 : k;
+    const dx = x[next] - x[prev], dy = y[next] - y[prev], len = Math.sqrt(dx * dx + dy * dy);
     if (len > 1e-5) { ux[k] = dx / len; uy[k] = dy / len; }
-    const lo = Math.max(0, k - w), hi = Math.min(n - 1, k + w);
+    const lo = k > w ? k - w : 0, hi = k + w < n ? k + w : n - 1;
     let mx = 0, my = 0;
     for (let t = lo; t <= hi; t++) { mx += x[t]; my += y[t]; }
-    out.ox[k] = x[k] - mx / (hi - lo + 1);
-    out.oy[k] = y[k] - my / (hi - lo + 1);
+    const inv = 1 / (hi - lo + 1);
+    ox[k] = x[k] - mx * inv;
+    oy[k] = y[k] - my * inv;
   }
   return out;
 }
 
+const EMPTY_D4 = new Float32Array(0);
 const GRID = 8, GRID_HALF = 0.55; // the direction map's cells per side, and how far from the centre it reaches
+const GRID_SCALE = (GRID - 1) / (2 * GRID_HALF);
+const GRID_MAX = GRID - 1.0001;
+const INV_TWO_PI = 1 / (2 * Math.PI);
 
-function dirMap(strokes: Pt[][]): DirMap {
+function dirMap(strokes: Pt[][], needD4 = false): DirMap {
   const cells = GRID * GRID, raw = new Float32Array(cells * 8);
-  const toCell = (v: number) => clamp((v + GRID_HALF) * (GRID - 1) / (2 * GRID_HALF), 0, GRID - 1.0001);
-  for (const s of strokes) for (let i = 1; i < s.length; i++) {
-    const [x0, y0] = s[i - 1], dx = s[i][0] - x0, dy = s[i][1] - y0, len = Math.hypot(dx, dy);
-    if (len < 1e-6) continue;
-    // Each bit of ink is shared between the two nearest directions and the four nearest cells.
-    const dir = (Math.atan2(dy, dx) / (2 * Math.PI) + 1) * 8, d0 = Math.floor(dir), fd = dir - d0, b0 = d0 % 8, b1 = (d0 + 1) % 8;
-    const steps = Math.ceil(len / 0.03), w = len / steps;
-    for (let t = 0; t < steps; t++) {
-      const u = (t + 0.5) / steps, gx = toCell(x0 + dx * u), gy = toCell(y0 + dy * u);
-      const ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy;
-      const put = (cell: number, share: number) => {
-        raw[cell * 8 + b0] += share * w * (1 - fd);
-        raw[cell * 8 + b1] += share * w * fd;
-      };
-      put(iy * GRID + ix, (1 - fx) * (1 - fy));
-      put(iy * GRID + ix + 1, fx * (1 - fy));
-      put((iy + 1) * GRID + ix, (1 - fx) * fy);
-      put((iy + 1) * GRID + ix + 1, fx * fy);
+  for (let si = 0; si < strokes.length; si++) {
+    const s = strokes[si];
+    for (let i = 1; i < s.length; i++) {
+      const x0 = s[i - 1][0], y0 = s[i - 1][1];
+      const dx = s[i][0] - x0, dy = s[i][1] - y0;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 1e-6) continue;
+      // Each bit of ink is shared between the two nearest directions and the four nearest cells.
+      const dir = (Math.atan2(dy, dx) * INV_TWO_PI + 1) * 8;
+      const d0 = Math.floor(dir), fd = dir - d0, b0 = d0 & 7, b1 = (d0 + 1) & 7;
+      const steps = Math.ceil(len / 0.03), w = len / steps;
+      const w0 = w * (1 - fd), w1 = w * fd;
+      for (let t = 0; t < steps; t++) {
+        const u = (t + 0.5) / steps;
+        let gx = (x0 + dx * u + GRID_HALF) * GRID_SCALE;
+        let gy = (y0 + dy * u + GRID_HALF) * GRID_SCALE;
+        if (gx < 0) gx = 0; else if (gx > GRID_MAX) gx = GRID_MAX;
+        if (gy < 0) gy = 0; else if (gy > GRID_MAX) gy = GRID_MAX;
+        const ix = gx | 0, iy = gy | 0, fx = gx - ix, fy = gy - iy;
+        const fx1 = 1 - fx, fy1 = 1 - fy;
+        const s00 = fx1 * fy1, s10 = fx * fy1, s01 = fx1 * fy, s11 = fx * fy;
+        const c00 = (iy * GRID + ix) * 8;
+        const c10 = c00 + 8;
+        const c01 = c00 + GRID * 8;
+        const c11 = c01 + 8;
+        raw[c00 + b0] += s00 * w0; raw[c00 + b1] += s00 * w1;
+        raw[c10 + b0] += s10 * w0; raw[c10 + b1] += s10 * w1;
+        raw[c01 + b0] += s01 * w0; raw[c01 + b1] += s01 * w1;
+        raw[c11 + b0] += s11 * w0; raw[c11 + b1] += s11 * w1;
+      }
     }
   }
-  // Square roots, so one long stroke doesn't drown out the short ones.
-  const d8 = raw.map(Math.sqrt), d4 = new Float32Array(cells * 4);
-  for (let c = 0; c < cells; c++) for (let b = 0; b < 4; b++) d4[c * 4 + b] = Math.sqrt(raw[c * 8 + b] + raw[c * 8 + b + 4]);
-  const unit = (v: Float32Array) => { const k = 1 / (Math.sqrt(dot(v, v)) || 1); return v.map(e => e * k); };
-  return { d8: unit(d8), d4: unit(d4) };
+  let d4 = EMPTY_D4;
+  if (needD4) {
+    d4 = new Float32Array(cells * 4);
+    let sq4 = 0;
+    for (let c = 0; c < cells; c++) {
+      const base8 = c * 8, base4 = c * 4;
+      for (let b = 0; b < 4; b++) {
+        const v = Math.sqrt(raw[base8 + b] + raw[base8 + b + 4]);
+        d4[base4 + b] = v;
+        sq4 += v * v;
+      }
+    }
+    const k4 = 1 / (Math.sqrt(sq4) || 1);
+    for (let i = 0; i < d4.length; i++) d4[i] *= k4;
+  }
+  // Square roots in place, so one long stroke doesn't drown out the short ones.
+  let sq8 = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const v = Math.sqrt(raw[i]);
+    raw[i] = v;
+    sq8 += v * v;
+  }
+  const k8 = 1 / (Math.sqrt(sq8) || 1);
+  for (let i = 0; i < raw.length; i++) raw[i] *= k8;
+  return { d8: raw, d4 };
 }
 
 const SAMPLES = 6; // points per stroke when matching strokes one to one
@@ -250,42 +358,51 @@ function sampleStroke(st: Pt[]): Sampled {
   return out;
 }
 
+const cloudS = new Int16Array(CLOUD_POINTS);
+
 /** Samples inked segments uniformly (skipping air jumps) with within-stroke smoothed unit tangents. */
 function inkCloud(strokes: Pt[][]): Cloud {
-  const segs: { x0: number; y0: number; x1: number; y1: number; si: number; d0: number; d1: number }[] = [];
-  let cum = 0;
-  strokes.forEach((st, si) => {
-    if (st.length === 1) {
-      segs.push({ x0: st[0][0], y0: st[0][1], x1: st[0][0], y1: st[0][1], si, d0: cum, d1: cum + 1e-4 });
-      cum += 1e-4;
-      return;
+  let m = 0, cum = 0;
+  for (let si = 0; si < strokes.length; si++) {
+    const st = strokes[si], slen = st.length;
+    if (m + slen + 1 > segCap) ensureSegs(m + slen + 1);
+    if (slen === 1) {
+      const x = st[0][0], y = st[0][1];
+      segX0[m] = x; segY0[m] = y; segX1[m] = x; segY1[m] = y;
+      segS[m] = si; segFrom[m] = cum; cum += 1e-4; segTo[m] = cum; m++;
+      continue;
     }
-    for (let i = 1; i < st.length; i++) {
-      const len = dist(st[i - 1], st[i]);
+    for (let i = 1; i < slen; i++) {
+      const x0 = st[i - 1][0], y0 = st[i - 1][1], x1 = st[i][0], y1 = st[i][1];
+      const dx = x1 - x0, dy = y1 - y0, len = Math.sqrt(dx * dx + dy * dy);
       if (len > 1e-9) {
-        segs.push({ x0: st[i - 1][0], y0: st[i - 1][1], x1: st[i][0], y1: st[i][1], si, d0: cum, d1: cum + len });
-        cum += len;
+        segX0[m] = x0; segY0[m] = y0; segX1[m] = x1; segY1[m] = y1;
+        segS[m] = si; segFrom[m] = cum; cum += len; segTo[m] = cum; m++;
       }
     }
-  });
-  const f = () => new Float32Array(CLOUD_POINTS);
-  const sArr = new Int16Array(CLOUD_POINTS), out: Cloud = { x: f(), y: f(), ux: f(), uy: f() };
-  if (!segs.length) return out;
+  }
+  const ox = new Float32Array(CLOUD_POINTS), oy = new Float32Array(CLOUD_POINTS);
+  const oux = new Float32Array(CLOUD_POINTS), ouy = new Float32Array(CLOUD_POINTS);
+  const out: Cloud = { x: ox, y: oy, ux: oux, uy: ouy };
+  if (!m) return out;
+  const invN = 1 / CLOUD_POINTS;
   for (let k = 0, j = 0; k < CLOUD_POINTS; k++) {
-    const d = cum * (k + 0.5) / CLOUD_POINTS;
-    while (j < segs.length - 1 && segs[j].d1 < d) j++;
-    const g = segs[j], r = (d - g.d0) / ((g.d1 - g.d0) || 1);
-    out.x[k] = g.x0 + (g.x1 - g.x0) * r;
-    out.y[k] = g.y0 + (g.y1 - g.y0) * r;
-    sArr[k] = g.si;
-    const dx = g.x1 - g.x0, dy = g.y1 - g.y0, len = Math.hypot(dx, dy);
-    if (len > 1e-9) { out.ux[k] = dx / len; out.uy[k] = dy / len; } else { out.ux[k] = 1; out.uy[k] = 0; }
+    const d = cum * (k + 0.5) * invN;
+    while (j < m - 1 && segTo[j] < d) j++;
+    const x0 = segX0[j], y0 = segY0[j], dx = segX1[j] - x0, dy = segY1[j] - y0;
+    const span = segTo[j] - segFrom[j];
+    const r = (d - segFrom[j]) / (span || 1);
+    ox[k] = x0 + dx * r;
+    oy[k] = y0 + dy * r;
+    cloudS[k] = segS[j];
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len > 1e-9) { oux[k] = dx / len; ouy[k] = dy / len; } else { oux[k] = 1; ouy[k] = 0; }
   }
   for (let k = 0; k < CLOUD_POINTS; k++) {
-    const prev = k > 0 && sArr[k - 1] === sArr[k] ? k - 1 : k;
-    const next = k < CLOUD_POINTS - 1 && sArr[k + 1] === sArr[k] ? k + 1 : k;
-    const dx = out.x[next] - out.x[prev], dy = out.y[next] - out.y[prev], len = Math.hypot(dx, dy);
-    if (len > 1e-6) { out.ux[k] = dx / len; out.uy[k] = dy / len; }
+    const prev = k > 0 && cloudS[k - 1] === cloudS[k] ? k - 1 : k;
+    const next = k < CLOUD_POINTS - 1 && cloudS[k + 1] === cloudS[k] ? k + 1 : k;
+    const dx = ox[next] - ox[prev], dy = oy[next] - oy[prev], len = Math.sqrt(dx * dx + dy * dy);
+    if (len > 1e-6) { oux[k] = dx / len; ouy[k] = dy / len; }
   }
   return out;
 }
@@ -293,14 +410,19 @@ function inkCloud(strokes: Pt[][]): Cloud {
 /** Symmetric mean nearest-neighbour distance between two oriented ink clouds. */
 function inkChamfer(a: Cloud, b: Cloud): number {
   const half = (P: Cloud, Q: Cloud) => {
+    const Px = P.x, Py = P.y, Pux = P.ux, Puy = P.uy;
+    const Qx = Q.x, Qy = Q.y, Qux = Q.ux, Quy = Q.uy;
     let sum = 0;
     for (let i = 0; i < CLOUD_POINTS; i++) {
-      const px = P.x[i], py = P.y[i], pux = P.ux[i], puy = P.uy[i];
-      let best = Infinity;
+      const px = Px[i], py = Py[i], pux = Pux[i], puy = Puy[i];
+      let best = Infinity, bestSq = Infinity;
       for (let j = 0; j < CLOUD_POINTS; j++) {
-        const dx = px - Q.x[j], dy = py - Q.y[j];
-        const c = Math.sqrt(dx * dx + dy * dy) + CHAMFER_HEADING * (1 - (pux * Q.ux[j] + puy * Q.uy[j]));
-        if (c < best) best = c;
+        const dx = px - Qx[j], dy = py - Qy[j];
+        const d2 = dx * dx + dy * dy;
+        // Exact lower bound: CHAMFER_HEADING * (1 - cos) >= 0, so sqrt(d2) <= c.
+        if (d2 >= bestSq) continue;
+        const c = Math.sqrt(d2) + CHAMFER_HEADING * (1 - (pux * Qux[j] + puy * Quy[j]));
+        if (c < best) { best = c; bestSq = best * best; }
       }
       sum += best;
     }
@@ -309,8 +431,15 @@ function inkChamfer(a: Cloud, b: Cloud): number {
   return 0.5 * (half(a, b) + half(b, a));
 }
 
-const shapeOf = (strokes: Pt[][]): Shape =>
-  ({ strokes, samples: strokes.map(sampleStroke), path: toPath(strokes, N), dirs: dirMap(strokes), cloud: inkCloud(strokes) });
+const EMPTY_CLOUD: Cloud = { x: new Float32Array(0), y: new Float32Array(0), ux: new Float32Array(0), uy: new Float32Array(0) };
+
+const shapeOf = (strokes: Pt[][], needCloud = true, needD4 = false): Shape => ({
+  strokes,
+  samples: strokes.map(sampleStroke),
+  path: toPath(strokes, N),
+  dirs: dirMap(strokes, needD4),
+  cloud: needCloud ? inkCloud(strokes) : EMPTY_CLOUD,
+});
 
 /** The Hungarian algorithm: the cheapest way to give every row its own column (rows <= cols). Returns each row's column. */
 function assign(cost: Float64Array, rows: number, cols: number): Int32Array {
@@ -354,11 +483,16 @@ function canonicalize(strokes: Pt[][], ink: Sampled[], ref: Sampled[]): { stroke
   const cost = new Float64Array(m * n), backwards = new Uint8Array(m * n);
   for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) {
     const A = ink[i], B = ref[j];
+    const Ax = A.x, Ay = A.y, Aux = A.ux, Auy = A.uy;
+    const Bx = B.x, By = B.y, Bux = B.ux, Buy = B.uy;
     let fwd = 0, rev = 0;
     for (let k = 0; k < SAMPLES; k++) {
       const r = SAMPLES - 1 - k;
-      fwd += Math.hypot(A.x[k] - B.x[k], A.y[k] - B.y[k]) + HEADING_WEIGHT * (1 - A.ux[k] * B.ux[k] - A.uy[k] * B.uy[k]);
-      rev += Math.hypot(A.x[k] - B.x[r], A.y[k] - B.y[r]) + HEADING_WEIGHT * (1 + A.ux[k] * B.ux[r] + A.uy[k] * B.uy[r]);
+      const ax = Ax[k], ay = Ay[k], aux = Aux[k], auy = Auy[k];
+      const fdx = ax - Bx[k], fdy = ay - By[k];
+      const rdx = ax - Bx[r], rdy = ay - By[r];
+      fwd += Math.sqrt(fdx * fdx + fdy * fdy) + HEADING_WEIGHT * (1 - aux * Bux[k] - auy * Buy[k]);
+      rev += Math.sqrt(rdx * rdx + rdy * rdy) + HEADING_WEIGHT * (1 + aux * Bux[r] + auy * Buy[r]);
     }
     const turn = rev / SAMPLES + REVERSE_MARGIN < fwd / SAMPLES;
     cost[i * n + j] = (turn ? rev : fwd) / SAMPLES;
@@ -389,27 +523,37 @@ function canonicalize(strokes: Pt[][], ink: Sampled[], ref: Sampled[]): { stroke
 
 // Shared by every DTW call: the cost table, and the step taken into each cell (1 both, 2 ink, 3 reference).
 const table = new Float64Array(N * N), steps = new Uint8Array(N * N);
+let lastDtwInk: Path | null = null;
+let lastDtwRef: Path | null = null;
 
 /** The DTW cost of lining the ink's path up with the reference's, per point. Leaves the alignment in `steps`. */
 function dtw(ink: Path, ref: Path, band = BAND): number {
-  const n = ink.x.length, m = ref.x.length, w = Math.ceil(Math.max(n, m) * band);
+  lastDtwInk = ink;
+  lastDtwRef = ref;
+  const n = ink.x.length, m = ref.x.length, w = Math.ceil((n > m ? n : m) * band);
+  const ix = ink.x, iy = ink.y, iux = ink.ux, iuy = ink.uy, iox = ink.ox, ioy = ink.oy, is = ink.s;
+  const rx = ref.x, ry = ref.y, rux = ref.ux, ruy = ref.uy, rox = ref.ox, roy = ref.oy, rs = ref.s;
+  const sameLen = n === m;
+  const scale = (m - 1) / (n - 1);
   table.fill(Infinity, 0, n * m);
   for (let i = 0; i < n; i++) {
-    const mid = Math.round(i * (m - 1) / (n - 1)), row = i * m;
-    const x = ink.x[i], y = ink.y[i], ux = ink.ux[i], uy = ink.uy[i], ox = ink.ox[i], oy = ink.oy[i], air = ink.s[i] < 0;
-    for (let j = Math.max(0, mid - w); j <= Math.min(m - 1, mid + w); j++) {
-      const dx = x - ref.x[j], dy = y - ref.y[j], refAir = ref.s[j] < 0;
+    const mid = sameLen ? i : Math.round(i * scale), row = i * m, prevRow = row - m;
+    const x = ix[i], y = iy[i], ux = iux[i], uy = iuy[i], ox = iox[i], oy = ioy[i], air = is[i] < 0;
+    const jMin = mid - w > 0 ? mid - w : 0;
+    const jMax = mid + w < m ? mid + w : m - 1;
+    for (let j = jMin; j <= jMax; j++) {
+      const dx = x - rx[j], dy = y - ry[j], refAir = rs[j] < 0;
       let cost = Math.sqrt(dx * dx + dy * dy);
       if (air && refAir) cost *= AIR_AIR;
       else {
-        const dox = ox - ref.ox[j], doy = oy - ref.oy[j];
-        cost += COS_WEIGHT * (1 - (ux * ref.ux[j] + uy * ref.uy[j])) + OFFSET_WEIGHT * Math.sqrt(dox * dox + doy * doy);
+        const dox = ox - rox[j], doy = oy - roy[j];
+        cost += COS_WEIGHT * (1 - (ux * rux[j] + uy * ruy[j])) + OFFSET_WEIGHT * Math.sqrt(dox * dox + doy * doy);
         if (air) cost += AIR_OVER_INK; else if (refAir) cost += INK_OVER_AIR;
       }
-      if (!i && !j) { table[0] = cost; steps[0] = 0; continue; }
-      const both = i && j ? table[row - m + j - 1] : Infinity;
-      const up = i ? table[row - m + j] : Infinity;
-      const left = j ? table[row + j - 1] : Infinity;
+      if (i === 0 && j === 0) { table[0] = cost; steps[0] = 0; continue; }
+      const both = i > 0 && j > 0 ? table[prevRow + j - 1] : Infinity;
+      const up = i > 0 ? table[prevRow + j] : Infinity;
+      const left = j > 0 ? table[row + j - 1] : Infinity;
       if (both <= up && both <= left) { table[row + j] = both + cost; steps[row + j] = 1; }
       else if (up <= left) { table[row + j] = up + cost; steps[row + j] = 2; }
       else { table[row + j] = left + cost; steps[row + j] = 3; }
@@ -473,12 +617,18 @@ const dirCost = (a: Float32Array, b: Float32Array) => DIR_WEIGHT * Math.max(0, 1
 function plainFit(ink: Shape, ref: Shape): Fit {
   const asWritten = dtw(ink.path, ref.path);
   const sorted = canonicalize(ink.strokes, ink.samples, ref.samples);
-  const sortedPath = toPath(sorted.strokes, N), asSorted = dtw(sortedPath, ref.path);
-  const pen = sorted.changed ? REORDER_PENALTY : 0;
-  const better = asSorted + pen < asWritten;
-  const d8 = better && sorted.turned ? dirMap(sorted.strokes).d8 : ink.dirs.d8;
-  const aligned = (better ? asSorted : asWritten) + dirCost(d8, ref.dirs.d8);
-  const cost = Math.min(asWritten, asSorted + pen) + dirCost(d8, ref.dirs.d8);
+  let better = false;
+  let sortedPath = ink.path;
+  let asSorted = asWritten;
+  if (sorted.changed) {
+    sortedPath = toPath(sorted.strokes, N);
+    asSorted = dtw(sortedPath, ref.path);
+    better = asSorted + REORDER_PENALTY < asWritten;
+  }
+  const d8 = better && sorted.turned ? dirMap(sorted.strokes, false).d8 : ink.dirs.d8;
+  const dc = dirCost(d8, ref.dirs.d8);
+  const aligned = (better ? asSorted : asWritten) + dc;
+  const cost = (better ? asSorted + REORDER_PENALTY : asWritten) + dc;
   return {
     plain: aligned, cost, aligned,
     strokes: better ? sorted.strokes : ink.strokes,
@@ -492,7 +642,7 @@ function nudgedFit(start: Fit, ref: Shape): Fit {
   let best = start, { strokes, path } = start, changed = start.changed;
   let tx = 0, ty = 0, sx = 1, sy = 1, hx = 0, hy = 0;
   for (let round = 0; round < 2; round++) {
-    dtw(path, ref.path);
+    if (lastDtwInk !== path || lastDtwRef !== ref.path) dtw(path, ref.path);
     const t = nudgeTowards(path, ref.path);
     if (!t) break;
     strokes = nudged(strokes, t);
@@ -501,13 +651,15 @@ function nudgedFit(start: Fit, ref: Shape): Fit {
     if (round === 0) {
       // Now that the ink sits better, its strokes may match up differently.
       const again = canonicalize(strokes, strokes.map(sampleStroke), ref.samples);
-      const againPath = toPath(again.strokes, N), againCost = dtw(againPath, ref.path);
-      if (againCost + (again.changed ? REORDER_PENALTY : 0) < cost + (changed ? REORDER_PENALTY : 0)) {
-        strokes = again.strokes; path = againPath; cost = againCost; changed ||= again.changed;
+      if (again.changed) {
+        const againPath = toPath(again.strokes, N), againCost = dtw(againPath, ref.path);
+        if (againCost + REORDER_PENALTY < cost + (changed ? REORDER_PENALTY : 0)) {
+          strokes = again.strokes; path = againPath; cost = againCost; changed = true;
+        }
       }
     }
     tx += t.tx; ty += t.ty; sx *= t.sx; sy *= t.sy; hx += t.hx; hy += t.hy;
-    const aligned = cost + dirCost(dirMap(strokes).d8, ref.dirs.d8);
+    const aligned = cost + dirCost(dirMap(strokes, false).d8, ref.dirs.d8);
     const paid = aligned + (changed ? REORDER_PENALTY : 0)
       + 0.25 * (tx * tx + ty * ty) + 0.14 * ((sx - 1) ** 2 + (sy - 1) ** 2) + 0.1 * (hx * hx + hy * hy);
     if (paid < best.cost) best = { plain: start.plain, cost: paid, aligned, strokes, path, changed };
@@ -516,23 +668,64 @@ function nudgedFit(start: Fit, ref: Shape): Fit {
 }
 
 const REACH = 0.11;       // ink this near a reference point, running much the same way, covers it
+const REACH_SQ = REACH * REACH;
 const SHORT_STROKE = 0.14; // a dot this short is covered by ink running almost any way
 
-/** Points every 0.04 along each stroke, with their unit headings. */
-function inkPoints(strokes: Pt[][]) {
-  return strokes.map(st => {
+interface FlatInkPts {
+  x: Float32Array;
+  y: Float32Array;
+  ux: Float32Array;
+  uy: Float32Array;
+  short: Uint8Array;
+  off: Int32Array;
+  len: Float32Array;
+  count: number;
+}
+
+/** Points every 0.04 along each stroke, stored in flat typed arrays. */
+function flatInkPoints(strokes: Pt[][]): FlatInkPts {
+  const nSt = strokes.length;
+  const off = new Int32Array(nSt + 1);
+  const lens = new Float32Array(nSt);
+  let total = 0;
+  for (let si = 0; si < nSt; si++) {
+    const st = strokes[si], m = st.length;
+    off[si] = total;
     let len = 0;
-    for (let i = 1; i < st.length; i++) len += dist(st[i - 1], st[i]);
-    const short = len < SHORT_STROKE, pts: { x: number; y: number; ux: number; uy: number; short: boolean }[] = [];
-    if (st.length === 1) pts.push({ x: st[0][0], y: st[0][1], ux: 0, uy: 0, short });
-    for (let i = 1; i < st.length; i++) {
-      const d = dist(st[i - 1], st[i]), n = Math.ceil(d / 0.04);
-      if (d < 1e-6) continue;
+    if (m === 1) total += 1;
+    for (let i = 1; i < m; i++) {
       const dx = st[i][0] - st[i - 1][0], dy = st[i][1] - st[i - 1][1];
-      for (let t = 0.5; t < n; t++) pts.push({ x: st[i - 1][0] + dx * t / n, y: st[i - 1][1] + dy * t / n, ux: dx / d, uy: dy / d, short });
+      const d = Math.sqrt(dx * dx + dy * dy);
+      len += d;
+      if (d >= 1e-6) total += Math.ceil(d / 0.04);
     }
-    return { pts, len };
-  });
+    lens[si] = len;
+  }
+  off[nSt] = total;
+  const px = new Float32Array(total), py = new Float32Array(total);
+  const pux = new Float32Array(total), puy = new Float32Array(total);
+  const pshort = new Uint8Array(total);
+  let idx = 0;
+  for (let si = 0; si < nSt; si++) {
+    const st = strokes[si], m = st.length, sh = lens[si] < SHORT_STROKE ? 1 : 0;
+    if (m === 1) {
+      px[idx] = st[0][0]; py[idx] = st[0][1]; pux[idx] = 0; puy[idx] = 0; pshort[idx] = sh; idx++;
+      continue;
+    }
+    for (let i = 1; i < m; i++) {
+      const x0 = st[i - 1][0], y0 = st[i - 1][1];
+      const dx = st[i][0] - x0, dy = st[i][1] - y0;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 1e-6) continue;
+      const n = Math.ceil(d / 0.04), invN = 1 / n, ux = dx / d, uy = dy / d;
+      for (let t = 0; t < n; t++) {
+        const f = (t + 0.5) * invN;
+        px[idx] = x0 + dx * f; py[idx] = y0 + dy * f;
+        pux[idx] = ux; puy[idx] = uy; pshort[idx] = sh; idx++;
+      }
+    }
+  }
+  return { x: px, y: py, ux: pux, uy: puy, short: pshort, off, len: lens, count: idx };
 }
 
 /**
@@ -541,25 +734,46 @@ function inkPoints(strokes: Pt[][]) {
  * a stroke that was never written.
  */
 function coverage(ink: Pt[][], ref: Pt[][]): { covered: number; len: number }[] {
-  const strokes = inkPoints(ref).map(s => ({ ...s, hit: new Uint8Array(s.pts.length) }));
-  for (const p of inkPoints(ink).flatMap(s => s.pts)) {
-    let best = REACH + 0.06, near: number[] = [], own: Uint8Array | null = null;
-    for (const { pts, hit } of strokes) {
-      let closest = Infinity;
-      const reached: number[] = [];
-      pts.forEach((q, i) => {
-        const d2 = (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
-        if (d2 >= REACH * REACH) return;
-        const along = Math.abs(p.ux * q.ux + p.uy * q.uy);
-        if (along < (p.short || q.short ? 0.3 : 0.55)) return;
-        reached.push(i);
-        closest = Math.min(closest, Math.sqrt(d2) + 0.12 * (1 - along));
-      });
-      if (closest < best) { best = closest; near = reached; own = hit; }
+  const R = flatInkPoints(ref);
+  const I = flatInkPoints(ink);
+  const nRef = ref.length;
+  const hit = new Uint8Array(R.count);
+  const nearIdx = new Int32Array(R.count);
+  const bestNearIdx = new Int32Array(R.count);
+  const rx = R.x, ry = R.y, rux = R.ux, ruy = R.uy, rsh = R.short, roff = R.off;
+  const ix = I.x, iy = I.y, iux = I.ux, iuy = I.uy, ish = I.short;
+  for (let pi = 0; pi < I.count; pi++) {
+    const px = ix[pi], py = iy[pi], pux = iux[pi], puy = iuy[pi], psh = ish[pi];
+    let best = REACH + 0.06, bestCount = 0;
+    for (let si = 0; si < nRef; si++) {
+      const a = roff[si], b = roff[si + 1];
+      let closest = Infinity, nNear = 0;
+      for (let qi = a; qi < b; qi++) {
+        const dx = px - rx[qi], dy = py - ry[qi];
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= REACH_SQ) continue;
+        const along = Math.abs(pux * rux[qi] + puy * ruy[qi]);
+        if (along < (psh || rsh[qi] ? 0.3 : 0.55)) continue;
+        nearIdx[nNear++] = qi;
+        const c = Math.sqrt(d2) + 0.12 * (1 - along);
+        if (c < closest) closest = c;
+      }
+      if (closest < best) {
+        best = closest;
+        bestCount = nNear;
+        for (let k = 0; k < nNear; k++) bestNearIdx[k] = nearIdx[k];
+      }
     }
-    if (own) for (const i of near) own[i] = 1;
+    for (let k = 0; k < bestCount; k++) hit[bestNearIdx[k]] = 1;
   }
-  return strokes.map(({ hit, len }) => ({ covered: hit.length ? hit.reduce((a, b) => a + b, 0) / hit.length : 1, len }));
+  const out = new Array<{ covered: number; len: number }>(nRef);
+  for (let si = 0; si < nRef; si++) {
+    const a = roff[si], b = roff[si + 1], len = b - a;
+    let sum = 0;
+    for (let qi = a; qi < b; qi++) sum += hit[qi];
+    out[si] = { covered: len ? sum / len : 1, len: R.len[si] };
+  }
+  return out;
 }
 
 /** The indexes of the k smallest values, best first. */
@@ -578,20 +792,21 @@ function smallest(vals: Float64Array, k: number): number[] {
 const without = (strokes: Pt[][], k: number) => strokes.filter((_, i) => i !== k);
 
 export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedModel | null) {
-  const chars = Object.keys(data);
+  let cachedChars: string[] | null = null;
+  const getChars = () => (cachedChars ??= Object.keys(data));
   const refs = new Map<string, { shape: Shape; coarse: Path }>();
   const ref = (c: string) => {
     let r = refs.get(c);
     if (!r) {
-      const shape = shapeOf(normalize(data[c].medians, false));
-      r = { shape, coarse: toPath(shape.strokes, N_COARSE) };
+      const shape = shapeOf(normalize(data[c].medians, false), true, !model);
+      r = { shape, coarse: model ? shape.path : toPath(shape.strokes, N_COARSE) };
       refs.set(c, r);
     }
     return r;
   };
 
   /** How well the ink fits some of a character's strokes, seen as a character of their own. */
-  const partFit = (ink: Shape, medians: Pt[][]) => plainFit(ink, shapeOf(normalize(medians, false))).cost;
+  const partFit = (ink: Shape, medians: Pt[][]) => plainFit(ink, shapeOf(normalize(medians, false), false, false)).cost;
 
   /**
    * Whether some of the target's strokes look unwritten, for ink that otherwise fits it. No real
@@ -602,96 +817,193 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
   function missesStroke(ink: Shape, target: string, fit: Fit, strict = false): boolean {
     const meds = data[target].medians, whole = ref(target).shape.strokes, last = meds.length - 1;
     if (!last || fit.plain < EXACT) return false;
-    const d8 = dirMap(fit.strokes).d8;
+    let d8: Float32Array | null = null;
     const alone = (part: Pt[][]) => partFit(ink, part) / fit.plain;
-    const inPlace = (part: Pt[][]) =>
-      (dtw(fit.path, toPath(part, N)) + dirCost(d8, dirMap(part).d8)) / Math.max(fit.aligned, EXACT);
+    const inPlace = (part: Pt[][]) => {
+      if (!d8) d8 = dirMap(fit.strokes, false).d8;
+      return (dtw(fit.path, toPath(part, N)) + dirCost(d8, dirMap(part, false).d8)) / Math.max(fit.aligned, EXACT);
+    };
     const cover = coverage(fit.strokes, whole);
     // Two strokes short is easier to see than one, so it gets the wider net unless both are well covered.
+    const twoThresh = strict ? 0.92 : 0.89;
     if (last >= 3 && Math.min(cover[last].covered, cover[last - 1].covered) < 0.85
-      && Math.min(alone(meds.slice(0, -2)), inPlace(whole.slice(0, -2))) < (strict ? 0.92 : 0.89)) return true;
+      && (alone(meds.slice(0, -2)) < twoThresh || inPlace(whole.slice(0, -2)) < twoThresh)) return true;
     const missingLen = strict ? 0.22 : 0.30;
     const lastRatio = strict ? 0.95 : 0.92;
     const lastCov = strict ? 0.42 : 0.32;
-    return meds.some((_, k) => {
+    for (let k = 0; k < meds.length; k++) {
+      const { covered, len } = cover[k];
+      // A well-covered stroke (>=85% ink coverage) is already drawn; skip the expensive leave-one-out fit.
+      if (covered >= 0.85) continue;
       const a = alone(without(meds, k));
       if (a < 0.72) return true;
-      const b = inPlace(without(whole, k)), { covered, len } = cover[k];
+      const needB = (a < 0.85 && covered < 0.65)
+        || (covered === 0 && len >= missingLen && a < 0.94)
+        || (k === last && ((a < lastRatio && covered < 0.85) || covered < lastCov));
+      if (!needB) continue;
+      const b = inPlace(without(whole, k));
       if (a < 0.85 && b < 0.88 && covered < 0.65) return true;
       if (covered === 0 && len >= missingLen && a < 0.94 && b < 0.95) return true;
       // The last stroke is the one usually still to come, so it takes less to wait for it.
-      return k === last && ((a < lastRatio && b < lastRatio && covered < 0.85) || (covered < lastCov && Math.min(a, b) < 0.98));
-    });
+      if (k === last && ((a < lastRatio && b < lastRatio && covered < 0.85) || (covered < lastCov && Math.min(a, b) < 0.98))) return true;
+    }
+    return false;
+  }
+
+  const wasmGeom = model?.wasmGeom ?? null;
+  const ensureWasmRef = (c: string): number => {
+    const cp = c.codePointAt(0) ?? 0;
+    if (wasmGeom && !wasmGeom.hasRef(cp)) wasmGeom.setRef(cp, data[c].medians);
+    return cp;
+  };
+
+  function checkWithCnnWasm(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean): Verdict | null {
+    if (!wasmGeom || !wasmGeom.setInk(strokes)) return null;
+    const fitChar = (c: string) => {
+      const cp = ensureWasmRef(c);
+      return wasmGeom.fitChar(cp);
+    };
+    const fit = fitChar(target);
+    if (!fit) return null;
+    const geomTarget = fit.cost * SCORE_SCALE;
+    let bestFit = cnn.best === target ? fit : (data[cnn.best] ? (fitChar(cnn.best) ?? fit) : fit);
+    const bestGeom = data[cnn.best] ? bestFit.cost * SCORE_SCALE : Infinity;
+    const hybridScore = (g: number, l: number) => HYBRID_GEOM_W * g + HYBRID_CNN_W * Math.min(HYBRID_NLL_CAP, cnn.lse - l);
+
+    let rank = cnn.targetRank;
+    let best = cnn.best;
+    let score = hybridScore(geomTarget, cnn.targetLogit);
+    let bestScore = cnn.best === target ? score : hybridScore(bestGeom, cnn.bestLogit);
+    let rival = best === target ? cnn.second : best;
+    let rivalScore = rival && data[rival]
+      ? (rival === cnn.best
+          ? bestScore
+          : needClean
+            ? hybridScore((fitChar(rival)?.cost ?? Infinity) * SCORE_SCALE, cnn.secondLogit)
+            : Infinity)
+      : Infinity;
+
+    if (cnn.bestProb < HYBRID_GEOM_TIE_PROB) {
+      const top3: { c: string; geom: number }[] = [];
+      for (const c of [cnn.best, cnn.second, cnn.third]) {
+        if (c && data[c] && !top3.some(t => t.c === c)) {
+          const fc = fitChar(c);
+          if (fc) top3.push({ c, geom: fc.cost * SCORE_SCALE });
+        }
+      }
+      top3.sort((a, b) => a.geom - b.geom);
+      if (top3.length > 0 && top3[0].geom <= HYBRID_GEOM_TIE_MAX && top3[0].c !== cnn.best) {
+        best = top3[0].c;
+        bestFit = fitChar(best) ?? bestFit;
+        bestScore = top3[0].geom;
+        const tIdx = top3.findIndex(t => t.c === target);
+        rank = tIdx >= 0 ? tIdx + 1 : 99;
+        score = geomTarget;
+        rival = best === target ? (top3[1]?.c ?? "") : best;
+        rivalScore = best === target ? (top3[1]?.geom ?? Infinity) : bestScore;
+      }
+    }
+
+    const close = geomTarget <= HYBRID_GEOM_MAX && score <= MAX_SCORE
+      && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
+    const meds = data[target].medians;
+    const targetCp = target.codePointAt(0) ?? 0;
+    let incomplete: boolean;
+    if (close) {
+      const confidentComplete = cnn.pComplete >= 0.92 && cnn.targetProb >= 0.92;
+      incomplete = (!confidentComplete && wasmGeom.missesStroke(targetCp, false))
+        || (cnn.pComplete < 0.40 && wasmGeom.missesStroke(targetCp, true))
+        || (cnn.pComplete < 0.06 && meds.length >= 4 && geomTarget > 0.115);
+    } else {
+      incomplete = geomTarget <= MAX_SCORE && meds.length > 1 && fit.plain >= EXACT
+        && wasmGeom.hasBetterPart(targetCp, Math.min(fit.plain * 0.75, bestFit.aligned * 0.70));
+    }
+    const ok = close && !incomplete;
+    const clean = needClean && ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
+    return { ok, rank, score, best, bestScore, rival, rivalScore, incomplete, clean };
+  }
+
+  function checkWithCnn(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean): Verdict {
+    const wasmRes = checkWithCnnWasm(strokes, target, cnn, needClean);
+    if (wasmRes) return wasmRes;
+    const shape = shapeOf(normalize(strokes, true), false, false);
+    const fitCache = new Map<string, Fit>();
+    const fitChar = (c: string): Fit => {
+      let cached = fitCache.get(c);
+      if (!cached) {
+        const r = ref(c).shape;
+        cached = nudgedFit(plainFit(shape, r), r);
+        fitCache.set(c, cached);
+      }
+      return cached;
+    };
+    const fit = fitChar(target);
+    const geomTarget = fit.cost * SCORE_SCALE;
+    let bestFit = cnn.best === target ? fit : (data[cnn.best] ? fitChar(cnn.best) : fit);
+    const bestGeom = data[cnn.best] ? bestFit.cost * SCORE_SCALE : Infinity;
+    const hybridScore = (g: number, l: number) => HYBRID_GEOM_W * g + HYBRID_CNN_W * Math.min(HYBRID_NLL_CAP, cnn.lse - l);
+
+    // Symmetric top-3 geometry tie-break when CNN top-1 confidence is low (handles e.g. CURSIVE_ZI and 甲 vs 申).
+    let rank = cnn.targetRank;
+    let best = cnn.best;
+    let score = hybridScore(geomTarget, cnn.targetLogit);
+    let bestScore = cnn.best === target ? score : hybridScore(bestGeom, cnn.bestLogit);
+    let rival = best === target ? cnn.second : best;
+    let rivalScore = rival && data[rival]
+      ? (rival === cnn.best
+          ? bestScore
+          : needClean
+            ? hybridScore(fitChar(rival).cost * SCORE_SCALE, cnn.secondLogit)
+            : Infinity)
+      : Infinity;
+
+    if (cnn.bestProb < HYBRID_GEOM_TIE_PROB) {
+      const top3: { c: string; geom: number }[] = [];
+      for (const c of [cnn.best, cnn.second, cnn.third]) {
+        if (c && data[c] && !top3.some(t => t.c === c)) top3.push({ c, geom: fitChar(c).cost * SCORE_SCALE });
+      }
+      top3.sort((a, b) => a.geom - b.geom);
+      if (top3.length > 0 && top3[0].geom <= HYBRID_GEOM_TIE_MAX && top3[0].c !== cnn.best) {
+        best = top3[0].c;
+        bestFit = fitChar(best);
+        bestScore = top3[0].geom;
+        const tIdx = top3.findIndex(t => t.c === target);
+        rank = tIdx >= 0 ? tIdx + 1 : 99;
+        score = geomTarget;
+        rival = best === target ? (top3[1]?.c ?? "") : best;
+        rivalScore = best === target ? (top3[1]?.geom ?? Infinity) : bestScore;
+      }
+    }
+
+    const close = geomTarget <= HYBRID_GEOM_MAX && score <= MAX_SCORE
+      && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
+    const meds = data[target].medians;
+    let incomplete: boolean;
+    if (close) {
+      const confidentComplete = cnn.pComplete >= 0.92 && cnn.targetProb >= 0.92;
+      incomplete = (!confidentComplete && missesStroke(shape, target, fit, false))
+        || (cnn.pComplete < 0.40 && missesStroke(shape, target, fit, true))
+        || (cnn.pComplete < 0.06 && meds.length >= 4 && geomTarget > 0.115);
+    } else {
+      incomplete = geomTarget <= MAX_SCORE && meds.length > 1 && fit.plain >= EXACT
+        && meds.some((_, k) => partFit(shape, without(meds, k)) < Math.min(fit.plain * 0.75, bestFit.aligned * 0.70));
+    }
+    const ok = close && !incomplete;
+    const clean = needClean && ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
+    return { ok, rank, score, best, bestScore, rival, rivalScore, incomplete, clean };
   }
 
   /** Scores the ink against every known character and decides whether it is `target`. */
-  function check(ink: Pt[][], target: string): Verdict {
+  function check(ink: Pt[][], target: string, opts?: { needClean?: boolean }): Verdict {
+    const needClean = opts?.needClean !== false;
     const strokes = ink.filter(s => s.length > 0);
     if (!data[target] || !strokes.length) return { ok: false, rank: Infinity, score: Infinity, best: "", bestScore: Infinity, rival: "", rivalScore: Infinity, incomplete: false, clean: false };
-    const shape = shapeOf(normalize(strokes, true));
     if (model) {
       const cnn = predictRelaxedCnn(model, strokes, target);
-      const fitCache = new Map<string, Fit>();
-      const fitChar = (c: string): Fit => {
-        let cached = fitCache.get(c);
-        if (!cached) {
-          const r = ref(c).shape;
-          cached = nudgedFit(plainFit(shape, r), r);
-          fitCache.set(c, cached);
-        }
-        return cached;
-      };
-      const fit = fitChar(target);
-      const geomTarget = fit.cost * SCORE_SCALE;
-      let bestFit = cnn.best === target ? fit : (data[cnn.best] ? fitChar(cnn.best) : fit);
-      const bestGeom = data[cnn.best] ? bestFit.cost * SCORE_SCALE : Infinity;
-      const hybridScore = (g: number, l: number) => HYBRID_GEOM_W * g + HYBRID_CNN_W * Math.min(HYBRID_NLL_CAP, cnn.lse - l);
-
-      // Symmetric top-3 geometry tie-break when CNN top-1 confidence is low (handles e.g. CURSIVE_ZI and 甲 vs 申).
-      let rank = cnn.targetRank;
-      let best = cnn.best;
-      let score = hybridScore(geomTarget, cnn.targetLogit);
-      let bestScore = cnn.best === target ? score : hybridScore(bestGeom, cnn.bestLogit);
-      let rival = best === target ? cnn.second : best;
-      let rivalScore = rival && data[rival]
-        ? (rival === cnn.best ? bestScore : hybridScore(fitChar(rival).cost * SCORE_SCALE, cnn.secondLogit))
-        : Infinity;
-
-      if (cnn.bestProb < HYBRID_GEOM_TIE_PROB) {
-        const top3: { c: string; geom: number }[] = [];
-        for (const c of [cnn.best, cnn.second, cnn.third]) {
-          if (c && data[c] && !top3.some(t => t.c === c)) top3.push({ c, geom: fitChar(c).cost * SCORE_SCALE });
-        }
-        top3.sort((a, b) => a.geom - b.geom);
-        if (top3.length > 0 && top3[0].geom <= HYBRID_GEOM_TIE_MAX && top3[0].c !== cnn.best) {
-          best = top3[0].c;
-          bestFit = fitChar(best);
-          bestScore = top3[0].geom;
-          const tIdx = top3.findIndex(t => t.c === target);
-          rank = tIdx >= 0 ? tIdx + 1 : 99;
-          score = geomTarget;
-          rival = best === target ? (top3[1]?.c ?? "") : best;
-          rivalScore = best === target ? (top3[1]?.geom ?? Infinity) : bestScore;
-        }
-      }
-
-      const close = geomTarget <= HYBRID_GEOM_MAX && score <= MAX_SCORE
-        && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
-      const meds = data[target].medians;
-      let incomplete: boolean;
-      if (close) {
-        const confidentComplete = cnn.pComplete >= 0.92 && cnn.targetProb >= 0.92;
-        incomplete = (!confidentComplete && missesStroke(shape, target, fit, false))
-          || (cnn.pComplete < 0.40 && missesStroke(shape, target, fit, true))
-          || (cnn.pComplete < 0.06 && meds.length >= 4 && geomTarget > 0.115);
-      } else {
-        incomplete = geomTarget <= MAX_SCORE && meds.length > 1 && fit.plain >= EXACT
-          && meds.some((_, k) => partFit(shape, without(meds, k)) < Math.min(fit.plain * 0.75, bestFit.aligned * 0.70));
-      }
-      const ok = close && !incomplete;
-      const clean = ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
-      return { ok, rank, score, best, bestScore, rival, rivalScore, incomplete, clean };
+      return checkWithCnn(strokes, target, cnn, needClean);
     }
+    const shape = shapeOf(normalize(strokes, true), false, true);
+    const chars = getChars();
     const coarse = toPath(shape.strokes, N_COARSE);
     // Sweep every character cheaply, by its path and by where its ink runs which way.
     const all = chars.length, byPath = new Float64Array(all), byDir = new Float64Array(all), byUndirected = new Float64Array(all);
@@ -722,11 +1034,27 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     return { ok, rank, score, best: scored[0].c, bestScore, rival: rival?.c ?? "", rivalScore, incomplete, clean };
   }
 
+  /** Scores a 2-character word together using Batch-2 CNN inference (halves weight memory bandwidth). */
+  function checkPair(
+    ink0: Pt[][], target0: string, ink1: Pt[][], target1: string, opts?: { needClean?: boolean },
+  ): [Verdict, Verdict] {
+    const needClean = opts?.needClean !== false;
+    const s0 = ink0.filter(s => s.length > 0), s1 = ink1.filter(s => s.length > 0);
+    if (!model || !data[target0] || !s0.length || !data[target1] || !s1.length) {
+      return [check(ink0, target0, opts), check(ink1, target1, opts)];
+    }
+    const [cnn0, cnn1] = predictRelaxedCnnBatch2(model, s0, target0, s1, target1);
+    return [
+      checkWithCnn(s0, target0, cnn0, needClean),
+      checkWithCnn(s1, target1, cnn1, needClean),
+    ];
+  }
+
   /** Builds the references ahead of time, a slice per call, so the first check doesn't stall. */
   function warm(budgetMs = 8): boolean {
     if (model) return true;
     const t = performance.now();
-    for (const c of chars) {
+    for (const c of getChars()) {
       if (refs.has(c)) continue;
       ref(c);
       if (performance.now() - t > budgetMs) return false;
@@ -744,6 +1072,10 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     const strokes = ink.filter(s => s.length > 0), meds = data[target]?.medians;
     if (!meds || !strokes.length || !(score <= MAX_SCORE)) return false;
     if (meds.length < 2) return true;
+    if (wasmGeom && wasmGeom.setInk(strokes)) {
+      const cp = ensureWasmRef(target);
+      return wasmGeom.looksFinished(cp);
+    }
     const shape = shapeOf(normalize(strokes, true)), whole = partFit(shape, meds);
     if (whole < EXACT) return true;
     const parts = meds.map((_, k) => without(meds, k));
@@ -754,5 +1086,5 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
   const strokeCount = (c: string) => data[c]?.medians.length ?? 0;
 
   const medians = (c: string) => data[c]?.medians ?? [];
-  return { check, looksFinished, strokeCount, warm, medians };
+  return { check, checkPair, looksFinished, strokeCount, warm, medians };
 }
