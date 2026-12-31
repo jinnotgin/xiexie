@@ -58,6 +58,16 @@ export interface Events {
   daily_started: Record<string, never>;
   daily_completed: { match: number; points: number; bonus_written: boolean };
   daily_word_marked: { word: string; wrong: number; matches: number[] };
+  /** The round reached the server, and how many tries that took. */
+  daily_sent: { tries: number; ms: number };
+  /** One try at reaching the daily's server that didn't work. The last one is also reported as an error. */
+  daily_request_failed: {
+    request: "load" | "send"; try: number; will_retry: boolean; ms: number;
+    // "blocked": no answer the app may read. On xiexie.web.app that includes Cloudflare stopping the server.
+    reason: "offline" | "timeout" | "blocked" | "refused";
+    status: number;   // 0 without an answer
+    code: string;     // the server's own word for it, or Cloudflare's number: 1102 is too much CPU
+  };
   daily_shared: { how: "sheet" | "copied" };
   daily_words_added: { word_count: number };
   practice_hint_requested: { hint_count: number };
@@ -71,12 +81,15 @@ export interface Events {
   account_signed_out: Record<string, never>;
 }
 
-/** Events that also go to the practice log, with the message they are logged under. */
+/** Events that also go to the log, with the message they are logged under. */
 const LOGGED: Partial<Record<keyof Events, string>> = {
   practice_session_started: "practice session started",
   practice_session_completed: "practice session completed",
   practice_session_abandoned: "practice session abandoned",
+  daily_sent: "daily round sent",
+  daily_request_failed: "daily request failed",
 };
+const WARNINGS = new Set<keyof Events>(["daily_request_failed"]);
 
 export function initAnalytics() {
   if (!enabled) {
@@ -100,7 +113,7 @@ export function track<E extends keyof Events>(event: E, ...[props]: Events[E] ex
   if (!enabled) return;
   posthog.capture(event, props);
   const message = LOGGED[event];
-  if (message) posthog.logger.info(message, { event, ...(props as Record<string, boolean | number | string>) });
+  if (message) posthog.logger[WARNINGS.has(event) ? "warn" : "info"](message, { event, ...(props as Record<string, boolean | number | string>) });
 }
 
 export function trackError(error: unknown) {

@@ -72,7 +72,7 @@ gets one per browser.
   on that device, and on Daily the first time. Both count towards the one day streak.
 - **Number:** 听写 #1 is `FIRST_DAY` in `src/lib/daily.ts`, and it goes up by one a day. Set it to the launch day.
 - **Rules and scoring:** `src/lib/daily.ts`. The app decides whether a character is right
-  (`src/features/practice/lib/mark.ts`), a little more forgiving than practice because there is no second try. How neat it is
+  (`src/features/practice/lib/mark.ts`), a little more forgiving than practice because there is no second try. It never asks Google. How neat it is
   comes from `src/features/practice/lib/closeness.ts`, apart from the practice checker so that changing one leaves the other alone.
   A ticked character is always worth at least 51, so a word with every character ticked is right.
 - **Server:** `functions/api/daily.ts`, a Cloudflare Pages Function over a D1 database (`migrations/`). It scores the ink

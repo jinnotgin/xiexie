@@ -46,8 +46,13 @@ function shared({ request, env }: Context, res: Response): Response {
   res.headers.set("Vary", "Origin");
   return res;
 }
-export const onRequestGet = async (c: Context) => shared(c, await today(c));
-export const onRequestPost = async (c: Context) => shared(c, await submit(c));
+/** Answers even when something breaks, so the app can tell, and report it, instead of getting a page it can't read. */
+async function answer(c: Context, how: (c: Context) => Promise<Response>): Promise<Response> {
+  try { return shared(c, await how(c)); }
+  catch (e) { console.error(e); return shared(c, refuse("server-error", 500)); }
+}
+export const onRequestGet = (c: Context) => answer(c, today);
+export const onRequestPost = (c: Context) => answer(c, submit);
 
 /** A day's six words. The first visitor of the day saves them, so an update to the app can't change them mid-day. */
 async function wordsOf(env: Env, day: string): Promise<DailyWord[] | null> {
