@@ -6,10 +6,12 @@ import { useTimers } from "../../../composables/useTimers";
 import Icon from "../../../components/Icon.vue";
 
 const props = defineProps<{ result: DailyResult }>();
+/** The app's main address, whichever one this is: friends all get the same link. */
+const MAIN = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? location.origin + "/";
 const { later } = useTimers();
 const copied = ref(false);
 async function share() {
-  const text = shareText(props.result, location.origin + "/daily");
+  const text = shareText(props.result, MAIN + "daily");
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try { await navigator.share({ text }); track("daily_shared", { how: "sheet" }); } catch { /* closed without sharing */ }
     return;
