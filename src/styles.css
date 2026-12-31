@@ -521,6 +521,28 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .moment{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 .moment h1{margin:0;font:700 2rem/1.15 Gabarito,Figtree,sans-serif;text-wrap:balance}
 .moment > svg{width:92px;height:92px}
+#adding{animation:appear .3s}
+/* From adding up to the result, and on to home (glide in lib/dom.ts): Momo and the card move to their new places. */
+.gliding :is(#adding > svg,#report .aside svg,#momo-big){view-transition-name:momo}
+.gliding :is(#report .card,#daily-result){view-transition-name:result}
+.gliding::view-transition-group(momo),.gliding::view-transition-group(result){animation-duration:.6s;animation-timing-function:cubic-bezier(.45,0,.2,1)}
+.gliding::view-transition-group(momo){z-index:1}
+.gliding::view-transition-old(root),.gliding::view-transition-new(root){animation-duration:.45s}
+.gliding::view-transition-new(result):only-child{animation:card-up .6s .1s cubic-bezier(.2,.9,.3,1) both}
+.no-glide :is(#home,#report){animation:appear .45s}
+.no-glide :is(#report .card,#daily-result){animation:card-up .6s cubic-bezier(.2,.9,.3,1) both}
+/* The result's own screen. */
+#report{--accent:var(--daily)}
+#report .card{text-align:center;width:100%;max-width:460px;margin:0;font-weight:600}
+#report h1{margin-bottom:8px;font-size:clamp(3rem,15vw,4.4rem);line-height:1;letter-spacing:-.03em;outline:none;animation:pop .5s .45s cubic-bezier(.3,1.5,.5,1) backwards}
+#report .beyond h1{font-size:clamp(2.4rem,11vw,3.4rem)}
+#report h1 small{display:block;margin-bottom:6px;color:var(--soft);font-size:1.15rem;line-height:1.2;letter-spacing:0}
+#report .card > p span{white-space:nowrap}
+#report .track i{animation-delay:.8s}
+#report .ladder em{animation-delay:1.4s}
+#report .scores li{animation:pop .35s calc(1.5s + var(--i)*.09s) backwards}
+#report .scores{margin-bottom:4px}
+@keyframes card-up{from{opacity:0;transform:translateY(60px)}}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}
 .moment:not(#bonus):has(.moment-actions)::before{content:"";margin-top:auto}
 #bonus > .note{margin-top:auto}
@@ -548,7 +570,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .ladder .here{color:var(--ink);font-weight:700}
 .ladder em{position:absolute;top:-6px;width:24px;height:24px;border:4px solid var(--raised);border-radius:50%;background:var(--accent);translate:-50% 0;animation:pop .3s .6s backwards}
 /* The secret word: the bar turns gold, runs off the end, and its dot turns into a glowing 密. */
-#daily-result.beyond{background:radial-gradient(circle at 100% 30%,color-mix(in srgb,var(--marker) 42%,transparent),transparent 62%),var(--raised);box-shadow:0 0 0 2.5px var(--marker),0 0 46px 6px color-mix(in srgb,var(--marker) 55%,transparent)}
+.card.beyond{background:radial-gradient(circle at 100% 30%,color-mix(in srgb,var(--marker) 42%,transparent),transparent 62%),var(--raised);box-shadow:0 0 0 2.5px var(--marker),0 0 46px 6px color-mix(in srgb,var(--marker) 55%,transparent)}
 .ladder.beyond{margin-right:22px}
 .beyond .track i{width:calc(100% + 14px)!important;background:linear-gradient(90deg,color-mix(in srgb,var(--marker) 45%,transparent),var(--marker) 62%,#c62f2a);animation:run .75s cubic-bezier(.6,0,.9,.6) backwards}
 .burst{position:absolute;right:-14px;top:6px}

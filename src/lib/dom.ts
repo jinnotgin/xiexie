@@ -3,6 +3,20 @@ export const cssVar = (n: string) => getComputedStyle(document.documentElement).
 export const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
+ * Changes what's on screen with a view transition. The page is marked `gliding` meanwhile, which styles.css uses to say
+ * what moves. Browsers without them also get `no-glide`, for a plain animation of the new screen.
+ */
+export async function glide(change: () => Promise<unknown>) {
+  if (reduceMotion) return void await change();
+  const marks = document.documentElement.classList;
+  marks.add("gliding");
+  try {
+    if (document.startViewTransition) await document.startViewTransition(async () => { await change(); }).finished;
+    else { marks.add("no-glide"); await change(); await new Promise(res => setTimeout(res, 700)); }
+  } finally { marks.remove("gliding", "no-glide"); }
+}
+
+/**
  * No double-tap zoom: quick taps and short strokes set it off by accident. styles.css turns it off with
  * touch-action; this covers iOS versions that zoom anyway. Pinch zoom still works.
  */

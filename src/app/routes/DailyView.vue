@@ -6,13 +6,14 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isFar, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
+import { COUNT, isFar, isRight, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
 import { closeness } from "../../features/practice/lib/closeness";
 import type { CharMedians } from "../../features/practice/lib/relaxed";
 import { relaxedChecker } from "../../features/practice/lib/checker";
 import { markInk } from "../../features/practice/lib/mark";
 import { charData } from "../../lib/chardata";
-import { confetti, reduceMotion } from "../../lib/dom";
+import { confetti, glide, reduceMotion } from "../../lib/dom";
+import { LINES, pick } from "../../lib/momo";
 import { speak, speechOk } from "../../lib/speech";
 import { track } from "../../lib/analytics";
 import { useProgressStore } from "../../stores/progress";
@@ -22,6 +23,7 @@ import InkPad from "../../features/practice/components/InkPad.vue";
 import { useWritingClock } from "../../features/daily/composables/useWritingClock";
 import DailyClock from "../../features/daily/components/DailyClock.vue";
 import DailyHeading from "../../features/daily/components/DailyHeading.vue";
+import DailyReport from "../../features/daily/components/DailyReport.vue";
 import DailyPaper from "../../features/daily/components/DailyPaper.vue";
 import DailyScore from "../../features/daily/components/DailyScore.vue";
 import PenMark from "../../features/daily/components/PenMark.vue";
@@ -39,7 +41,7 @@ const { later, cancel } = timers;
 
 const BOX = 1000;   // ink is kept in a box this wide, whatever size the pad is
 
-const phase = ref<"writing" | "marking" | "done" | "bonus" | "sending" | "failed" | "late">("writing");
+const phase = ref<"writing" | "marking" | "done" | "bonus" | "sending" | "result" | "failed" | "late">("writing");
 const at = ref(0);                       // which of today's words is on the card
 const word = computed(() => daily.words[at.value]);
 const chars = computed(() => [...word.value?.w ?? ""]);
@@ -172,8 +174,18 @@ function next() {
 }
 function passBonus() { burst?.remove(); daily.passBonus(); finish(); }
 
+const ADDING_MS = 1800;                  // long enough to read Momo's line, however fast the server is
+const adding = ref("");
+/** Momo's lines take turns if the server is slow. */
+function sayAdding() {
+  if (phase.value !== "sending") return;
+  adding.value = pick(LINES.adding);
+  later(sayAdding, 2600);
+}
 async function finish() {
   phase.value = "sending";
+  const shown = performance.now();
+  sayAdding();
   const { attempts } = daily.saved;
   const written = attempts.map((a, i) => [...daily.words[i].w].filter((_, k) => a.ink[k]?.length).join("")).join("");
   if (!daily.saved.counted && written) { daily.markCounted(); await learner.countDaily(written); }
@@ -182,8 +194,14 @@ async function finish() {
   if (sent !== "ok") { phase.value = sent; return; }
   const r = daily.saved.result!;
   track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null });
-  router.replace({ name: "home" });
+  later(async () => {
+    await glide(async () => { phase.value = "result"; await nextTick(); });
+    if (timers.alive() && r.words.every(isRight)) burst = confetti();
+  }, Math.max(0, ADDING_MS - (performance.now() - shown)));
 }
+const home = () => router.replace({ name: "home" });
+/** From the result, its card shrinks into its place on home. */
+const leave = () => phase.value === "result" ? glide(home) : home();
 
 // The square changed size (rotation, split view): fit the ink to it once it settles.
 let refitTimer: Timer | undefined;
@@ -209,7 +227,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
 <template>
   <section id="practice" :class="['test', { bonus: onBonus }]">
     <div class="topbar">
-      <button class="close" id="quit" aria-label="Back home. Today's words are kept" @click="router.replace({ name: 'home' })"><Icon name="close" /></button>
+      <button class="close" id="quit" aria-label="Back home. Today's words are kept" @click="leave"><Icon name="close" /></button>
       <DailyHeading :day="daily.saved.daily!.day"><DailyClock :ms="spent" :running="clock.running.value && !onBonus" /></DailyHeading>
     </div>
     <div v-show="phase === 'writing' || phase === 'marking' || phase === 'done'" class="sheet">
@@ -256,7 +274,8 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       <p class="aside"><Momo mood="wow" />All five right! Write this one and you go beyond Primary 6.</p>
       <div class="moment-actions"><button class="btn primary big" id="bonus-yes" @click="startWord(COUNT)">Write it</button><button class="quiet" id="bonus-no" @click="passBonus">Skip it</button></div>
     </div>
-    <div v-else-if="phase === 'sending'" class="moment" role="status"><Momo mood="happy" /><h1>Adding up your strokes…</h1></div>
+    <div v-else-if="phase === 'sending'" class="moment" id="adding" role="status"><Momo mood="happy" /><Transition name="line" mode="out-in"><h1 :key="adding">{{ adding }}</h1></Transition></div>
+    <DailyReport v-else-if="phase === 'result'" :result="daily.saved.result!" @done="leave" />
     <div v-else-if="phase === 'failed'" class="moment" role="alert">
       <Momo mood="hmm" /><h1>Couldn't send your words</h1><p class="note">They're safe on this device. Send them before midnight in Singapore.</p>
       <div class="moment-actions"><button class="btn primary big" @click="finish">Try again</button><button class="quiet" @click="router.replace({ name: 'home' })">Later</button></div>
