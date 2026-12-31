@@ -78,7 +78,16 @@ describe("reaching the daily's server", () => {
     setActivePinia(createPinia());
     const other = useDailyStore();
     await run(other.load());
-    expect(other.status).toBe("offline");
+    expect([other.status, other.unplugged]).toEqual(["offline", false]);
+    track.mockClear(); trackError.mockClear();
+    answers = [STOPPED];   // home keeps checking while it's open: once each time, without reporting the same trouble again
+    await run(other.load());
+    expect([track.mock.calls.length, trackError.mock.calls.length]).toEqual([0, 0]);
+    answers = [STOPPED, WORDS];
+    const again = other.reload();
+    expect(other.status).toBe("loading");
+    await run(again);
+    expect(other.status).toBe("ready");
   });
   it("gets an answer it can read when the server breaks", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

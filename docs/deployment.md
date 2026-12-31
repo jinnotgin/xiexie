@@ -37,7 +37,7 @@ address is used by:
 The server only answers other addresses listed in `DAILY_ORIGINS` (`wrangler.jsonc`), matched exactly. Keep the daily's
 requests simple (plain text, no custom headers): the server doesn't answer the permission check browsers make otherwise.
 
-If the daily can't be reached, home opens on Practice and the Daily tab says it needs a connection. If the server has no
+If the daily can't be reached, home opens on Practice and the Daily tab offers to try again. If the server has no
 words, the Daily tab is hidden.
 
 ## Settings

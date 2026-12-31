@@ -315,7 +315,13 @@ async function signOut() {
     <div :class="['deck', { 'daily-deck': tab === 'daily' }]">
       <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
       <template v-if="tab === 'daily'">
-        <p v-if="daily.status !== 'ready'" class="card note" id="daily-offline">{{ daily.status === "loading" ? "Getting today's five…" : "Today's five needs a connection." }}</p>
+        <section v-if="daily.status !== 'ready'" class="card" id="daily-offline">
+          <div role="status">
+            <p v-if="daily.status === 'loading'" class="note">Getting today's five…</p>
+            <template v-else><h2>{{ daily.unplugged ? "You're offline" : "Couldn't get today's five" }}</h2><p class="note">{{ daily.unplugged ? "Today's five needs a connection. Practice still works." : "Practice still works in the meantime." }}</p></template>
+          </div>
+          <button v-if="daily.status === 'offline'" class="btn primary big" @click="daily.reload()">Try again</button>
+        </section>
         <DailyResult v-else-if="daily.done" :ends-in="endsIn" />
         <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
           <DailyBoard />

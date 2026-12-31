@@ -60,6 +60,9 @@ export const useDailyStore = defineStore("daily", () => {
   /** "off" when there is no daily here at all: the server has no words, or isn't there. */
   const status = ref<"loading" | "ready" | "offline" | "off">("loading");
 
+  /** The phone itself says it has no connection. Otherwise the trouble could be at either end. */
+  const unplugged = ref(false);
+
   const words = computed(() => saved.daily ? [...saved.daily.words, saved.daily.bonus] : []);
   const canBonus = computed(() => saved.attempts.length === COUNT && !saved.passed && bonusOpen(saved.attempts.map(a => a.score)));
   /** Every word that is going to be written has been. */
@@ -69,8 +72,9 @@ export const useDailyStore = defineStore("daily", () => {
   /**
    * Asks the server, and again if it is unreachable or stopped: a server that has just started can run out of time, and
    * is quicker the next time. Asking twice is safe, since the first round to arrive counts. Throws when it gives up.
+   * `quiet` is one try that isn't reported, for checking again in the background after that.
    */
-  async function ask(request: "load" | "send", init?: RequestInit): Promise<Answer> {
+  async function ask(request: "load" | "send", init?: RequestInit, quiet = false): Promise<Answer> {
     const start = performance.now();
     for (let n = 1; ; n++) {
       let status = 0, code = "", reason: Events["daily_request_failed"]["reason"] = "refused";
@@ -90,12 +94,13 @@ export const useDailyStore = defineStore("daily", () => {
         reason = !navigator.onLine ? "offline" : (e as Error)?.name === "TimeoutError" ? "timeout" : "blocked";
       }
       // Not without a connection, nor once the player has waited a while: they can try again themselves.
-      const wait = WAITS[n - 1], again = !!wait && reason !== "offline" && performance.now() - start < PATIENCE;
+      const wait = WAITS[n - 1], again = !quiet && !!wait && reason !== "offline" && performance.now() - start < PATIENCE;
       report(again);
       if (!again) throw new Error("daily-unreachable");
       await new Promise(res => setTimeout(res, wait));
 
       function report(will_retry: boolean) {
+        if (quiet) return;
         track("daily_request_failed", { request, try: n, will_retry, ms: Math.round(performance.now() - start), reason, status, code });
         // Being offline is nobody's fault, so it isn't an error to look into.
         if (!will_retry && reason !== "offline") trackError(new Error(`Daily ${request} failed: ${[reason, status || "", code].filter(Boolean).join(" ")}`));
@@ -118,7 +123,7 @@ export const useDailyStore = defineStore("daily", () => {
     if (!today) saved.claim = false;
     try {
       const { player, claim } = saved;
-      const { body } = await ask("load", claim ? { method: "POST", body: JSON.stringify({ day: saved.daily!.day, player, was: saved.guest }) } : undefined);
+      const { body } = await ask("load", claim ? { method: "POST", body: JSON.stringify({ day: saved.daily!.day, player, was: saved.guest }) } : undefined, status.value === "offline");
       if (player !== saved.player) return;   // someone signed in or out meanwhile, which asks again
       if (body && claim) saved.claim = false;
       if (!body?.daily) { if (!today) status.value = "off"; return; }
@@ -126,8 +131,11 @@ export const useDailyStore = defineStore("daily", () => {
       saved.daily = body.daily;
       if (body.result) keep(body.result); else save();
       status.value = "ready";
-    } catch { if (!today) status.value = "offline"; }
+    } catch { if (!today) { unplugged.value = !navigator.onLine; status.value = "offline"; } }
   }
+
+  /** For the player to ask again after a failure, with all the tries. */
+  function reload() { status.value = "loading"; return load(); }
 
   /** Plays as an account, whose one go a day counts on all its devices, or as this browser's guest (null). */
   async function playAs(uid: string | null) {
@@ -163,5 +171,5 @@ export const useDailyStore = defineStore("daily", () => {
     } catch { return "failed"; }
   }
 
-  return { saved, status, words, canBonus, finished, done, load, catchUp, playAs, add, passBonus, markCounted, markAdded, send };
+  return { saved, status, unplugged, words, canBonus, finished, done, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, send };
 });
