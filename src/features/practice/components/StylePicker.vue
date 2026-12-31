@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The two writing styles as a pair of cards: 起 written both ways, side by side and on a loop.
- * Stroke by stroke draws the textbook's ten strokes in order; Relaxed writes it the everyday
- * way, seven pen strokes with some joined up. Used by the warm-up and by home's writing sheet.
+ * Freehand ("relaxed" in the code) writes it the everyday way, seven pen strokes with some
+ * joined up; Stroke by stroke draws the textbook's ten strokes in order. Used by the warm-up and by home's writing sheet.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Pt } from "../lib/relaxed";
@@ -10,7 +10,7 @@ import { DEMO, joinedUp, lengthOf, progressAt, smoothPath, timeline } from "../l
 import { charData } from "../../../lib/chardata";
 import { reduceMotion } from "../../../lib/dom";
 
-defineProps<{ chosen: "strict" | "relaxed" | null }>();
+defineProps<{ chosen: "strict" | "relaxed" }>();
 const emit = defineEmits<{ pick: [style: "strict" | "relaxed"] }>();
 
 const data = charData()[DEMO.ch] as { strokes: string[]; medians: Pt[][] };
@@ -20,7 +20,7 @@ const uid = Math.random().toString(36).slice(2, 8);
 
 // Stroke by stroke: each outline clips a fat line run along its median, as HanziWriter animates it.
 const STRICT = timeline(data.medians.map(lengthOf), 1.2, 230);
-// Relaxed: a quicker pen, barely lifted between strokes.
+// Freehand: a quicker pen, barely lifted between strokes.
 const LOOSE = timeline(pen.map(lengthOf), 1.45, 130);
 const HOLD = 1800;
 const PERIOD = Math.max(STRICT.total, LOOSE.total) + HOLD;
@@ -79,6 +79,18 @@ const looseCount = computed(() => looseAt.value === pen.length ? `${pen.length} 
 
 <template>
   <div class="wu-cards" role="group" aria-label="Writing style">
+    <button class="wu-card" :aria-pressed="chosen === 'relaxed'" @click="emit('pick', 'relaxed')">
+      <svg viewBox="0 0 1024 1024" aria-hidden="true">
+        <g class="wu-grid"><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
+        <g transform="translate(0, 900) scale(1, -1)">
+          <path v-for="(s, i) in pen" :key="i" ref="inks" class="wu-ink" :d="smoothPath(s)" />
+          <circle ref="nib" class="wu-nib" r="30" />
+        </g>
+      </svg>
+      <span class="wu-count">{{ looseCount }}&nbsp;</span>
+      <strong>Freehand</strong>
+    </button>
+
     <button class="wu-card" :aria-pressed="chosen === 'strict'" @click="emit('pick', 'strict')">
       <svg viewBox="0 0 1024 1024" aria-hidden="true">
         <g class="wu-grid"><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
@@ -92,18 +104,6 @@ const looseCount = computed(() => looseAt.value === pen.length ? `${pen.length} 
       </svg>
       <span class="wu-count">{{ strictCount }}&nbsp;</span>
       <strong>Stroke by stroke</strong>
-    </button>
-
-    <button class="wu-card" :aria-pressed="chosen === 'relaxed'" @click="emit('pick', 'relaxed')">
-      <svg viewBox="0 0 1024 1024" aria-hidden="true">
-        <g class="wu-grid"><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
-        <g transform="translate(0, 900) scale(1, -1)">
-          <path v-for="(s, i) in pen" :key="i" ref="inks" class="wu-ink" :d="smoothPath(s)" />
-          <circle ref="nib" class="wu-nib" r="30" />
-        </g>
-      </svg>
-      <span class="wu-count">{{ looseCount }}&nbsp;</span>
-      <strong>Relaxed</strong>
     </button>
   </div>
 </template>

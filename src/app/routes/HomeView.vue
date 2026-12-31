@@ -332,7 +332,7 @@ async function signOut() {
             <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />
           </button>
           <button id="open-mode" aria-haspopup="dialog" @click="sheet = 'mode'">
-            <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Relaxed" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
+            <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Freehand" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
           </button>
         </div>
         <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
@@ -348,7 +348,7 @@ async function signOut() {
 
       <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
         <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
-        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> Today's five is always Relaxed, so scores are fair.</template></p>
+        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> Today's five is always freehand, so scores are fair.</template></p>
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">

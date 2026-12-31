@@ -141,7 +141,7 @@ describe("sync round", () => {
     const older = round(new Map(), meta(), sync({ settingsAt: 100 }), c);
     expect(older.patch).toBeNull();
     expect(older.pull.meta).toMatchObject({ levels: ["p3"], relaxed: true });
-    const newer = round(new Map(), meta({ levels: ["p5"] }), sync({ settingsAt: 300 }), c);
+    const newer = round(new Map(), meta({ levels: ["p5"], relaxed: false }), sync({ settingsAt: 300 }), c);
     expect(newer.patch!.settings).toEqual({ levels: ["p5"], relaxed: false, at: 300 });
     expect(newer.pull.meta.levels).toBeUndefined();
   });

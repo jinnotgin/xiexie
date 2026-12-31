@@ -477,8 +477,8 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
         <span>{{ counter }}</span>
         <div class="bar" id="dots" role="progressbar" aria-label="Round" :aria-valuenow="Math.round(doneShare * 100)"><i :style="{ width: doneShare * 100 + '%' }"></i></div></div>
       <div v-if="!session.counts" class="seg mode-switch" id="mode-switch" role="group" aria-label="Writing mode for this round">
+        <button id="round-relaxed" :aria-pressed="session.relaxed" @click="setMode(true)">Freehand</button>
         <button id="round-strict" :aria-pressed="!session.relaxed" @click="setMode(false)">Stroke by stroke</button>
-        <button id="round-relaxed" :aria-pressed="session.relaxed" @click="setMode(true)">Relaxed</button>
       </div>
     </div>
     <div class="sheet">

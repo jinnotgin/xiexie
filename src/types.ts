@@ -24,7 +24,7 @@ export interface Meta {
   streak: number;
   lastDay: string | null;
   levels: string[];
-  relaxed: boolean;
+  relaxed: boolean;   // practice writing mode: Freehand on screen, or stroke by stroke
   warmedUp?: boolean;     // the first-round warm-up is done, or not needed (a mode was picked on home)
   written: number;
   week?: string;           // Monday of the week weekWritten counts (see weekKey)

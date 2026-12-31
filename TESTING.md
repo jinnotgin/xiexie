@@ -74,7 +74,7 @@ Fold and unfold it in the middle of a word too: the ink has to stay and fit the 
 
 - **Daily:** writing, with the first character left blank so "zhuàng left blank" shows (the longest it gets); marked;
   the secret word; the result.
-- **Practice:** Home, a round in Relaxed and in Stroke by stroke, the summary.
+- **Practice:** Home, a round in Freehand and in Stroke by stroke, the summary.
 - **Library** and one open sheet, such as Level.
 
 ### How

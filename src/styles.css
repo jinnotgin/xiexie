@@ -616,7 +616,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .warmup .wu-cards{margin-top:22px}
 .wu-card strong{padding:0 6px}
 .modal.bottom .wu-cards{text-align:center}
-.wu-card{align-content:start;padding:0 0 12px;border:2px solid color-mix(in srgb,var(--ink) 24%,transparent);border-radius:24px;background:var(--square);line-height:1.3}
+.wu-card{display:grid;align-content:start;justify-items:center;padding:0 0 12px;border:2px solid color-mix(in srgb,var(--ink) 24%,transparent);border-radius:24px;background:var(--square);line-height:1.3}
 .wu-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .wu-card svg{display:block;width:100%;aspect-ratio:1}
 .wu-count{display:block;color:var(--soft);font-size:.86rem;min-height:1.3em}
