@@ -1,8 +1,8 @@
 /* =========================================================
    The daily's marking, as the server does it: the same code
    and handwriting model as the app. Loaded with the first
-   character a server marks, which takes about 25 ms of CPU;
-   after that a character takes about 5.
+   character a server marks, which takes 20 to 30 ms of CPU.
+   The next few take about 10 and after that about 6.
    ========================================================= */
 import { loadEmbeddedRelaxedModel, type EmbeddedRelaxedManifest } from "../src/lib/relaxedCnn";
 import { markInk } from "../src/features/practice/lib/mark";

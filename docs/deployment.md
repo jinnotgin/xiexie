@@ -25,8 +25,10 @@ only. Never redirect it: a guest would lose their progress.
 Cloudflare's free plan covers 100,000 server requests and 5 million database rows read a day, and allows 10 ms of CPU per
 request. Past that the daily stops until the next day (00:00 UTC) and nothing is billed.
 
-Marking a character takes about 5 ms, so the app sends them one at a time and a round is 11 to 13 requests, or about
-7,000 rounds a day. Marking a whole round in one request takes about 45 ms, which needs the paid plan. To switch to that,
+Marking a character takes about 6 ms once a server has warmed up, so the app sends them one at a time and a round is 11
+to 13 requests, or about 7,000 rounds a day. The first character on a new server takes 20 to 30 ms and the next few about
+10. Cloudflare let every one of those through in tests on 31 December 2026, but doesn't promise to. A character it
+refuses (error 1102) is sent again when the round ends. Marking a whole round in one request takes about 45 ms, which needs the paid plan. To switch to that,
 set `WHOLE_ROUND` to `true` in `src/features/daily/stores/daily.ts` and release the app. The server takes both already,
 and copies that haven't updated keep working.
 

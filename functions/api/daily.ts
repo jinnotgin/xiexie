@@ -51,8 +51,12 @@ function shared({ request, env }: Context, res: Response): Response {
 export const onRequestGet = async (c: Context) => shared(c, await today(c));
 export const onRequestPost = async (c: Context) => shared(c, await submit(c));
 
+/** The last day read. Its words can't change, and every character sent needs them. */
+let known: { db: Env["DB"]; day: string; words: DailyWord[] } | null = null;
+
 /** A day's six words. The first visitor of the day saves them, so an update to the app can't change them mid-day. */
 async function wordsOf(env: Env, day: string): Promise<DailyWord[] | null> {
+  if (known?.db === env.DB && known.day === day) return known.words;
   const saved = () => env.DB.prepare("SELECT words FROM daily WHERE day = ?").bind(day).first<{ words: string }>();
   let row = await saved();
   if (!row && env.DAILY_SEED) {
@@ -60,7 +64,9 @@ async function wordsOf(env: Env, day: string): Promise<DailyWord[] | null> {
       .bind(day, JSON.stringify(await wordsFor(day, env.DAILY_SEED))).run();
     row = await saved();
   }
-  return row && JSON.parse(row.words);
+  if (!row) return null;
+  known = { db: env.DB, day, words: JSON.parse(row.words) };
+  return known.words;
 }
 
 async function today({ request, env }: Context): Promise<Response> {
