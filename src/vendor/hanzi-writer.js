@@ -41,6 +41,8 @@
 //   #12 Stroke endings: brush tails (看's 横折) may be left out; a missing real hook is named, and
 //       accepted after a few tries
 //   #13 Small strokes: distance measured to the line, and finger wobble smoothed out of the ink
+//   #14 Plain strokes: allow gentle brush curves and tiny lifts to straighten, and extra length
+//       when the ink covers the expected stroke
 // =============================================================================
 
 var HanziWriter = (function () {
@@ -986,6 +988,13 @@ var HanziWriter = (function () {
     length(strokePoints) < SMALL_STROKE && inkFits(smoothInk(points), strokePoints, leniency);
   // <<< [xiexie patch 13b] END
 
+  // >>> [xiexie patch 14a] BEGIN: share the outline check with plainStrokeMatch
+  const outlineFits = (normCurve, reference, leniency) => {
+    const normReference = normalizeCurve(reference);
+    return SHAPE_FIT_ROTATIONS.some(theta => frechetDist(normCurve, rotate(normReference, theta)) <= FRECHET_THRESHOLD * leniency);
+  };
+  // <<< [xiexie patch 14a] END
+
   const inkFits = (curve1, curve2, leniency) => {
     const sections = getSections(curve2);
     const withoutTick = magnitude(sections[0]) < Math.max(TICK_ALLOWANCE, TICK_MAX_SHARE * length(curve2)) ? sections.slice(1) : sections;
@@ -1003,11 +1012,76 @@ var HanziWriter = (function () {
     const normCurve1 = normalizeCurve(curve1);
     return (hasHook ? HOOK_STRETCHES : [1]).some(stretch => {
       const reference = stretch === 1 ? curve2 : [...curve2, { x: tip.x + hook.x * (stretch - 1), y: tip.y + hook.y * (stretch - 1) }];
-      const normCurve2 = normalizeCurve(reference);
-      return SHAPE_FIT_ROTATIONS.some(theta => frechetDist(normCurve1, rotate(normCurve2, theta)) <= FRECHET_THRESHOLD * leniency);
+      // >>> [xiexie patch 14b] BEGIN: same rotated Fréchet check, extracted above
+      // original:
+      //   const normCurve2 = normalizeCurve(reference);
+      //   return SHAPE_FIT_ROTATIONS.some(theta => frechetDist(normCurve1, rotate(normCurve2, theta)) <= FRECHET_THRESHOLD * leniency);
+      return outlineFits(normCurve1, reference, leniency);
+      // <<< [xiexie patch 14b] END
     });
   };
   // <<< [xiexie patch 11b] END
+
+  // >>> [xiexie patch 14c] BEGIN: plainStrokeMatch (additive; called from patch 6)
+  const BRUSH_ANGLE = 75 * Math.PI / 180; // a sharper entry or lift is a turn
+  const CORNER_ANGLE = 55 * Math.PI / 180;
+  const ROUNDED_CORNER_ANGLE = 80 * Math.PI / 180;
+  const PLAIN_ANGLE = 25 * Math.PI / 180; // allowed lean, end to end
+
+  // A 撇 can bend gradually and a short 横 can end in a tiny lift. Keep both sharp
+  // turns and rounded corners (酒's 竖弯) compulsory. Allow patch 11’s entry tick unless it turns sharply.
+  const isPlainStroke = (sections, len) => {
+    if (sections.length > 1 && magnitude(sections[0]) < Math.max(TICK_ALLOWANCE, TICK_MAX_SHARE * len)) {
+      if (angleBetween(sections[0], sections[1]) >= BRUSH_ANGLE) return false;
+      sections = sections.slice(1);
+    }
+    let total = 0;
+    for (let i = 1; i < sections.length; i++) {
+      const bend = angleBetween(sections[i - 1], sections[i]);
+      if (i === sections.length - 1 && magnitude(sections[i]) < 45 && bend < BRUSH_ANGLE) break;
+      total += bend;
+      if (bend >= CORNER_ANGLE || total >= ROUNDED_CORNER_ANGLE) return false;
+    }
+    return true;
+  };
+
+  // Keep this exception local to the expected stroke. Loosening shapeFit would also
+  // change which earlier strokes count as retraced and which later ones compete.
+  function plainStrokeMatch(userStroke, character, strokeNum) {
+    const points = stripDuplicates(userStroke.points);
+    if (points.length < 2) return false;
+    const stroke = character.strokes[strokeNum];
+    const len = stroke.getLength();
+    const ratio = length(points) / len;
+    if (ratio < 0.6 || ratio > 6) return false;
+    const sections = getSections(stroke.points);
+    if (!isPlainStroke(sections, len)) return false;
+    const chord = p => subtract(arrLast(p), p[0]);
+    const axis = chord(stroke.points);
+    if (angleBetween(chord(points), axis) > PLAIN_ANGLE) return false;
+
+    // On a short stroke allow a finger's width, unless both ends land squarely
+    // on another stroke. On a long sweep the finish varies more than the start.
+    const startGap = s => distance(points[0], s.getStartingPoint());
+    const endGap = s => distance(arrLast(points), s.getEndingPoint());
+    const nearby = sections.length > 1 && ratio <= 1.6 && startGap(stroke) <= Math.max(65, 0.2 * len) &&
+      endGap(stroke) <= Math.max(90, 0.4 * len);
+    if (!nearby && ratio < 1.2) return false;
+    if (!outlineFits(normalizeCurve(points), stroke.points, SHAPE_LENIENCY)) return false;
+    if (character.strokes.some(s => s !== stroke && startGap(s) < 25 && endGap(s) < 25)) return false;
+    if (nearby) return 'nearby';
+
+    // For overlong ink, measure from the reference back to the ink. It must
+    // cover both ends and run closer to this stroke than to a parallel neighbour.
+    const ink = new Stroke('', points, strokeNum);
+    const gapTo = s => ink.getAverageDistance(outlineCurve(s.points));
+    const gap = gapTo(stroke);
+    if (gap > 70 || ink.getDistance(stroke.getStartingPoint()) > 90 || ink.getDistance(stroke.getEndingPoint()) > 90) return false;
+    const closer = character.strokes.some(s => s !== stroke &&
+      angleBetween(chord(s.points), axis) <= SECTION_ANGLE && gapTo(s) < gap);
+    return closer ? false : 'overlong';
+  }
+  // <<< [xiexie patch 14c] END
 
   // >>> [xiexie patch 12b] BEGIN: brush tails and real hooks (additive; called from patch 6)
   // The font ends many strokes with a small turn. In 月 and 小 it is a hook, part of the stroke. In
@@ -1639,11 +1713,21 @@ var HanziWriter = (function () {
         meta
       } = strokeMatches(this._userStroke, this._character, this._currentStrokeIndex, strictOpts);
       const isHooklessMatch = !isFullMatch && !!ending && strokeMatches(this._userStroke, this._character, this._currentStrokeIndex, hooklessOpts).isMatch;
-      const isMatch = isFullMatch || isHooklessMatch && !ending.hook;
+      // >>> [xiexie patch 14d] BEGIN: allow plain ink, never for a real hook
+      // original:
+      //   const isMatch = isFullMatch || isHooklessMatch && !ending.hook;
+      //   const isBackwardsAccepted = meta.isStrokeBackwards && acceptBackwardsStrokes;
+      //   const isMisplaced = !isMatch && !isBackwardsAccepted && (misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, strictOpts) ||
+      //     !!ending && !ending.hook && misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, hooklessOpts));
       const isBackwardsAccepted = meta.isStrokeBackwards && acceptBackwardsStrokes;
-      // right stroke, wrong spot: counted, but flagged
-      const isMisplaced = !isMatch && !isBackwardsAccepted && (misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, strictOpts) ||
+      const plain = !isFullMatch && !isHooklessMatch && !isBackwardsAccepted && !(ending && ending.hook) &&
+        plainStrokeMatch(this._userStroke, this._character, this._currentStrokeIndex);
+      const isMatch = isFullMatch || isHooklessMatch && !ending.hook || plain === 'nearby';
+      // An overlong line counts once, flagged as misplaced.
+      const isMisplaced = !isMatch && !isBackwardsAccepted && (plain === 'overlong' ||
+        misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, strictOpts) ||
         !!ending && !ending.hook && misplacedStrokeMatches(this._userStroke, this._character, this._currentStrokeIndex, hooklessOpts));
+      // <<< [xiexie patch 14d] END
       const missingHook = isHooklessMatch && !isMatch && !isMisplaced && !isBackwardsAccepted ? ending.hook : undefined;
       const isHookForgiven = !!missingHook && this._mistakesOnStroke + 1 >= HOOK_TRIES;
       // if markStrokeCorrectAfterMisses is passed, just force the stroke to count as correct after n tries
