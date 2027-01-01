@@ -12,7 +12,7 @@ import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
 import { closeness, passesCloseness } from "../../src/features/practice/lib/closeness";
 import {
-  COUNT, allRight, bonusOpen, dailyKey, isFar, isInk, matchOf, standingOf, timeOf, totals, scoreOf,
+  COUNT, allRight, bonusOpen, charsRight, dailyKey, isFar, isInk, matchOf, standingOf, timeOf, totals, scoreOf,
   type Attempt, type DailyResult, type DailyWord, type Ink,
 } from "../../src/lib/daily";
 
@@ -114,14 +114,14 @@ async function submit({ request, env }: Context): Promise<Response> {
       const ref = strokesOf([...words[i].w][k]);
       return a.marks ? passesCloseness(ink, ref, cost => !isFar(matchOf(cost))) ? 100 : 0 : matchOf(closeness(ink, ref));
     });
-    return { score: scoreOf(matches, a), right: allRight(matches, a) };
+    return { score: scoreOf(matches, a), right: allRight(matches, a), chars: [...words[i].w].map((_, k) => charsRight(matches, a)[k] ?? false) };
   });
-  const scores = marked.map(m => m.score), right = marked.map(m => m.right);
-  if (scores.length > COUNT && !bonusOpen(right)) return refuse("bad-attempts");
+  const scores = marked.map(m => m.score), right = marked.map(m => m.right), chars = marked.map(m => m.chars);
+  if (scores.length > COUNT && !bonusOpen(chars)) return refuse("bad-attempts");
   const t = totals(scores);
   // Sending twice (a lost reply, a second tab) keeps the first score.
-  const saved = await env.DB.prepare("INSERT INTO scores (day, player, points, words, at, times, correct) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
-    .bind(day, player, t.points, JSON.stringify(scores), now, JSON.stringify(attempts.map(a => a.ms ?? null)), JSON.stringify(right)).run();
+  const saved = await env.DB.prepare("INSERT INTO scores (day, player, points, words, at, times, correct, chars) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+    .bind(day, player, t.points, JSON.stringify(scores), now, JSON.stringify(attempts.map(a => a.ms ?? null)), JSON.stringify(right), JSON.stringify(chars)).run();
   if (saved.meta.changes) await keepInk(env, day, attempts, scores);
   return json({ result: await resultFor(env, day, player) });
 }
@@ -152,7 +152,7 @@ function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
 }
 
 async function resultFor(env: Env, day: string, player: string): Promise<DailyResult | null> {
-  const mine = await env.DB.prepare("SELECT points, words, times, correct FROM scores WHERE day = ? AND player = ?").bind(day, player).first<{ points: number; words: string; times: string | null; correct: string | null }>();
+  const mine = await env.DB.prepare("SELECT points, words, times, correct, chars FROM scores WHERE day = ? AND player = ?").bind(day, player).first<{ points: number; words: string; times: string | null; correct: string | null; chars: string | null }>();
   if (!mine) return null;
   const tally = await env.DB.prepare("SELECT points, n FROM tally WHERE day = ?").bind(day).all<{ points: number; n: number }>();
   const min = Number(env.DAILY_MIN_PLAYERS) || MIN_PLAYERS;
@@ -163,5 +163,5 @@ async function resultFor(env: Env, day: string, player: string): Promise<DailyRe
   }
   const { total, better, bars } = all;
   const { words, bonus, match } = totals(JSON.parse(mine.words));
-  return { day, match, points: mine.points, words, bonus, ...(mine.correct && { right: JSON.parse(mine.correct) }), ms: timeOf(JSON.parse(mine.times ?? "[]")), standing: total >= min ? { better, bars } : null };
+  return { day, match, points: mine.points, words, bonus, ...(mine.correct && { right: JSON.parse(mine.correct) }), ...(mine.chars && { chars: JSON.parse(mine.chars) }), ms: timeOf(JSON.parse(mine.times ?? "[]")), standing: total >= min ? { better, bars } : null };
 }

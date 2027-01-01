@@ -5,7 +5,7 @@
  * whole line, for going beyond Primary 6), and Momo reacts to the last one.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { COUNT, TOP, levelName, levelOf, rightCount, standingLine, upTo, type DailyResult } from "../../../lib/daily";
+import { COUNT, TOP, levelName, levelOf, rightCount, rightLine, standingLine, upTo, type DailyResult } from "../../../lib/daily";
 import { LINES, pick } from "../../../lib/momo";
 import { confetti, reduceMotion } from "../../../lib/dom";
 import { useTimers } from "../../../composables/useTimers";
@@ -22,11 +22,10 @@ const shown = ref(reduceMotion ? all : 0);
 const landed = ref(reduceMotion);
 const sofar = computed(() => upTo(props.result, shown.value));
 const level = computed(() => levelOf(sofar.value));
-const right = computed(() => rightCount(sofar.value));
 const nameOf = (n: number) => n === TOP ? "Beyond Primary 6" : levelName(n);
 
 const final = levelOf(props.result), finalRight = rightCount(props.result);
-const reaction = pick(final === TOP ? LINES.reportTop : finalRight === COUNT ? LINES.reportAll : finalRight ? LINES.reportSome : LINES.reportNone);
+const reaction = pick(final === TOP ? LINES.reportTop : finalRight === COUNT ? LINES.reportAll : final > 1 ? LINES.reportSome : LINES.reportNone);
 
 const title = ref<HTMLElement>();
 const { later } = useTimers();
@@ -47,8 +46,8 @@ onBeforeUnmount(() => burst?.remove());
   <div class="moment" id="report">
     <p class="aside"><Momo :mood="landed && finalRight === COUNT ? 'wow' : 'happy'" /><Transition name="line" mode="out-in"><span :key="+landed">{{ landed ? reaction : "Let's see…" }}</span></Transition></p>
     <section :class="['card', { beyond: level === TOP }]" aria-labelledby="report-title">
-      <h1 id="report-title" ref="title" tabindex="-1" :aria-label="nameOf(final)"><small>{{ landed && !finalRight ? "Good try!" : level === TOP ? "You went" : "You reached" }}</small><span :class="['level', { landed }]"><Transition name="roll"><b v-if="level === TOP" key="beyond" class="past">{{ nameOf(level) }}</b><b v-else key="year">Primary&nbsp;<span class="digit"><Transition name="roll"><i :key="level">{{ level }}</i></Transition></span></b></Transition></span></h1>
-      <p>{{ right }} of {{ COUNT }} right<template v-if="result.standing"> · <span>{{ standingLine(result.standing) }}</span></template></p>
+      <h1 id="report-title" ref="title" tabindex="-1" :aria-label="nameOf(final)"><small>{{ landed && final === 1 ? "Good try!" : level === TOP ? "You went" : "You reached" }}</small><span :class="['level', { landed }]"><Transition name="roll"><b v-if="level === TOP" key="beyond" class="past">{{ nameOf(level) }}</b><b v-else key="year">Primary&nbsp;<span class="digit"><Transition name="roll"><i :key="level">{{ level }}</i></Transition></span></b></Transition></span></h1>
+      <p>{{ rightLine(sofar) }}<span v-if="result.standing">{{ standingLine(result.standing) }}</span></p>
       <DailyMarks :result="result" :shown="shown" />
     </section>
     <div class="moment-actions"><DailyShare :result="result" /><div class="dock"><button class="btn big" id="report-more" @click="$emit('more')">Play more</button><button class="quiet" id="report-done" @click="$emit('done')">Done</button></div></div>

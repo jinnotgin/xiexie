@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** How today's five went, and where that stands. The standings are brought up to date each time it's shown. */
 import { computed, onMounted } from "vue";
-import { COUNT, TOP, clockTime, dailyNumber, levelName, levelOf, rightCount, standingLine } from "../../../lib/daily";
+import { TOP, clockTime, dailyNumber, levelName, levelOf, rightLine, standingLine } from "../../../lib/daily";
 import { useDailyStore } from "../stores/daily";
 import Icon from "../../../components/Icon.vue";
 import DailyMarks from "./DailyMarks.vue";
@@ -23,7 +23,7 @@ onMounted(() => { daily.load(true); });
 <template>
   <section :class="['card', { beyond: level === TOP, still }]" id="daily-result" aria-labelledby="daily-title">
     <h2 id="daily-title"><small><span class="han">{{ number }}</span><span v-if="r.ms" class="clock"><Icon name="stopwatch" /><span class="unseen">Time writing </span>{{ clockTime(r.ms) }}</span></small>{{ level === TOP ? "Beyond Primary 6" : levelName(level) }}</h2>
-    <p>{{ rightCount(r) }} of {{ COUNT }} right · <span>New words in {{ endsIn }}</span></p>
+    <p>{{ rightLine(r) }}<span>New words in {{ endsIn }}</span></p>
     <DailyMarks :result="r" />
     <DailyShare :result="r" />
   </section>

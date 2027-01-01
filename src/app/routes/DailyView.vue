@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
  * The daily five, a test: write each word from memory, then Submit or Skip. Nothing is checked or hinted at while
- * writing. One character can be left blank, which gets it wrong. Submitting marks the word in red pen, above the answer, and there is no second go. Getting all five
- * right finds a sixth. Each marked word is kept, so leaving and coming back carries on.
+ * writing. One character can be left blank, which gets it wrong. Submitting marks the word in red pen, above the answer, and there is no second go. Getting part of all
+ * five finds a sixth. Each marked word is kept, so leaving and coming back carries on.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, allRight, levelOf, packInk, rightCount, scoreOf, timeOf, type Attempt, type Ink } from "../../lib/daily";
+import { COUNT, levelOf, packInk, rightCount, scoreOf, timeOf, type Attempt, type Ink } from "../../lib/daily";
 import { relaxedChecker } from "../../features/practice/lib/checker";
 import { markWord } from "../../features/practice/lib/daily/markWord";
 import { confetti, glide, reduceMotion } from "../../lib/dom";
@@ -147,7 +147,7 @@ function skip() { if (phase.value === "writing") finishWord({ ink: [], wrong: []
 function finishWord(a: Attempt, matches: number[]) {
   clock.reset();   // what it had is in the attempt now, or dropped with a skip
   // The same sum the server does, so what is shown here is what counts.
-  daily.add({ ...a, score: scoreOf(matches, a), right: allRight(matches, a) });
+  daily.add({ ...a, score: scoreOf(matches, a) });
   phase.value = "done";
   if (a.skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
 }
@@ -282,7 +282,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       <DailyPaper sixth />
       <div class="found" aria-hidden="true"><span class="han">密</span></div>
       <h1>You found the secret word</h1>
-      <p class="aside"><Momo mood="wow" />All five right! Write this one and you go beyond Primary 6.</p>
+      <p class="aside"><Momo mood="wow" />{{ daily.chars.flat().every(Boolean) ? "All five right! Write this one and you go beyond Primary 6." : "You got some of every word. Write this one and your level goes up." }}</p>
       <div class="moment-actions"><button class="btn primary big" id="bonus-yes" @click="startWord(COUNT)">Write it</button><button class="quiet" id="bonus-no" @click="passBonus">Skip it</button></div>
     </div>
     <div v-else-if="phase === 'sending'" class="moment" id="adding" role="status"><Momo mood="happy" /><Transition name="line" mode="out-in"><h1 :key="adding">{{ adding }}</h1></Transition></div>
