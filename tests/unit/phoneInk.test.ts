@@ -12,26 +12,12 @@ const checker = makeChecker(data, readRelaxedModel());
 const { attempts } = JSON.parse(readFileSync("tests/fixtures/phone-samples.json", "utf8")) as { attempts: { word: string; ink: Pt[][][] }[] };
 const written = attempts.flatMap(a => [...a.word].map((ch, k) => ({ ch, ink: a.ink[k] }))).filter(r => r.ink?.length);
 
-// 心 and 睛 traced from screenshots of clear writing that was marked wrong, in a 1000-wide box.
-// 睛's stroke order can't be seen, so it is tried in the standard order too.
-const XIN: Pt[][] = [
-  [[195, 464], [157, 497], [118, 544]], [[272, 503], [293, 547], [325, 595], [393, 651], [482, 683], [615, 686], [719, 672], [772, 642], [775, 601], [689, 544]],
-  [[482, 482], [527, 494], [580, 503]], [[817, 423], [858, 447], [899, 464]],
-];
-const JING: Pt[][] = [
-  [[230, 198], [241, 423], [255, 694]], [[277, 135], [304, 101], [360, 101], [401, 164], [423, 333], [437, 705]],
-  [[270, 356], [349, 322], [457, 306]], [[349, 459], [428, 423], [523, 414]], [[275, 694], [338, 689], [475, 649]],
-  [[563, 137], [631, 104], [750, 99]], [[613, 232], [687, 209], [770, 205]], [[592, 74], [642, 176], [698, 300]], [[525, 333], [597, 315], [845, 304]],
-  [[646, 430], [687, 367], [755, 360], [811, 457], [867, 604], [874, 723], [766, 723]], [[597, 514], [653, 468], [757, 464], [806, 480]],
-  [[669, 592], [732, 554], [878, 547]], [[664, 491], [660, 604], [613, 833]],
-];
-// 教, joined up: nine pen strokes for eleven. Always the best match, but only just past the checker's own bar.
-const JIAO: Pt[][] = [
-  [[225, 291], [300, 277], [390, 261]], [[338, 189], [329, 255], [349, 342]], [[264, 441], [356, 401], [466, 329]],
-  [[507, 239], [484, 232], [412, 333], [311, 518]], [[374, 534], [453, 435], [464, 457], [430, 559], [430, 649], [453, 682], [457, 705], [432, 716]],
-  [[351, 698], [401, 660], [563, 554]], [[696, 216], [664, 232], [615, 333], [563, 437]],
-  [[613, 412], [694, 356], [772, 329], [791, 345], [788, 412], [750, 491], [682, 592], [604, 664]], [[680, 426], [716, 446], [795, 525], [896, 615], [986, 671]],
-];
+// Traced from screenshots, in a 1000-wide box. The lines match the ink on screen, but stroke order and
+// timing are guesses. `wrote` is what it reads as: another character, or null for nothing clear.
+const { traces } = JSON.parse(readFileSync("tests/fixtures/phone-traces.json", "utf8")) as { traces: { target: string; wrote: string | null; ink: Pt[][] }[] };
+const readable = traces.filter(t => t.wrote === t.target);
+const trace = (ch: string) => readable.filter(t => t.target === ch).at(-1)!.ink;
+const JING = trace("睛");
 /** The same writing with each point moved a little, as if written again. */
 function* redrawn(ink: Pt[][], times: number, by: number) {
   let seed = 7;
@@ -45,7 +31,7 @@ describe("phone writing", () => {
   });
 
   it("is marked right in Daily when it's joined up and only just misses the checker's own bar", () => {
-    expect([...redrawn(JIAO, 60, 12)].filter(ink => markWith(checker, ink, "教")).length).toBeGreaterThanOrEqual(54);
+    expect([...redrawn(trace("教"), 60, 12)].filter(ink => markWith(checker, ink, "教")).length).toBeGreaterThanOrEqual(54);
   });
 
   it("isn't called unfinished in Practice when every stroke is there", () => {
@@ -53,7 +39,22 @@ describe("phone writing", () => {
     expect(whole.filter(r => checker.check(r.ink, r.ch).incomplete)).toEqual([]);
   });
 
-  it.each([["心", XIN], ["睛", JING], ["睛", [...JING.slice(0, 9), JING[12], ...JING.slice(9, 12)]]] as [string, Pt[][]][])("passes a clear %s", (ch, ink) => {
+  // Known misses: 题 has every stroke but the checker thinks one is unwritten, and a loose 电 lands just past Practice's bar.
+  it("passes the readable traces", () => {
+    const missed = (right: (t: typeof traces[number]) => boolean) => readable.filter(t => !right(t)).map(t => t.target);
+    expect(readable).toHaveLength(20);
+    expect(missed(t => markWith(checker, t.ink, t.target)).filter(ch => ch !== "题")).toEqual([]);
+    expect(missed(t => checker.check(t.ink, t.target).ok).filter(ch => ch !== "题").join("")).toMatch(/^电?$/);
+  });
+
+  it("turns away a different or unreadable character, however it's redrawn", () => {
+    const wrong = traces.filter(t => t.wrote !== t.target);
+    expect(wrong.map(t => t.target)).toEqual(["任", "饮", "旅", "室"]);
+    for (const t of wrong) expect([...redrawn(t.ink, 60, 12)].filter(ink => markWith(checker, ink, t.target))).toEqual([]);
+  });
+
+  // 睛's stroke order can't be seen, so it is tried in the standard order too.
+  it.each([["心", trace("心")], ["睛", JING], ["睛", [...JING.slice(0, 9), JING[12], ...JING.slice(9, 12)]]] as [string, Pt[][]][])("passes a clear %s", (ch, ink) => {
     expect(checker.check(ink, ch).ok).toBe(true);
     expect(checker.check(ink.slice(0, -1), ch).ok).toBe(false);
   });
