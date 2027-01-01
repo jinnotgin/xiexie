@@ -77,8 +77,6 @@ describe("progress store", () => {
     expect(learner.practisedSince(from)).toBe(false);   // the daily isn't practice
     await learner.record({ w: "大", p: "dà", e: "big", l: "p1", id: "大" }, "again");
     expect(learner.practisedSince(from)).toBe(true);
-    expect(learner.practisedSince(from, "大")).toBe(true);
-    expect(learner.practisedSince(from, "小")).toBe(false);
     expect(learner.practisedSince(Date.now() + 1000)).toBe(false);
   });
 
@@ -96,6 +94,13 @@ describe("progress store", () => {
     expect((await open({ written: 10 })).needsIntro()).toBe(true);        // has only done the daily
     expect((await open({ warmedUp: true })).needsIntro()).toBe(true);     // has only picked a mode
     expect((await open({}, true)).needsIntro()).toBe(false);
+    const adder = await open({});                                         // has only added the daily's trickiest words
+    await adder.reviewSoon([word]);
+    await adder.load();
+    expect(adder.needsIntro()).toBe(true);
+    const old = await open({}, true);
+    await old.reviewSoon([word]);
+    expect(old.needsIntro()).toBe(false);
     const learner = await open({});
     await learner.markIntroSeen();
     await learner.load();

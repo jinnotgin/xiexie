@@ -51,6 +51,6 @@ onBeforeUnmount(() => burst?.remove());
       <p>{{ right }} of {{ COUNT }} right<template v-if="result.standing"> · <span>{{ standingLine(result.standing) }}</span></template></p>
       <DailyMarks :result="result" :shown="shown" />
     </section>
-    <div class="moment-actions"><DailyShare :result="result" /><div class="dock"><button class="btn big" id="report-more" @click="$emit('more')">Practise 10 words</button><button class="quiet" id="report-done" @click="$emit('done')">Done</button></div></div>
+    <div class="moment-actions"><DailyShare :result="result" /><div class="dock"><button class="btn big" id="report-more" @click="$emit('more')">Play more</button><button class="quiet" id="report-done" @click="$emit('done')">Done</button></div></div>
   </div>
 </template>

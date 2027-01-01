@@ -23,7 +23,6 @@ import { useDailyStore } from "../../features/daily/stores/daily";
 import { useTimers, type Timer } from "../../composables/useTimers";
 import InkPad from "../../features/practice/components/InkPad.vue";
 import { useStartSession } from "../../features/practice/composables/useStartSession";
-import { useTricky } from "../../features/daily/composables/useTricky";
 import { useWritingClock } from "../../features/daily/composables/useWritingClock";
 import DailyClock from "../../features/daily/components/DailyClock.vue";
 import DailyHeading from "../../features/daily/components/DailyHeading.vue";
@@ -41,7 +40,6 @@ const daily = useDailyStore();
 const learner = useProgressStore();
 const router = useRouter();
 const startSession = useStartSession();
-const { tricky } = useTricky();
 const timers = useTimers();
 const { later, cancel } = timers;
 
@@ -207,11 +205,11 @@ async function finish() {
 const home = () => router.replace({ name: "home" });
 /** From the result, its card shrinks into its place on home. */
 const leave = () => phase.value === "result" ? glide(home) : home();
-/** Straight into a round. It comes back to the practice side of home, for this visit only: tomorrow starts with the daily again. */
-function practiseMore() {
-  track("daily_practise_more", { right: daily.saved.result!.words.filter(isRight).length });
+/** There is only one test a day, so more means practice: straight into a round. It comes back to the practice side of home, for this visit only: tomorrow starts with the daily again. */
+function playMore() {
+  track("daily_play_more", { right: daily.saved.result!.words.filter(isRight).length });
   showTab("practice", false);
-  startSession(undefined, tricky.value);
+  startSession();
 }
 
 // The square changed size (rotation, split view): fit the ink to it once it settles.
@@ -286,7 +284,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
       <div class="moment-actions"><button class="btn primary big" id="bonus-yes" @click="startWord(COUNT)">Write it</button><button class="quiet" id="bonus-no" @click="passBonus">Skip it</button></div>
     </div>
     <div v-else-if="phase === 'sending'" class="moment" id="adding" role="status"><Momo mood="happy" /><Transition name="line" mode="out-in"><h1 :key="adding">{{ adding }}</h1></Transition></div>
-    <DailyReport v-else-if="phase === 'result'" :result="daily.saved.result!" @done="leave" @more="practiseMore" />
+    <DailyReport v-else-if="phase === 'result'" :result="daily.saved.result!" @done="leave" @more="playMore" />
     <div v-else-if="phase === 'failed'" class="moment" role="alert">
       <Momo mood="hmm" /><h1>Couldn't send your words</h1><p class="note">They're safe on this device. Send them before midnight in Singapore.</p>
       <div class="moment-actions"><button class="btn primary big" @click="finish">Try again</button><button class="quiet" @click="router.replace({ name: 'home' })">Later</button></div>

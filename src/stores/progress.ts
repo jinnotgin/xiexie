@@ -43,7 +43,7 @@ export const useProgressStore = defineStore("progress", () => {
   const sync = () => meta.sync!;
   const isEmpty = () => !progress.size && !meta.written;
   /** Never practised, nor been through the introduction to it. */
-  const needsIntro = () => !progress.size && !meta.introSeen;
+  const needsIntro = () => meta.introSeen === false || (!progress.size && !meta.introSeen);
   async function markIntroSeen() { meta.introSeen = true; await saveMeta(); }
 
   async function init() {
@@ -125,9 +125,18 @@ export const useProgressStore = defineStore("progress", () => {
     meta.levels = [id];
     await saveMeta(); changed();
   }
-  /** Whether a word, or this one, was practised since `from`. */
-  const practisedSince = (from: number, id?: string) =>
-    (id ? [progress.get(id)] : [...progress.values()]).some(p => (p?.updatedAt ?? 0) >= from);
+  /** Puts words at the front of the next practice round. */
+  async function reviewSoon(words: Word[]) {
+    if (needsIntro()) meta.introSeen = false;   // these records aren't practice
+    const recs = words.map(w => nextProgress(progress.get(w.id), w.id, "again"));
+    recs.forEach(p => progress.set(p.id, p));
+    await Store.putAllProgress(recs);
+    await saveMeta();
+    changed();
+  }
+
+  /** Whether anything was practised since `from`. */
+  const practisedSince = (from: number) => [...progress.values()].some(p => (p.updatedAt ?? 0) >= from);
 
   /** Clears everything on this device and starts a fresh, unlinked profile (a new cloud counter id too). */
   async function wipe(link: Pick<SyncState, "uid" | "epoch"> = { uid: null, epoch: null }) {
@@ -154,6 +163,6 @@ export const useProgressStore = defineStore("progress", () => {
 
   return {
     status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty, needsIntro, markIntroSeen,
-    init, load, setLevel, setStrict, record, countDaily, suggestLevel, practisedSince, wipe, applyPull, setLink,
+    init, load, setLevel, setStrict, record, countDaily, reviewSoon, suggestLevel, practisedSince, wipe, applyPull, setLink,
   };
 });

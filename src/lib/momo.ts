@@ -110,7 +110,7 @@ export const LINES = {
   ],
   // The blackboard before the first practice round ever.
   intro: ["No marks here. Just you and me."],
-  introAfterDaily: ["Class is over. This part's just us."],
+  introAfterDaily: ["No more 听写 today. Want to practise?"],
   relaxedStart: [
     "Write it from memory. You can do it.",
     "What's the character? Take your time.",

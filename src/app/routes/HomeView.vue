@@ -11,11 +11,11 @@ import { track } from "../../lib/analytics";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
-import { wordsIn } from "../../data/words";
+import { WORDS, wordsIn } from "../../data/words";
 import { TOP, COUNT, dailyKey, endOfDaily, levelName } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
-import { streakLive, writtenThisWeek } from "../../lib/srs";
+import { DAY, streakLive, writtenThisWeek } from "../../lib/srs";
 import { homeTab, showTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
@@ -37,7 +37,6 @@ import DailyBoard from "../../features/daily/components/DailyBoard.vue";
 import DailyResult from "../../features/daily/components/DailyResult.vue";
 import DailyWeek from "../../features/daily/components/DailyWeek.vue";
 import StylePicker from "../../features/practice/components/StylePicker.vue";
-import { useTricky } from "../../features/daily/composables/useTricky";
 
 const learner = useProgressStore();
 const account = useAccountStore();
@@ -69,7 +68,22 @@ const back = () => { if (document.hidden) return; now.value = Date.now(); daily.
 const clock = setInterval(tick, 30000);
 onMounted(() => { back(); document.addEventListener("visibilitychange", back); });
 onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", back); });
-const { tricky, practiceNext } = useTricky();
+/** The two lowest of today's five, to offer for practice. */
+const tricky = computed(() => {
+  const r = daily.saved.result;
+  if (!r || daily.saved.added) return [];
+  return r.words.map((score, i) => ({ score, w: daily.words[i].w })).filter(x => x.score < 90).sort((a, b) => a.score - b.score).slice(0, 2)
+    .flatMap(x => WORDS.find(w => w.w === x.w && w.l !== "biz") ?? []);
+});
+async function addTricky() {
+  const words = tricky.value;
+  daily.markAdded();
+  await learner.reviewSoon(words);
+  track("daily_words_added", { word_count: words.length });
+  react(["Added. They'll be first in your next round."]);
+}
+/** The daily is done and there's been no practice today. */
+const practiceNext = computed(() => daily.status === "ready" && daily.done && !learner.practisedSince(endOfDaily(daily.saved.daily!.day) - DAY));
 
 /** Momo's opening line for the daily: the dare the first time, then a nudge to beat the last level. */
 const classLines = computed(() => {
@@ -315,7 +329,7 @@ async function signOut() {
       </template>
 
       <template v-else>
-        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span></div>
+        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to practice</button></div>
         <div class="setup">
           <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
             <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />
@@ -324,7 +338,7 @@ async function signOut() {
             <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Freehand" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
           </button>
         </div>
-        <button class="btn primary big" id="start" @click="startSession(undefined, tricky)">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
+        <button class="btn primary big" id="start" @click="startSession()">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
         <button class="quiet" id="open-library" @click="router.push({ name: 'library' })"><Icon name="words" />Browse all words</button>
       </template>
     </div>

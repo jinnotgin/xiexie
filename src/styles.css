@@ -193,11 +193,12 @@ a{color:inherit;text-underline-offset:3px}
 #daily-offline .note{text-wrap:balance}
 #daily-offline .btn{margin-top:14px}
 .ends{margin-top:10px;color:var(--soft);font-size:.9rem;text-align:center}
-.tricky{width:100%;padding:8px 16px;border-radius:22px;background:var(--raised);box-shadow:0 2px 10px var(--hair);text-align:left}
+.tricky{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 8px 8px 16px;border-radius:22px;background:var(--raised);box-shadow:0 2px 10px var(--hair);text-align:left}
 .tricky small{color:var(--soft);font-size:.84rem}
 .tricky small,.tricky .han{display:block}
 .tricky .han{font-size:1.45rem;line-height:1.2;white-space:nowrap}
 .tricky b{margin-right:14px;font-weight:400}
+.tricky .btn{padding:0 14px;font-size:.92rem;white-space:nowrap}
 .notice{grid-column:1/-1;justify-self:center;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair);color:var(--miss);white-space:normal}
 #splash .deck{gap:16px;padding-bottom:28px}
 .loadbar{width:200px;height:6px;border-radius:9px;background:var(--hair);overflow:hidden}
@@ -736,6 +737,7 @@ b.past.roll-enter-from{transform:translateY(190%)}
   .actions{flex-wrap:wrap}
   .pill{padding:0 11px}
   .tricky b{margin-right:8px}
+  .tricky .btn{padding:0 11px;font-size:.86rem}
   .prompt-py:not(.long) > span{font-size:2rem}
   .says{padding:10px 0}
 }
