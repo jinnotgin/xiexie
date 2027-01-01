@@ -18,5 +18,6 @@ interface ImportMetaEnv {
   readonly VITE_POSTHOG_HOST?: string;
   /** Set in the build for the old address, xiexie.web.app: the new one, which serves its big files and the daily. */
   readonly VITE_CLOUDFLARE_HOST?: string;
-  readonly VITE_GOOGLE_HANDWRITING?: string;
+  readonly VITE_GOOGLE_LOOKALIKE?: string;
+  readonly VITE_GOOGLE_RESCUE?: string;
 }

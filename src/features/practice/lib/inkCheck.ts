@@ -6,7 +6,7 @@
    in, so the rules can be unit-tested without a browser.
    ========================================================= */
 import type { Pt, Verdict, makeChecker } from "./relaxed";
-import { agreedRival } from "./handwriting";
+import { agreedRival, hasLikelyRival, type GoogleUses } from "./handwriting";
 
 type Checker = Pick<ReturnType<typeof makeChecker>, "check" | "looksFinished" | "strokeCount">;
 
@@ -29,19 +29,26 @@ export interface Assessment {
  * short as the character), so ink is only sent with at least the character's stroke count, or
  * when it's joined-up writing the checker judges complete, as the target or as the look-alike it
  * fits best. That look-alike must have at least the target's strokes: a smaller one may be part
- * of it (相 on the way to 想).
+ * of it (相 on the way to 想). With rescue off, only ink with a look-alike to confirm is sent.
  */
-export function assessInk(checker: Checker, ink: Pt[][], ch: string, googleOn: boolean): Assessment {
+export function assessInk(checker: Checker, ink: Pt[][], ch: string, uses: GoogleUses): Assessment {
   const v = checker.check(ink, ch);
   const need = checker.strokeCount(ch);
   const fullCount = ink.length >= need;
   const overshot = !v.ok && ink.length >= need + OVERSHOOT;
   const finished = !v.ok && (fullCount || checker.looksFinished(ink, ch, v.score));
-  const finishedRival = googleOn && !v.ok && !finished && v.best !== ch
+  const finishedRival = (uses.lookalike || uses.rescue) && !v.ok && !finished && v.best !== ch
     && checker.strokeCount(v.best) >= need && checker.looksFinished(ink, v.best, v.bestScore);
   const fullMiss = finished || finishedRival;
-  const sendAs: SendAs = !googleOn || !fullMiss ? "" : fullCount ? "count" : finished ? "shape" : "rival";
+  const useful = uses.rescue || (uses.lookalike && hasLikelyRival(v, ch));
+  const sendAs: SendAs = !useful || !fullMiss ? "" : fullCount ? "count" : finished ? "shape" : "rival";
   return { v, fullCount, overshot, fullMiss, sendAs };
+}
+
+/** Whether to ask Google once the learner pauses, if the check after the last stroke didn't. */
+export function askWhenIdle(a: Assessment, ch: string, uses: GoogleUses, strokeCount: number): boolean {
+  if (uses.rescue && a.fullMiss) return true;
+  return uses.lookalike && (strokeCount >= 2 || a.fullCount) && hasLikelyRival(a.v, ch);
 }
 
 export type Outcome =
@@ -58,15 +65,15 @@ export interface Judgement {
 
 /**
  * What a check adds up to, given Google's reading (null when it wasn't asked or can't say).
- * Google reading the target passes a miss; the local checker stays the judge otherwise.
+ * With rescue on, Google reading the target passes a miss; the local checker stays the judge otherwise.
  * Only ink that has run well past the character counts as a miss, unless Google and the checker
  * both read the same other character: that 别字 is named straight away.
  */
-export function judgeInk(a: Assessment, google: string[] | null, ch: string): Judgement {
+export function judgeInk(a: Assessment, google: string[] | null, ch: string, uses: GoogleUses): Judgement {
   const { v } = a;
-  const rescued = !!google && google[0] === ch;
+  const rescued = uses.rescue && google?.[0] === ch;
   if (v.ok || rescued) return { outcome: { kind: "pass", clean: v.clean }, rescued, agreed: "" };
-  const agreed = agreedRival(google, v, ch);
+  const agreed = uses.lookalike ? agreedRival(google, v, ch) : "";
   if (!a.overshot && !agreed) return { outcome: { kind: "wait" }, rescued, agreed };
   // Name the look-alike only when the ink really is a good fit for it, or Google reads it too.
   const named = agreed || (v.best && v.best !== ch && v.bestScore < RIVAL_FIT);
@@ -90,13 +97,14 @@ export function judgeIdle(
   ch: string,
   rivalFinished: boolean,
   strokeCount: number,
+  uses: GoogleUses,
 ): IdleOutcome {
   const { v } = a;
   if (v.ok) return { kind: "pass", clean: v.clean };
-  if (a.fullMiss && google?.[0] === ch) return { kind: "pass", clean: false };
+  if (uses.rescue && a.fullMiss && google?.[0] === ch) return { kind: "pass", clean: false };
   // Don't name a lone first stroke (一, 丨, 丿) as a wrong character on multi-stroke targets.
   if (strokeCount < 2 && !a.fullCount) return { kind: "wait" };
-  const agreed = agreedRival(google, v, ch);
+  const agreed = uses.lookalike ? agreedRival(google, v, ch) : "";
   const strongLocal = !!(v.best && v.best !== ch && v.bestScore < RIVAL_FIT && rivalFinished);
   const rival = agreed || (strongLocal ? v.best : "");
   if (!rival) return { kind: "wait" };

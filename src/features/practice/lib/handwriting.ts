@@ -5,11 +5,21 @@
    Unofficial and undocumented, so it can change or vanish:
    every failure (offline, timeout, odd reply) is null, which
    callers treat as "no opinion". The ink leaves the device,
-   so it is off unless VITE_GOOGLE_HANDWRITING is "1".
+   so each use of the reading has its own flag, off unless "1".
    ========================================================= */
 import type { Pt } from "./relaxed";
 
-export const googleHandwriting = import.meta.env.VITE_GOOGLE_HANDWRITING === "1";
+/** What Google's reading may be used for. */
+export interface GoogleUses {
+  lookalike: boolean;  // naming a 别字 ("Looks like 大") as soon as it agrees with the checker
+  rescue: boolean;     // passing ink it reads as the target where the checker doesn't
+}
+
+export const googleUses: GoogleUses = {
+  lookalike: import.meta.env.VITE_GOOGLE_LOOKALIKE === "1",
+  rescue: import.meta.env.VITE_GOOGLE_RESCUE === "1",
+};
+export const NO_GOOGLE: GoogleUses = { lookalike: false, rescue: false };
 
 const URL = "https://inputtools.google.com/request?ime=handwriting&app=xiexie";
 const TIMEOUT_MS = 1500;
@@ -60,12 +70,16 @@ export async function recognize(ink: Pt[][], size: number): Promise<string[] | n
 
 const AGREED_FIT = 0.15;   // relaxed's MAX_SCORE: the ink is at least a plausible shape for the rival
 
+type Fit = { best: string; bestScore: number };
+
+/** Whether the checker has a look-alike in mind that Google could agree on. */
+export const hasLikelyRival = (v: Fit, target: string): boolean => !!v.best && v.best !== target && v.bestScore <= AGREED_FIT;
+
 /**
  * The other character the ink was written as, when the local checker's best fit and Google's
  * first reading agree on it; "" otherwise. Two independent readings agreeing is what lets a
  * 别字 be named as soon as the ink looks finished, rather than after it overshoots.
  */
-export function agreedRival(google: string[] | null, v: { best: string; bestScore: number }, target: string): string {
-  const g = google?.[0];
-  return g && g !== target && g === v.best && v.bestScore <= AGREED_FIT ? g : "";
+export function agreedRival(google: string[] | null, v: Fit, target: string): string {
+  return hasLikelyRival(v, target) && google?.[0] === v.best ? v.best : "";
 }

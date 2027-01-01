@@ -107,11 +107,18 @@ See [docs/freehand-benchmark.md](docs/freehand-benchmark.md) for benchmark suite
 
 ### Optional Google second opinion (off by default)
 
-You can optionally consult Google's handwriting recognizer when the local checker rejects completed ink (`src/features/practice/lib/handwriting.ts`, eligibility rules in `src/features/practice/lib/inkCheck.ts`).
+You can optionally consult Google's handwriting recognizer when the local checker doesn't accept the ink (`src/features/practice/lib/handwriting.ts`, eligibility rules in `src/features/practice/lib/inkCheck.ts`).
 
 > **Privacy and stability notice:** this calls the unofficial, undocumented endpoint used by Google Translate and Google Input Tools (`inputtools.google.com/request?ime=handwriting`). There are no published terms, API keys or availability guarantees—it may change or stop working at any time. Enabling it **sends the learner's handwriting to Google**. On error or timeout, the app falls back to the local verdict.
 
-To enable it, set `VITE_GOOGLE_HANDWRITING=1` in `.env.local` and rebuild.
+Each use has its own flag. Set it to `1` in `.env.local` and rebuild:
+
+| Flag | What Google's reading is used for |
+|---|---|
+| `VITE_GOOGLE_LOOKALIKE` | Naming a wrong character ("Looks like 大") as soon as Google and the local checker agree on it |
+| `VITE_GOOGLE_RESCUE` | Passing ink the local checker rejects when Google reads it as the right character |
+
+With only `VITE_GOOGLE_LOOKALIKE` on, ink is sent only when the local checker already has a likely look-alike for Google to confirm.
 
 ---
 
