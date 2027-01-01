@@ -847,8 +847,9 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     };
     const cover = coverage(fit.strokes, whole);
     // Two strokes short is easier to see than one, so it gets the wider net unless both are well covered.
+    // Ink with the full count can't be two short unless two strokes were broken, so a small ending out of place doesn't count.
     const twoThresh = strict ? 0.92 : 0.89;
-    if (last >= 3 && Math.min(cover[last].covered, cover[last - 1].covered) < 0.85
+    if (ink.strokes.length < meds.length && last >= 3 && Math.min(cover[last].covered, cover[last - 1].covered) < 0.85
       && (alone(meds.slice(0, -2)) < twoThresh || inPlace(whole.slice(0, -2)) < twoThresh)) return true;
     const missingLen = strict ? 0.22 : 0.30;
     const lastRatio = strict ? 0.95 : 0.92;

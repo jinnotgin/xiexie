@@ -1150,7 +1150,8 @@ pub unsafe extern "C" fn geom_misses_stroke(cp: u32, strict: i32) -> i32 {
 
     let cover = coverage(&fit.strokes, whole);
     let two_thresh = if strict_b { 0.92 } else { 0.89 };
-    if last >= 3 && cover[last].0.min(cover[last - 1].0) < 0.85 {
+    // Ink with the full count can't be two short unless two strokes were broken.
+    if ink.strokes.len() < meds.len() && last >= 3 && cover[last].0.min(cover[last - 1].0) < 0.85 {
         let a2 = part_fit(ink, &meds[..meds.len() - 2], dtw_table, dtw_steps) / fit.plain;
         if a2 < two_thresh {
             return 1;

@@ -39,12 +39,20 @@ describe("phone writing", () => {
     expect(whole.filter(r => checker.check(r.ink, r.ch).incomplete)).toEqual([]);
   });
 
-  // Known misses: 题 has every stroke but the checker thinks one is unwritten, and a loose 电 lands just past Practice's bar.
+  // Known miss: a loose 电 lands just past Practice's bar.
   it("passes the readable traces", () => {
     const missed = (right: (t: typeof traces[number]) => boolean) => readable.filter(t => !right(t)).map(t => t.target);
     expect(readable).toHaveLength(20);
-    expect(missed(t => markWith(checker, t.ink, t.target)).filter(ch => ch !== "题")).toEqual([]);
-    expect(missed(t => checker.check(t.ink, t.target).ok).filter(ch => ch !== "题").join("")).toMatch(/^电?$/);
+    expect(missed(t => markWith(checker, t.ink, t.target))).toEqual([]);
+    expect(missed(t => checker.check(t.ink, t.target).ok).join("")).toMatch(/^电?$/);
+  });
+
+  it("waits for 题's small last strokes, but doesn't miss them once they're written", () => {
+    const ti = trace("题"), model = readRelaxedModel();
+    for (const c of [checker, makeChecker(data, { ...model, wasmGeom: null })]) {
+      expect([...redrawn(ti, 60, 12)].filter(ink => !c.check(ink, "题").ok)).toEqual([]);
+      for (const cut of [1, 2]) expect([...redrawn(ti.slice(0, -cut), 60, 12)].filter(ink => c.check(ink, "题").ok)).toEqual([]);
+    }
   });
 
   it("turns away a different or unreadable character, however it's redrawn", () => {
