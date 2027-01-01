@@ -4,10 +4,11 @@ import { gunzipSync } from "node:zlib";
 import { createInterface } from "node:readline";
 import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
 import { embedRelaxedCnn, embedSimilarity, predictRelaxedCnn } from "../src/lib/relaxedCnn.ts";
-import { classifyUnfinished } from "../src/features/practice/lib/classifyInk.ts";
+import { classifyUnfinished, refEmbedOffset } from "../src/features/practice/lib/classifyInk.ts";
 import { qualityFeatures } from "../src/features/practice/lib/inkQuality.ts";
 import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
 
+const SCORE_SCALE = 0.568;
 const model = readRelaxedModel(process.argv[2]);
 const data = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")));
 const checker = makeChecker(data, model);
@@ -27,8 +28,17 @@ for await (const line of createInterface({ input: process.stdin })) {
   const cnn = predictRelaxedCnn(model, ink, target);
   const medians = data[target].medians;
   const { l2, cos } = embedSimilarity(cnn.embed, refEmbed(target));
-  const unfinished = classifyUnfinished(ink, medians, cnn, l2, cos);
-  const shape = qualityFeatures(ink, medians, cnn, l2, cos);
+  const l2Adj = Math.max(0, l2 - refEmbedOffset(target));
+  const wasmGeom = model.wasmGeom;
+  let fit = { geom: score, plain: score, aligned: score };
+  if (wasmGeom && wasmGeom.setInk(ink)) {
+    const cp = target.codePointAt(0) ?? 0;
+    if (!wasmGeom.hasRef(cp)) wasmGeom.setRef(cp, medians);
+    const rf = wasmGeom.fitChar(cp);
+    if (rf) fit = { geom: rf.cost * SCORE_SCALE, plain: rf.plain * SCORE_SCALE, aligned: rf.aligned * SCORE_SCALE };
+  }
+  const unfinished = classifyUnfinished(ink, medians, cnn, l2Adj, cos, fit);
+  const shape = qualityFeatures(ink, medians, cnn, l2Adj, cos, fit);
   // Measure how consistently the frozen recognizer reads the same ink under
   // small changes in slant and rotation. All variants stay in the same row.
   const probabilities = [];
@@ -39,7 +49,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
   }
   const features = [
-    ...shape.slice(0, 10), ...shape.slice(15, 21), score, unfinished,
+    ...shape.slice(0, 13), ...shape.slice(18, 24), score, unfinished,
     cnn.targetProb, cnn.targetLogit - (cnn.best === target ? cnn.secondLogit : cnn.bestLogit),
     Math.min(...probabilities), probabilities.reduce((a, b) => a + b, 0) / probabilities.length,
   ];

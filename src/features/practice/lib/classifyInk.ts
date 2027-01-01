@@ -1,5 +1,5 @@
 import rawPayload from "../../../data/ink-quality.json" with { type: "json" };
-import { qualityFeatures } from "./inkQuality.ts";
+import { qualityFeatures, type GeomSummary } from "./inkQuality.ts";
 import type { Pt } from "./relaxed.ts";
 import type { CnnPrediction } from "../../../lib/relaxedCnn.ts";
 
@@ -16,6 +16,7 @@ interface ParsedModel {
   mean: Float32Array;
   std: Float32Array;
   layers: QuantLayer[];
+  fontOffsets: Record<string, number>;
 }
 
 let cached: ParsedModel | null = null;
@@ -29,7 +30,8 @@ function decodeBase64(b64: string): Uint8Array {
 
 function loadModel(): ParsedModel {
   if (cached) return cached;
-  const bytes = decodeBase64(rawPayload.b64);
+  const payload = rawPayload as { b64: string; fo?: Record<string, number> };
+  const bytes = decodeBase64(payload.b64);
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let off = 0;
   const featDim = dv.getUint16(off, true); off += 2;
@@ -52,7 +54,7 @@ function loadModel(): ParsedModel {
     off += count;
     layers.push({ outDim, inDim, scale, bias, q });
   }
-  cached = { featDim, mean, std, layers };
+  cached = { featDim, mean, std, layers, fontOffsets: payload.fo ?? {} };
   return cached;
 }
 
@@ -60,12 +62,18 @@ export function inkQualityFeatureCount(): number {
   return loadModel().featDim;
 }
 
+/** Per-character print-vs-handwriting embedding offset estimated from Pot1.1Train (0 for standard glyphs). */
+export function refEmbedOffset(ch: string): number {
+  return loadModel().fontOffsets[ch] ?? 0;
+}
+
 /** Returns probability in [0, 1] that the ink is missing a stroke or cut short. */
 export function classifyUnfinished(
-  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction, refEmbedDist: number, refEmbedCos: number,
+  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction,
+  refEmbedDist: number, refEmbedCos: number, fit: GeomSummary,
 ): number {
   const m = loadModel();
-  const feats = qualityFeatures(strokes, medians, cnn, refEmbedDist, refEmbedCos);
+  const feats = qualityFeatures(strokes, medians, cnn, refEmbedDist, refEmbedCos, fit);
   let cur = new Float32Array(m.featDim);
   for (let i = 0; i < m.featDim; i++) {
     const v = (feats[i] - m.mean[i]) / m.std[i];

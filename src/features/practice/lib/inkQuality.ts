@@ -3,9 +3,15 @@ import type { CnnPrediction } from "../../../lib/relaxedCnn.ts";
 
 const COVER_RADIUS = 0.09;
 
-// Compare the trajectory, global stroke coverage, and pen-up tail against the
-// target reference medians. Resampled by distance so device sampling rates do
-// not become features.
+export interface GeomSummary {
+  geom: number;
+  plain: number;
+  aligned: number;
+}
+
+// Compare the trajectory, global stroke coverage, geometric fit, and pen-up tail
+// against the target reference medians. Resampled by distance so device sampling
+// rates do not become features.
 function describe(strokes: Pt[][], ySign: number) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const stroke of strokes) for (const [x, y] of stroke) {
@@ -74,7 +80,8 @@ function covGap(from: Pt[], to: Pt[]): [number, number, number] {
 }
 
 export function qualityFeatures(
-  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction, refEmbedDist: number, refEmbedCos: number,
+  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction,
+  refEmbedDist: number, refEmbedCos: number, fit: GeomSummary,
 ) {
   const ink = describe(strokes, 1), ref = describe(medians, -1);
   const last = ink.paths.at(-1)!;
@@ -116,6 +123,7 @@ export function qualityFeatures(
 
   const features = [
     cnn.targetLogit, cnn.lse - cnn.targetLogit, cnn.compLogit, refEmbedDist, refEmbedCos,
+    fit.geom, fit.plain, fit.aligned,
     medians.length, strokes.length / medians.length, ink.length / Math.max(0.1, ref.length),
     ink.width, ref.width, last.len, ...last.first, ...last.end,
     refSum / nRefPts, refMax, refHit / nRefPts,

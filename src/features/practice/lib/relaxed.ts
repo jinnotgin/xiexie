@@ -26,7 +26,8 @@
       strokes looks unwritten (so it waits for the last stroke).
    ========================================================= */
 
-import { classifyUnfinished } from "./classifyInk.ts";
+import { classifyUnfinished, refEmbedOffset } from "./classifyInk.ts";
+import type { GeomSummary } from "./inkQuality.ts";
 import {
   embedRelaxedCnn, embedSimilarity, predictRelaxedCnn, predictRelaxedCnnBatch2,
   type CnnPrediction, type RelaxedModel,
@@ -88,18 +89,20 @@ const HYBRID_GEOM_TIE_MAX = 0.115;
 const REF_GEOM_IMMUNE = 0.110;     // clean geometry below this is exempt from visual-distance / collapse rejection
 const REF_L2_FLOOR = 4.8;          // CNN embedding L2 distance to canonical reference begins penalizing above this
 const REF_L2_WEIGHT = 0.025;       // penalty per unit of excess embedding distance
-const REF_EFF_MAX = 0.158;         // max score + visual-distance penalty when geometry > REF_GEOM_IMMUNE
+const REF_EFF_MAX = 0.162;         // max score + visual-distance penalty when geometry > REF_GEOM_IMMUNE
 const COLLAPSE_MIN_REF = 6;        // multi-stroke characters with >= this many strokes...
 const COLLAPSE_MIN_RATIO = 0.25;   // ...cannot collapse below 25% stroke count when geometry > REF_GEOM_IMMUNE
 const UNF_PCOMP_MAX = 0.85;        // run the reference-aware completeness MLP when CNN pComplete is below this
 const UNF_PROB_THRESH = 0.60;      // completeness MLP unfinished-probability cutoff
 
 // Run the reference-fidelity legibility and completeness checks on plausible matches.
-// Both rely on the cached canonical reference embedding h_ref(target) (zero extra CNN weights).
+// Both rely on the cached canonical reference embedding h_ref(target) (zero extra CNN weights),
+// adjusted by Pot1.1Train print-vs-handwriting offsets for glyph-variant characters.
 function hybridMatch(
-  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction, getRefEmbed: () => Float32Array,
-  geometry: number, rank: number, score: number, bestScore: number,
+  strokes: Pt[][], target: string, medians: Pt[][], cnn: CnnPrediction,
+  getRefEmbed: () => Float32Array, fit: GeomSummary, rank: number, score: number, bestScore: number,
 ) {
+  const geometry = fit.geom;
   if (geometry > HYBRID_GEOM_MAX || score > MAX_SCORE
     || !(rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST))) {
     return { close: false, unfinished: false };
@@ -112,18 +115,19 @@ function hybridMatch(
   }
 
   const { l2, cos } = embedSimilarity(cnn.embed, getRefEmbed());
-  if (geometry > REF_GEOM_IMMUNE && score + REF_L2_WEIGHT * Math.max(0, l2 - REF_L2_FLOOR) > REF_EFF_MAX) {
+  const l2Adj = Math.max(0, l2 - refEmbedOffset(target));
+  if (geometry > REF_GEOM_IMMUNE && score + REF_L2_WEIGHT * Math.max(0, l2Adj - REF_L2_FLOOR) > REF_EFF_MAX) {
     return { close: false, unfinished: false };
   }
 
   let unfinished = cnn.pComplete < 0.06 && medians.length >= 4 && geometry > 0.115;
   if (!unfinished && cnn.pComplete < UNF_PCOMP_MAX && medians.length >= 2) {
-    if (classifyUnfinished(strokes, medians, cnn, l2, cos) >= UNF_PROB_THRESH) {
+    if (classifyUnfinished(strokes, medians, cnn, l2Adj, cos, fit) >= UNF_PROB_THRESH) {
       // An unusual stroke order can put a different stroke last. Require
       // agreement after matching the strokes to their reference order.
       const sorted = canonicalize(strokes, normalize(strokes, true).map(sampleStroke),
         normalize(medians, false).map(sampleStroke));
-      unfinished = !sorted.changed || classifyUnfinished(sorted.strokes, medians, cnn, l2, cos) >= UNF_PROB_THRESH;
+      unfinished = !sorted.changed || classifyUnfinished(sorted.strokes, medians, cnn, l2Adj, cos, fit) >= UNF_PROB_THRESH;
     }
   }
   return { close: true, unfinished };
@@ -959,7 +963,8 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     }
 
     const meds = data[target].medians;
-    const { close, unfinished } = hybridMatch(strokes, meds, cnn, () => getRefEmbed(target), geomTarget, rank, score, bestScore);
+    const geomSummary: GeomSummary = { geom: geomTarget, plain: fit.plain * SCORE_SCALE, aligned: fit.aligned * SCORE_SCALE };
+    const { close, unfinished } = hybridMatch(strokes, target, meds, cnn, () => getRefEmbed(target), geomSummary, rank, score, bestScore);
     const targetCp = target.codePointAt(0) ?? 0;
     let incomplete: boolean;
     if (close) {
@@ -1028,7 +1033,8 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     }
 
     const meds = data[target].medians;
-    const { close, unfinished } = hybridMatch(strokes, meds, cnn, () => getRefEmbed(target), geomTarget, rank, score, bestScore);
+    const geomSummary: GeomSummary = { geom: geomTarget, plain: fit.plain * SCORE_SCALE, aligned: fit.aligned * SCORE_SCALE };
+    const { close, unfinished } = hybridMatch(strokes, target, meds, cnn, () => getRefEmbed(target), geomSummary, rank, score, bestScore);
     let incomplete: boolean;
     if (close) {
       const confidentComplete = cnn.pComplete >= 0.92 && cnn.targetProb >= 0.92;

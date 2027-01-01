@@ -1,4 +1,4 @@
-"""Train the compact binary completeness MLP strictly on Pot1.1Train + synthetic chardata.
+"""Train the compact binary completeness MLP and per-char print-font offset table strictly on Pot1.1Train.
 
 Run from the repository root after train-relaxed-cnn.py has cached train_strokes_v1.npz.
 NEVER reads Pot1.1Test.zip, casia-test.jsonl, casia-buckets.json, or casia-holdout.jsonl.
@@ -6,6 +6,7 @@ NEVER reads Pot1.1Test.zip, casia-test.jsonl, casia-buckets.json, or casia-holdo
 import argparse
 import base64
 import gzip
+import importlib.util
 import json
 import struct
 import subprocess
@@ -16,8 +17,97 @@ from pathlib import Path
 import numpy as np
 
 CACHE = Path.home() / ".cache/xiexie"
-FEATURES = CACHE / "quality-features-v3.npy"
+FEATURES = CACHE / "quality-features-v4.npy"
+FONT_OFFSETS_CACHE = CACHE / "font-offsets-v1.json"
 WORKERS = 6
+
+
+def compute_font_offsets(chardata, chars):
+    """Estimate per-char print-vs-handwriting embedding offsets strictly from Pot1.1Train (splits==0)."""
+    import torch
+    import torch.nn.functional as F
+
+    spec = importlib.util.spec_from_file_location("train_cnn", "scripts/train-relaxed-cnn.py")
+    tc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tc)
+
+    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    exp_chars, layers = tc.load_dequantized_layers(Path("src/data/relaxed-cnn.bin.gz"))
+    assert exp_chars == chars
+    lib = tc.build_raster_lib()
+
+    class EmbCNN(tc.ExportedRelaxedCNN):
+        def embed(self, x):
+            x = F.hardswish(self._conv(x, "stem", stride=2, padding=1))
+            x = self._inv(self._dw_block(x, "s1_down"), "s1_b0")
+            x = self._inv(self._inv(self._dw_block(x, "s2_down"), "s2_b0"), "s2_b1")
+            x = self._inv(self._inv(self._inv(self._dw_block(x, "s3_down"), "s3_b0"), "s3_b1"), "s3_b2")
+            a = F.hardswish(self._conv(x, "np_dw", stride=1, padding=0, groups=384)).flatten(1)
+            b = x.mean(dim=(2, 3))
+            return F.hardswish(self._lin(torch.cat([a, b], dim=1), "head_fc"))
+
+    net = EmbCNN(layers).to(device).eval()
+    synth_c, synth_ss, synth_sss = tc.build_synth_arrays(chardata, chars)
+    synth_ns = np.diff(synth_sss).astype(np.int32)
+    buf = np.empty((512, 7, 48, 48), dtype=np.float32)
+
+    h_ref = np.empty((len(chars), 448), dtype=np.float32)
+    with torch.no_grad():
+        for s in range(0, len(chars), 512):
+            e = min(len(chars), s + 512)
+            m = e - s
+            lib.rasterize_batch(
+                tc.ptr_f32(synth_c), tc.ptr_i32(synth_ss),
+                tc.ptr_i32(synth_sss[s:e].astype(np.int32)), tc.ptr_i32(synth_ns[s:e]),
+                tc.ptr_u8(np.zeros(m, dtype=np.uint8)), tc.ptr_u8(np.zeros(m, dtype=np.uint8)),
+                tc.ptr_u8(np.zeros(m, dtype=np.uint8)), tc.ptr_u64(np.zeros(m, dtype=np.uint64)),
+                m, tc.ptr_f32(buf),
+            )
+            h_ref[s:e] = net.embed(torch.from_numpy(buf[:m]).to(device)).cpu().numpy()
+
+    d = np.load(CACHE / "train_strokes_v1.npz")
+    coords = d["coords"].astype(np.float32)
+    st_starts, sam_starts, labels, splits = d["stroke_starts"], d["sample_stroke_starts"], d["labels"], d["splits"]
+    ns = np.diff(sam_starts).astype(np.int32)
+    ratios = ns / np.maximum(1, synth_ns[labels])
+
+    # Strictly use train writers (splits == 0) with neat stroke retention (>= 0.80, fallback >= 0.60).
+    tr_neat = np.flatnonzero((splits == 0) & (ratios >= 0.80))
+    rng = np.random.default_rng(2027)
+    if len(tr_neat) > 120000:
+        tr_neat = rng.choice(tr_neat, 120000, replace=False)
+
+    sum_h = np.zeros((len(chars), 448), dtype=np.float64)
+    cnt_h = np.zeros(len(chars), dtype=np.int32)
+    with torch.no_grad():
+        for s in range(0, len(tr_neat), 512):
+            sub = tr_neat[s:s + 512]
+            m = len(sub)
+            lib.rasterize_batch(
+                tc.ptr_f32(coords), tc.ptr_i32(st_starts),
+                tc.ptr_i32(sam_starts[sub].astype(np.int32)), tc.ptr_i32(ns[sub]),
+                tc.ptr_u8(np.ones(m, dtype=np.uint8)), tc.ptr_u8(np.zeros(m, dtype=np.uint8)),
+                tc.ptr_u8(np.zeros(m, dtype=np.uint8)), tc.ptr_u64(np.zeros(m, dtype=np.uint64)),
+                m, tc.ptr_f32(buf),
+            )
+            emb = net.embed(torch.from_numpy(buf[:m]).to(device)).cpu().numpy()
+            np.add.at(sum_h, labels[sub], emb)
+            np.add.at(cnt_h, labels[sub], 1)
+
+    h_clean = h_ref.copy()
+    ok = cnt_h >= 5
+    h_clean[ok] = (sum_h[ok] / cnt_h[ok, None]).astype(np.float32)
+    shift = np.linalg.norm(h_ref - h_clean, axis=1)
+    # Only record genuine print-vs-handwriting outliers (excess above 3.5 -> top ~10% of chars).
+    offsets = {}
+    for i, ch in enumerate(chars):
+        if ok[i] and shift[i] > 3.5:
+            val = round(float(shift[i] - 3.0), 2)
+            if val >= 0.5:
+                offsets[ch] = val
+    FONT_OFFSETS_CACHE.write_text(json.dumps(offsets, ensure_ascii=False, separators=(",", ":")))
+    print(f"Computed print-font offsets for {len(offsets)}/{len(chars)} outlier chars -> {FONT_OFFSETS_CACHE}")
+    return offsets
 
 
 def split_random_stroke(ink, rand):
@@ -38,11 +128,9 @@ def perturb_order(ink, rand):
     out = [s.copy() for s in ink]
     mode = rand.random()
     if mode < 0.45:
-        # Swap a random stroke to the end (common out-of-order case like 西).
         i = int(rand.integers(0, len(out) - 1))
         out.append(out.pop(i))
     elif mode < 0.80:
-        # Shuffle a pair or small slice.
         i, j = rand.choice(len(out), 2, replace=False)
         out[i], out[j] = out[j], out[i]
     else:
@@ -68,10 +156,8 @@ def synth_sample(medians, rand):
         strokes.append(arr)
     r = rand.random()
     if r < 0.25 and len(strokes) >= 2:
-        # Fully joined 1-stroke character (e.g. writing without lifting the pen).
         strokes = [np.concatenate(strokes, axis=0)]
     elif r < 0.65 and len(strokes) >= 2:
-        # Pairwise joined strokes.
         joined = []
         i = 0
         while i < len(strokes):
@@ -85,10 +171,7 @@ def synth_sample(medians, rand):
     return strokes
 
 
-def extract():
-    with gzip.open("src/data/chardata.json.gz") as f:
-        chardata = json.load(f)
-    chars = sorted(chardata)
+def extract(chardata, chars):
     data = np.load(CACHE / "train_strokes_v1.npz")
     coords, starts, samples, labels, splits = (
         data[k] for k in ("coords", "stroke_starts", "sample_stroke_starts", "labels", "splits")
@@ -98,7 +181,6 @@ def extract():
     multi = ns >= 3
     short = ns < 3
 
-    # 180k train + 14k val multi-stroke, 16k train + 1.2k val short-stroke cursive
     idx_multi = np.concatenate([
         rng.choice(np.flatnonzero((splits == 0) & multi), 180000, replace=False),
         rng.choice(np.flatnonzero((splits == 1) & multi), 14000, replace=False),
@@ -113,24 +195,21 @@ def extract():
     all_real = all_real[perm]
     is_short = is_short[perm]
 
-    # Also add 14k synthetic Make Me a Hanzi examples (12k train, 2k val) covering all 3,502 chars.
     synth_chars = rng.choice(len(chars), size=14000, replace=True)
     synth_splits = np.concatenate([np.zeros(12000, dtype=int), np.ones(2000, dtype=int)])
 
     def worker(w_idx):
         rand = np.random.default_rng(300 + w_idx)
         with tempfile.TemporaryFile(mode="w+", dir=CACHE) as stream, subprocess.Popen(
-            ["node", "--experimental-strip-types", "scripts/quality-features.mjs"],
+            ["node", "--experimental-strip-types", "scripts/quality-features.mjs", str(FONT_OFFSETS_CACHE)],
             stdin=subprocess.PIPE, stdout=stream, text=True,
         ) as proc:
-            # Real CASIA Pot1.1Train samples
             for pos in range(w_idx, len(all_real), WORKERS):
                 j = int(all_real[pos])
                 lo, hi = int(samples[j]), int(samples[j + 1])
                 ink = [coords[starts[k]:starts[k + 1]].astype(float) for k in range(lo, hi)]
                 short_flag = bool(is_short[pos])
 
-                # Binary label: 0 = complete, 1 = unfinished
                 if short_flag:
                     label = 0
                 else:
@@ -151,23 +230,19 @@ def extract():
                         drop = int(rand.integers(1, len(ink) - 1))
                         ink = ink[:drop] + ink[drop + 1:]
                     else:
-                        # Truncate final stroke to a tiny stub/dot.
                         last = ink[-1]
                         ink = ink[:-1] + [last[:min(2, len(last))]]
-                    # Split an earlier stroke on 15% of unfinished examples so nInk >= nRef is covered.
                     if rand.random() < 0.15:
                         ink = split_random_stroke(ink, rand)
 
                 row = [chars[int(labels[j])], [np.rint(s).astype(int).tolist() for s in ink], label, int(splits[j])]
                 print(json.dumps(row), file=proc.stdin)
 
-            # Synthetic Make Me a Hanzi samples
             for pos in range(w_idx, len(synth_chars), WORKERS):
                 ch = chars[int(synth_chars[pos])]
                 meds = chardata[ch]["medians"]
                 spl = int(synth_splits[pos])
                 if len(meds) >= 3 and rand.random() < 0.35:
-                    # Unfinished synthetic
                     cut = 2 if (len(meds) >= 5 and rand.random() < 0.30) else 1
                     ink = synth_sample(meds[:-cut], rand)
                     label = 1
@@ -192,7 +267,7 @@ def extract():
 
 
 def pack_int8_binary(mean, std, layers):
-    """Pack normalization + per-row int8-quantized MLP weights into compact binary (~8.4 KB)."""
+    """Pack normalization + per-row int8-quantized MLP weights into compact binary."""
     buf = bytearray()
     feat_dim = len(mean)
     buf += struct.pack("<HBB", feat_dim, len(layers), 0)
@@ -212,7 +287,6 @@ def pack_int8_binary(mean, std, layers):
 
 
 def eval_quantized(raw_bytes, x_raw, y_true):
-    """Verify exact int8 inference parity against float32."""
     off = 0
     feat_dim, n_layers, _ = struct.unpack_from("<HBB", raw_bytes, off)
     off += 4
@@ -241,7 +315,7 @@ def eval_quantized(raw_bytes, x_raw, y_true):
     return float(acc), probs
 
 
-def train():
+def train(font_offsets):
     import torch
     from torch import nn
 
@@ -303,21 +377,30 @@ def train():
     print(f"Best epoch {best_epoch}, val BCE {best_loss:.4f}, fp32 acc {100*fp32_acc:.2f}%, int8 acc {100*q_acc:.2f}%")
     print("Val confusion (rows=true [complete, unf], cols=pred [complete, unf]):")
     print(best_conf.numpy())
-    # Print TPR/FPR at several thresholds on validation split
     v_y = y_raw[~train_mask]
-    for th in (0.35, 0.45, 0.50, 0.60, 0.70):
+    for th in (0.45, 0.55, 0.60, 0.65, 0.70, 0.75):
         fpr = (q_probs[v_y == 0] >= th).mean()
         tpr = (q_probs[v_y == 1] >= th).mean()
         print(f"  val @th={th:.2f}: complete_FP={100*fpr:.2f}%, unf_caught={100*tpr:.2f}%")
 
-    payload = json.dumps({"v": 2, "b64": base64.b64encode(raw_bytes).decode("ascii")}, separators=(",", ":"))
+    payload = json.dumps(
+        {"v": 3, "b64": base64.b64encode(raw_bytes).decode("ascii"), "fo": font_offsets},
+        ensure_ascii=False, separators=(",", ":"),
+    )
     Path("src/data/ink-quality.json").write_text(payload + "\n")
-    print(f"Wrote src/data/ink-quality.json: raw_bin={len(raw_bytes)} B, json={len(payload)} B")
+    print(f"Wrote src/data/ink-quality.json: raw_bin={len(raw_bytes)} B, offsets={len(font_offsets)}, json={len(payload)} B")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reuse-features", action="store_true")
-    if not parser.parse_args().reuse_features:
-        extract()
-    train()
+    args = parser.parse_args()
+    with gzip.open("src/data/chardata.json.gz") as f:
+        chardata = json.load(f)
+    chars = sorted(chardata)
+    if args.reuse_features and FONT_OFFSETS_CACHE.exists():
+        font_offsets = json.loads(FONT_OFFSETS_CACHE.read_text())
+    else:
+        font_offsets = compute_font_offsets(chardata, chars)
+        extract(chardata, chars)
+    train(font_offsets)
