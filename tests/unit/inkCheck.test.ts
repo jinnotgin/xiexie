@@ -5,7 +5,7 @@ import { askWhenIdle, assessInk, judgeIdle, judgeInk, type Assessment } from "..
 import type { Pt, Verdict } from "../../src/features/practice/lib/relaxed";
 
 const verdict = (v: Partial<Verdict> = {}): Verdict => ({
-  ok: false, rank: 2, score: 0.12, best: "大", bestScore: 0.12, rival: "大", rivalScore: 0.12,
+  ok: false, okAsFinal: false, rank: 2, score: 0.12, best: "大", bestScore: 0.12, rival: "大", rivalScore: 0.12,
   incomplete: false, clean: false, ...v,
 });
 const BOTH = { lookalike: true, rescue: true };
@@ -82,6 +82,9 @@ describe("judgeInk", () => {
 describe("countsAs, marking a character handed in once", () => {
   const handed = (v: Partial<Verdict>, more: Partial<Assessment> = {}) => countsAs(assessment({ v: verdict(v), fullCount: true, fullMiss: true, ...more }));
   it("takes the checker's pass", () => expect(handed({ ok: true })).toBe(true));
+  it("takes ink only the completeness model doubts, as handing it in says it's finished", () => {
+    expect(handed({ okAsFinal: true, incomplete: true }, { fullMiss: false })).toBe(true);
+  });
   it("gives a near miss the benefit of the doubt", () => {
     expect(handed({ score: 0.13 })).toBe(true);
     expect(handed({ score: 0.14 })).toBe(false);
