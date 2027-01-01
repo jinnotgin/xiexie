@@ -13,7 +13,7 @@ const daily = useDailyStore();
 const r = computed(() => daily.saved.result!);
 const s = computed(() => r.value.standing);
 const number = computed(() => `听写 #${dailyNumber(r.value.day)}`);
-const level = computed(() => levelOf(r.value.words, r.value.bonus));
+const level = computed(() => levelOf(r.value));
 
 /** Coming straight from the result's own screen. */
 const still = document.documentElement.classList.contains("gliding");
@@ -23,7 +23,7 @@ onMounted(() => { daily.load(true); });
 <template>
   <section :class="['card', { beyond: level === TOP, still }]" id="daily-result" aria-labelledby="daily-title">
     <h2 id="daily-title"><small><span class="han">{{ number }}</span><span v-if="r.ms" class="clock"><Icon name="stopwatch" /><span class="unseen">Time writing </span>{{ clockTime(r.ms) }}</span></small>{{ level === TOP ? "Beyond Primary 6" : levelName(level) }}</h2>
-    <p>{{ r.words.filter(isRight).length }} of {{ COUNT }} right · <span>New words in {{ endsIn }}</span></p>
+    <p>{{ r.words.filter(n => isRight(n, r.day)).length }} of {{ COUNT }} right · <span>New words in {{ endsIn }}</span></p>
     <DailyMarks :result="r" />
     <DailyShare :result="r" />
   </section>

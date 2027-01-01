@@ -90,6 +90,8 @@ Firebase prints a channel URL such as `https://xiexie--<name>-<code>.web.app` (s
 
 ## Every release
 
+**When the daily's scoring rules change,** set `MARKS_FROM` in `src/lib/daily.ts` to the day after the release (Singapore time). Each day is then marked one way only, and standings don't compare across the change.
+
 **Always deploy Cloudflare before Firebase** so new assets and API changes are live before `xiexie.web.app` requests them.
 
 ```bash
@@ -138,6 +140,7 @@ When daily requests fail after retries, check **PostHog**:
 - **`xiexie.web.app`:** Firebase Console → Hosting → Release history → roll back. Users receive the previous build the next time they open the app online.
 - **`xiexie.itsjin.com` and the daily server:** Cloudflare Dashboard → Pages → `xiexie` → Deployments → roll back.
 - **Daily-only breakage:** roll back or fix the Cloudflare server; Practice continues working independently.
+- **Stored writing:** the `ink` table holds rounds for 90 days, without player ids. To stop keeping it, set `MAX_INK_ROUNDS` in `functions/api/daily.ts` to 0 and deploy.
 - **Database:** leave D1 untouched—older server versions ignore unknown columns/tables, and deleted rounds cannot be recovered.
 
 ---

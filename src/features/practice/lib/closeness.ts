@@ -260,14 +260,14 @@ function buildInkPath(
 }
 
 /** Banded DTW alignment cost between two N-point paths. */
-function dtw(A: Path, B: Path): number {
+function dtw(A: Path, B: Path, band = BAND_W): number {
   const Ax = A.x, Ay = A.y, Aa = A.a;
   const Bx = B.x, By = B.y, Ba = B.a;
   const D = dtwTableBuf;
   D.fill(Infinity);
   for (let i = 0; i < N; i++) {
-    const jMin = i > BAND_W ? i - BAND_W : 0;
-    const jMax = i + BAND_W < N ? i + BAND_W : N - 1;
+    const jMin = i > band ? i - band : 0;
+    const jMax = i + band < N ? i + band : N - 1;
     const axi = Ax[i], ayi = Ay[i], aai = Aa[i];
     const row = i * N, prevRow = row - N;
     for (let j = jMin; j <= jMax; j++) {
@@ -374,6 +374,17 @@ function canonicalizeFlat(
  * Cheap enough for the daily's server to score everyone's ink again.
  */
 export function closeness(ink: Pt[][], medians: Pt[][]): number {
+  return measure(ink, medians);
+}
+
+// For a monotone cutoff only. Restricting the alignment window and using just
+// one stroke order gives an upper bound on the minimum cost. If that passes,
+// no other alignment can change the verdict. Otherwise run the exact search.
+export function passesCloseness(ink: Pt[][], medians: Pt[][], passes: (cost: number) => boolean) {
+  return passes(measure(ink, medians, passes));
+}
+
+function measure(ink: Pt[][], medians: Pt[][], passes?: (cost: number) => boolean): number {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   let totalPts = 0, nSt = 0;
   for (let s = 0; s < ink.length; s++) {
@@ -420,6 +431,14 @@ export function closeness(ink: Pt[][], medians: Pt[][]): number {
       fp++;
     }
     normEnds[si++] = fp;
+  }
+
+  if (passes) {
+    buildRefPath(medians, refPath);
+    ensureScratch(fp + nSt * 2 + 16);
+    buildInkPath(flatX, flatY, flatSeg, normStarts, normEnds, null, null, nSt, false, asWrittenPath);
+    const upper = dtw(asWrittenPath, refPath, 3);
+    if (passes(upper)) return upper;
   }
 
   // Split normalized strokes at sharp corners directly into flat spX/spY/spSeg buffers.

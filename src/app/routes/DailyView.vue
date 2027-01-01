@@ -6,12 +6,9 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isFar, isRight, levelOf, matchOf, packInk, timeOf, wordScore, type Ink } from "../../lib/daily";
-import { closeness } from "../../features/practice/lib/closeness";
-import type { CharMedians } from "../../features/practice/lib/relaxed";
+import { COUNT, isRight, levelOf, packInk, scoreOf, timeOf, type Attempt, type Ink } from "../../lib/daily";
 import { relaxedChecker } from "../../features/practice/lib/checker";
-import { markInk } from "../../features/practice/lib/mark";
-import { charData } from "../../lib/chardata";
+import { markWord } from "../../features/practice/lib/daily/markWord";
 import { confetti, glide, reduceMotion } from "../../lib/dom";
 import { LINES, pick } from "../../lib/momo";
 import { speak, speechOk } from "../../lib/speech";
@@ -141,22 +138,18 @@ async function submit() {
   const ink = drafts.value.map(d => packInk(d, BOX));
   await new Promise(res => setTimeout(res, 50));   // the button changes before the checker takes over
   if (!timers.alive() || daily.saved.attempts.length !== i) return;
-  const right = ink.map((d, k) => d.length > 0 && markInk(d, w[k]));
-  // The same sum the server does, so what is shown here is what counts.
-  const matches = ink.map((d, k) => matchOf(closeness(d, (charData()[w[k]] as CharMedians).medians)));
-  const wrong = right.flatMap((ok, k) => ok && !isFar(matches[k]) ? [] : [k]);
-  track("daily_word_marked", { word: w.join(""), wrong: wrong.length, matches });
-  finishWord(ink, wrong, matches, ms);
+  const { marks, wrong, matches } = markWord(ink, w);
+  track("daily_word_marked", { word: w.join(""), wrong: wrong.length, matches, marks });
+  finishWord({ ink, wrong, marks, skipped: false, ms }, matches);
 }
-function skip() { if (phase.value === "writing") finishWord([], [], []); }
+function skip() { if (phase.value === "writing") finishWord({ ink: [], wrong: [], skipped: true }, []); }
 
-function finishWord(ink: Ink[], wrong: number[], matches: number[], ms?: number) {
-  const skipped = !ink.length, a = { ink, wrong, skipped };
-  const score = wordScore(matches, a);
+function finishWord(a: Attempt, matches: number[]) {
   clock.reset();   // what it had is in the attempt now, or dropped with a skip
-  daily.add({ ...a, score, ms });
+  // The same sum the server does, so what is shown here is what counts.
+  daily.add({ ...a, score: scoreOf(daily.saved.daily!.day, matches, a) });
   phase.value = "done";
-  if (skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
+  if (a.skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
 }
 
 /** Marking is over: Submit's place is taken by the way on. */
@@ -199,7 +192,7 @@ async function finish() {
   if (sent !== "ok") { phase.value = sent; return; }
   if (written) roundFinished("daily");
   const r = daily.saved.result!;
-  await learner.suggestLevel("p" + Math.min(6, levelOf(r.words, r.bonus)));   // the secret word's level is past the last there is
+  await learner.suggestLevel("p" + Math.min(6, levelOf(r)));   // the secret word's level is past the last there is
   track("daily_completed", { match: r.match, points: r.points, bonus_written: r.bonus !== null });
   later(() => glide(async () => { phase.value = "result"; await nextTick(); }), Math.max(0, ADDING_MS - (performance.now() - shown)));
 }
@@ -211,7 +204,7 @@ let goingOn = false;
 function playMore() {
   if (goingOn) return;
   goingOn = true;
-  track("daily_play_more", { right: daily.saved.result!.words.filter(isRight).length });
+  track("daily_play_more", { right: daily.saved.result!.words.filter(n => isRight(n, daily.saved.result!.day)).length });
   void glide(async () => { phase.value = "more"; await nextTick(); });
 }
 /** The round comes back to the practice side of home. */

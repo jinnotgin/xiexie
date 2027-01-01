@@ -55,7 +55,7 @@ export interface Events {
   practice_mode_switched: { mode: Mode };
   daily_started: Record<string, never>;
   daily_completed: { match: number; points: number; bonus_written: boolean };
-  daily_word_marked: { word: string; wrong: number; matches: number[] };
+  daily_word_marked: { word: string; wrong: number; matches: number[]; marks: number[] };
   /** The round reached the server, and how many tries that took. */
   daily_sent: { tries: number; ms: number };
   /** One try at reaching the daily's server that didn't work. The last one is also reported as an error. */
