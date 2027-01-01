@@ -624,7 +624,9 @@ b.past.roll-enter-from{transform:translateY(190%)}
 #daily-card .note{margin:0 0 14px}
 #daily-result{text-align:center;font-weight:600}
 #daily-result > p{font-size:min(4.27vw,1rem)}
-#daily-result > p span{display:block;margin-top:2px;color:var(--soft)}
+#daily-result > :is(.ends,.hint){color:var(--soft);font-size:.95rem}
+#daily-result > .ends{margin:12px 0 0}
+#daily-result > .hint{margin:-4px 0 12px}
 #daily-result h2{margin-bottom:8px;font-size:3rem;line-height:1.05;letter-spacing:-.02em}
 #daily-result h2 small .han{font-size:1.3rem}
 #daily-result h2 small{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:3px;color:var(--soft);font-size:1rem;letter-spacing:0}
@@ -638,6 +640,24 @@ b.past.roll-enter-from{transform:translateY(190%)}
 .scores .missed .yes{color:var(--ink)}
 .scores .missed .no{opacity:.65}
 .scores .bonus:not(.missed),.scores .bonus:not(.missed) small{background:#c62f2a;color:#fff}
+.scores li:has(button){position:relative;padding:0}
+.scores button{width:100%;padding:9px 0 8px;border:none;border-radius:14px;background:none;color:inherit;font:inherit;transition:transform .12s ease-out}
+.scores button:active{transform:scale(.95)}
+.scores .open{box-shadow:inset 0 0 0 2.5px var(--ink)}
+#attempt{margin:0 0 14px;padding:12px;border-radius:18px;background:var(--tint);animation:appear .2s ease-out}
+#attempt .ask{min-height:0;margin:0 0 12px}
+#attempt .speak{margin:0;background:var(--ink);color:var(--raised)}
+#attempt .ask strong{display:block;font:700 1.35rem/1.15 Gabarito,Figtree,sans-serif}
+#attempt .ask p{margin:0;color:var(--soft);font-size:.95rem;line-height:1.25}
+#attempt .yours{display:flex;justify-content:center;gap:10px}
+#attempt figure{flex:0 1 130px;margin:0;border-radius:0;background:none;animation:none}
+#attempt figure > div{position:relative;aspect-ratio:1;border-radius:16px;background:linear-gradient(var(--grid),var(--grid)) 50%/1px 100% no-repeat,linear-gradient(var(--grid),var(--grid)) 50%/100% 1px no-repeat,var(--square)}
+#attempt .pen-mark.tick{stroke-width:7;inset:auto 4% 4% auto;width:34%;height:34%}
+#attempt figcaption{min-height:1.5em;margin-top:3px;color:var(--soft);font-weight:700}
+#attempt .note{margin:0;color:var(--soft)}
+#attempt .answer{display:flex;align-items:center;justify-content:center;gap:12px;margin:0;color:var(--soft)}
+#attempt .answer .han{color:var(--ink);font-size:2.3rem;line-height:1.25}
+#attempt .answer .wrong{color:var(--seal)}
 .scores.six{display:grid;grid-template-columns:repeat(3,1fr)}
 .ladder{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-top:20px;color:var(--soft);font-size:.9rem}
 .track{grid-column:1/-1;height:12px;margin-bottom:8px;border-radius:9px;background:var(--tint);clip-path:inset(0 round 9px)}

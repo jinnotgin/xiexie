@@ -20,6 +20,7 @@ interface Saved {
   passed: boolean;             // turned the bonus down
   counted: boolean;            // today is already in the streak
   added: boolean;              // the trickiest words went to practice
+  looked: boolean;             // has opened a word on home to see the writing, so needn't be told how
   result: DailyResult | null;
   past: { day: string; match: number; points: number; level?: number }[];
 }
@@ -32,7 +33,7 @@ const URL = (import.meta.env.VITE_CLOUDFLARE_HOST || "") + "/api/daily";
 const newPlayer = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
 function read(): Saved {
   const guest = newPlayer();
-  const fresh: Saved = { guest, player: guest, by: "", claim: false, daily: null, attempts: [], passed: false, counted: false, added: false, result: null, past: [] };
+  const fresh: Saved = { guest, player: guest, by: "", claim: false, daily: null, attempts: [], passed: false, counted: false, added: false, looked: false, result: null, past: [] };
   try {
     const old = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     return { ...fresh, ...(old.player && !old.guest && { guest: old.player, by: old.player }), ...old };
@@ -159,6 +160,7 @@ export const useDailyStore = defineStore("daily", () => {
   function add(a: Written) { saved.attempts.push(a); saved.by = saved.player; save(); }
   function passBonus() { saved.passed = true; save(); }
   function markCounted() { saved.counted = true; save(); }
+  function markLooked() { saved.looked = true; save(); }
   function markAdded() { saved.added = true; save(); }
 
   /** Sends the day's ink. "late" means the day is over and it can no longer count. */
@@ -173,5 +175,5 @@ export const useDailyStore = defineStore("daily", () => {
     } catch { return "failed"; }
   }
 
-  return { saved, status, unplugged, words, chars, canBonus, finished, done, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, send };
+  return { saved, status, unplugged, words, chars, canBonus, finished, done, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, markLooked, send };
 });
