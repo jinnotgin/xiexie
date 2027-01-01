@@ -5,8 +5,8 @@ import { askWhenIdle, assessInk, judgeIdle, judgeInk, type Assessment } from "..
 import type { Pt, Verdict } from "../../src/features/practice/lib/relaxed";
 
 const verdict = (v: Partial<Verdict> = {}): Verdict => ({
-  ok: false, okAsFinal: false, rank: 2, score: 0.12, best: "大", bestScore: 0.12, rival: "大", rivalScore: 0.12,
-  incomplete: false, clean: false, ...v,
+  ok: false, okAsFinal: false, rank: 2, score: 0.12, geom: 0.12, best: "大", bestScore: 0.12, rival: "大", rivalScore: 0.12,
+  incomplete: false, finished: false, clean: false, ...v,
 });
 const BOTH = { lookalike: true, rescue: true };
 const LOOKALIKE = { lookalike: true, rescue: false };

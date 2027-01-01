@@ -41,12 +41,14 @@ export interface Verdict {
   ok: boolean;
   rank: number;       // the target's place among all characters, 1 = best fit
   score: number;      // the target's DTW cost, lower = closer
+  geom: number;       // how far the ink's shape is from the target's, whatever the network reads: 0 = the same
   best: string;       // the best-fitting character
   bestScore: number;
   rival: string;      // the best-fitting character other than the target
   rivalScore: number;
   incomplete: boolean; // a close fit, but a stroke looks unwritten: not finished yet
   okAsFinal: boolean; // as `ok`, but for ink handed in as finished: the completeness model has no say
+  finished: boolean;  // joined up and the first choice, though too loose for `ok`, with no stroke missing that the rules or the completeness model can see. Only worked out when asked for
   clean: boolean;     // passed with room to spare: a close fit, and clearly not the look-alike
 }
 
@@ -90,6 +92,7 @@ const HYBRID_GEOM_TIE_MAX = 0.115;
 // It learnt from pen on paper only and doubts finished phone writing, so it can't outvote a full count.
 const UNF_PCOMP_MAX = 0.85;        // run it when CNN pComplete is below this
 const UNF_PROB_THRESH = 0.60;      // its unfinished-probability cutoff
+const JOINED = 2 / 3;              // `finished` is only for ink joined up this much. With nearly every stroke apart, one short is more likely a stroke left out
 
 /** Whether the completeness model reads the ink as unfinished. */
 function looksUnfinished(
@@ -889,7 +892,7 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     return cp;
   };
 
-  function checkWithCnnWasm(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean): Verdict | null {
+  function checkWithCnnWasm(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean, finishedLimit: number): Verdict | null {
     if (!wasmGeom || !wasmGeom.setInk(strokes)) return null;
     const fitChar = (c: string) => {
       const cp = ensureWasmRef(c);
@@ -954,12 +957,14 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     const okAsFinal = close && !incomplete;
     if (okAsFinal) incomplete = looksUnfinished(strokes, target, meds, cnn, () => getRefEmbed(target), geomSummary);
     const ok = close && !incomplete;
+    const finished = !close && best === target && !incomplete && score <= finishedLimit
+      && strokes.length <= meds.length * JOINED && !looksUnfinished(strokes, target, meds, cnn, () => getRefEmbed(target), geomSummary);
     const clean = needClean && ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
-    return { ok, okAsFinal, rank, score, best, bestScore, rival, rivalScore, incomplete, clean };
+    return { ok, okAsFinal, rank, score, geom: geomTarget, best, bestScore, rival, rivalScore, incomplete, finished, clean };
   }
 
-  function checkWithCnn(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean): Verdict {
-    const wasmRes = checkWithCnnWasm(strokes, target, cnn, needClean);
+  function checkWithCnn(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean, finishedLimit = -1): Verdict {
+    const wasmRes = checkWithCnnWasm(strokes, target, cnn, needClean, finishedLimit);
     if (wasmRes) return wasmRes;
     const shape = shapeOf(normalize(strokes, true), false, false);
     const fitCache = new Map<string, Fit>();
@@ -1027,18 +1032,20 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     const okAsFinal = close && !incomplete;
     if (okAsFinal) incomplete = looksUnfinished(strokes, target, meds, cnn, () => getRefEmbed(target), geomSummary);
     const ok = close && !incomplete;
+    const finished = !close && best === target && !incomplete && score <= finishedLimit
+      && strokes.length <= meds.length * JOINED && !looksUnfinished(strokes, target, meds, cnn, () => getRefEmbed(target), geomSummary);
     const clean = needClean && ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
-    return { ok, okAsFinal, rank, score, best, bestScore, rival, rivalScore, incomplete, clean };
+    return { ok, okAsFinal, rank, score, geom: geomTarget, best, bestScore, rival, rivalScore, incomplete, finished, clean };
   }
 
-  /** Scores the ink against every known character and decides whether it is `target`. */
-  function check(ink: Pt[][], target: string, opts?: { needClean?: boolean }): Verdict {
+  /** Scores the ink against every known character and decides whether it is `target`. `finishedLimit` asks for `finished`, and is the worst score it may have. */
+  function check(ink: Pt[][], target: string, opts?: { needClean?: boolean; finishedLimit?: number }): Verdict {
     const needClean = opts?.needClean !== false;
     const strokes = ink.filter(s => s.length > 0);
-    if (!data[target] || !strokes.length) return { ok: false, okAsFinal: false, rank: Infinity, score: Infinity, best: "", bestScore: Infinity, rival: "", rivalScore: Infinity, incomplete: false, clean: false };
+    if (!data[target] || !strokes.length) return { ok: false, okAsFinal: false, rank: Infinity, score: Infinity, geom: Infinity, best: "", bestScore: Infinity, rival: "", rivalScore: Infinity, incomplete: false, finished: false, clean: false };
     if (model) {
       const cnn = predictRelaxedCnn(model, strokes, target);
-      return checkWithCnn(strokes, target, cnn, needClean);
+      return checkWithCnn(strokes, target, cnn, needClean, opts?.finishedLimit);
     }
     const shape = shapeOf(normalize(strokes, true), false, true);
     const chars = getChars();
@@ -1069,7 +1076,7 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     const rival = scored.find(r => r.c !== target), rivalScore = rival?.d ?? Infinity;
     const ok = close && !incomplete;
     const clean = ok && rank === 1 && score <= CLEAN_SCORE && rivalScore >= score * CLEAN_MARGIN;
-    return { ok, okAsFinal: ok, rank, score, best: scored[0].c, bestScore, rival: rival?.c ?? "", rivalScore, incomplete, clean };
+    return { ok, okAsFinal: ok, rank, score, geom: score, best: scored[0].c, bestScore, rival: rival?.c ?? "", rivalScore, incomplete, finished: false, clean };
   }
 
   /** Scores a 2-character word together using Batch-2 CNN inference (halves weight memory bandwidth). */

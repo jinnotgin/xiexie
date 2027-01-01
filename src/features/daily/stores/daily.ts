@@ -1,14 +1,14 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref } from "vue";
 import { track, trackError, type Events } from "../../../lib/analytics";
-import { COUNT, bonusOpen, dailyKey, levelOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
+import { COUNT, bonusOpen, dailyKey, levelOf, rightOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
 
 const WAITS = [1000, 3000];   // ms before a second and a third try
 const PATIENCE = 15000;       // ms after which it stops trying by itself
 interface Answer { status: number; body: { daily?: Daily; result?: DailyResult | null; error?: string } | null }
 
 /** A word as written on this device, with the scores shown along the way (the server works out its own). */
-export interface Written extends Attempt { score: number }
+export interface Written extends Attempt { score: number; right?: boolean }
 
 interface Saved {
   guest: string;               // a random id for this browser; it says nothing about who this is
@@ -64,7 +64,9 @@ export const useDailyStore = defineStore("daily", () => {
   const unplugged = ref(false);
 
   const words = computed(() => saved.daily ? [...saved.daily.words, saved.daily.bonus] : []);
-  const canBonus = computed(() => saved.attempts.length === COUNT && !saved.passed && bonusOpen(saved.attempts.map(a => a.score), saved.daily!.day));
+  /** Which words so far are right. One marked before the app updated has only its score. */
+  const right = computed(() => saved.attempts.map(a => a.right ?? rightOf({ words: [a.score], bonus: null, day: saved.daily!.day })[0]));
+  const canBonus = computed(() => saved.attempts.length === COUNT && !saved.passed && bonusOpen(right.value));
   /** Every word that is going to be written has been. */
   const finished = computed(() => saved.attempts.length > COUNT || (saved.attempts.length === COUNT && !canBonus.value));
   const done = computed(() => !!saved.result);

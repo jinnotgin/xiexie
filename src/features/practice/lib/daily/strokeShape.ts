@@ -103,8 +103,8 @@ function strokeShapes(ink: Ink, medians: Ink): { off: number; length: number }[]
   });
 }
 
-const BENT = 0.055, WRONG = 0.085;  // the worst stroke's measure where neatness starts to drop, and where none is left
-/** What is left of a right character's neatness, 1 to 0, when a stroke that should be straight is plainly bent. */
+const BENT = 0.055, WRONG = 0.085;  // the worst stroke's measure where marks start to drop, and where they drop no further
+/** 1, falling to 0 when a stroke that should be straight is plainly bent. */
 export function shapeKept(ink: Ink, medians: Ink): number {
   const worst = Math.max(0, ...strokeShapes(ink, medians).map(s => s.off * Math.min(1, s.length)));
   return 1 - Math.min(1, Math.max(0, (worst - BENT) / (WRONG - BENT)));

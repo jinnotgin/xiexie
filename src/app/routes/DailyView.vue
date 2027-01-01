@@ -6,7 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { COUNT, isRight, levelOf, packInk, scoreOf, timeOf, type Attempt, type Ink } from "../../lib/daily";
+import { COUNT, allRight, levelOf, packInk, rightCount, scoreOf, timeOf, type Attempt, type Ink } from "../../lib/daily";
 import { relaxedChecker } from "../../features/practice/lib/checker";
 import { markWord } from "../../features/practice/lib/daily/markWord";
 import { confetti, glide, reduceMotion } from "../../lib/dom";
@@ -147,7 +147,7 @@ function skip() { if (phase.value === "writing") finishWord({ ink: [], wrong: []
 function finishWord(a: Attempt, matches: number[]) {
   clock.reset();   // what it had is in the attempt now, or dropped with a skip
   // The same sum the server does, so what is shown here is what counts.
-  daily.add({ ...a, score: scoreOf(daily.saved.daily!.day, matches, a) });
+  daily.add({ ...a, score: scoreOf(daily.saved.daily!.day, matches, a), right: allRight(matches, a) });
   phase.value = "done";
   if (a.skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
 }
@@ -204,7 +204,7 @@ let goingOn = false;
 function playMore() {
   if (goingOn) return;
   goingOn = true;
-  track("daily_play_more", { right: daily.saved.result!.words.filter(n => isRight(n, daily.saved.result!.day)).length });
+  track("daily_play_more", { right: rightCount(daily.saved.result!) });
   void glide(async () => { phase.value = "more"; await nextTick(); });
 }
 /** The round comes back to the practice side of home. */

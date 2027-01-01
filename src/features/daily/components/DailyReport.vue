@@ -5,7 +5,7 @@
  * whole line, for going beyond Primary 6), and Momo reacts to the last one.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { COUNT, TOP, isRight, levelName, levelOf, standingLine, upTo, type DailyResult } from "../../../lib/daily";
+import { COUNT, TOP, levelName, levelOf, rightCount, standingLine, upTo, type DailyResult } from "../../../lib/daily";
 import { LINES, pick } from "../../../lib/momo";
 import { confetti, reduceMotion } from "../../../lib/dom";
 import { useTimers } from "../../../composables/useTimers";
@@ -22,10 +22,10 @@ const shown = ref(reduceMotion ? all : 0);
 const landed = ref(reduceMotion);
 const sofar = computed(() => upTo(props.result, shown.value));
 const level = computed(() => levelOf(sofar.value));
-const right = computed(() => sofar.value.words.filter(n => isRight(n, props.result.day)).length);
+const right = computed(() => rightCount(sofar.value));
 const nameOf = (n: number) => n === TOP ? "Beyond Primary 6" : levelName(n);
 
-const final = levelOf(props.result), finalRight = props.result.words.filter(n => isRight(n, props.result.day)).length;
+const final = levelOf(props.result), finalRight = rightCount(props.result);
 const reaction = pick(final === TOP ? LINES.reportTop : finalRight === COUNT ? LINES.reportAll : finalRight ? LINES.reportSome : LINES.reportNone);
 
 const title = ref<HTMLElement>();

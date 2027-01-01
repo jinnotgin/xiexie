@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, wordScore, timeLeft, MARKS_FROM, marksFor, marksScore, scoreOf } from "../../src/lib/daily";
+import { clockTime, timeOf, isFar, allRight, rightOf, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, wordScore, timeLeft, MARKS_FROM, marksFor, marksScore, scoreOf } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
@@ -43,19 +43,23 @@ describe("daily rules", () => {
     expect(wordScore([90, 100], { wrong: [], skipped: true })).toBe(0);
   });
   it("makes a word right exactly when every character is ticked, however messy", () => {
-    expect(isRight(wordScore([36, 40], { wrong: [], skipped: false }), BEFORE)).toBe(true);
-    expect(isRight(wordScore([100, 100], { wrong: [1], skipped: false }), BEFORE)).toBe(false);
+    for (const [matches, wrong] of [[[36, 40], []], [[100, 100], [1]], [[100, 34], []]]) {
+      const a = { wrong, skipped: false };
+      expect(allRight(matches, a)).toBe(matches[1] === 40);
+      expect(rightOf({ words: [wordScore(matches, a)], bonus: null, day: BEFORE })).toEqual([allRight(matches, a)]);   // as the score told before
+    }
+    expect(allRight([], { wrong: [], skipped: true })).toBe(false);
     expect(wordScore([90, 60], { wrong: [], skipped: false })).toBe(75);
   });
   it("gives nothing for ink that is hardly the character", () => {
     expect(isFar(34)).toBe(true);
     expect(isFar(35)).toBe(false);
-    expect(isRight(wordScore([100, 34], { wrong: [], skipped: false }), BEFORE)).toBe(false);
+    expect(allRight([100, 34], { wrong: [], skipped: false })).toBe(false);
   });
   it("opens the bonus only when all five are right", () => {
-    expect(bonusOpen([90, 80, 70, 60, 51], BEFORE)).toBe(true);
-    expect(bonusOpen([90, 80, 70, 60], BEFORE)).toBe(false);
-    expect(bonusOpen([90, 80, 70, 60, wordScore([100, 100], { wrong: [1], skipped: false })], BEFORE)).toBe(false);
+    expect(bonusOpen([true, true, true, true, true])).toBe(true);
+    expect(bonusOpen([true, true, true, true])).toBe(false);
+    expect(bonusOpen([true, true, true, true, false])).toBe(false);
   });
   it("keeps the bonus out of the match", () => {
     expect(totals([94, 92, 95, 86, 88, 84])).toEqual({ words: [94, 92, 95, 86, 88], match: 91, bonus: 84, points: 539 });
@@ -100,16 +104,27 @@ describe("marks by character", () => {
     expect(score([92, 60], [1])).toBe(76);
     expect(score([90, 0], [1])).toBe(45);
   });
-  it("is right from 80, which a word with a wrong character never reaches", () => {
-    expect(isRight(score([80, 80]), MARKS_FROM)).toBe(true);
+  it("has no minimum for a right word, but keeps a wrong one below what an app that hasn't updated takes as right", () => {
+    expect(score([66, 64])).toBe(65);
     expect(score([100, 60], [1])).toBe(79);
-    expect(marksScore([100, 100, 60])).toBe(79);
-    expect(isRight(79, MARKS_FROM)).toBe(false);
-    expect(isRight(79, BEFORE)).toBe(true);
+    expect(marksScore([100, 100, 60], false)).toBe(79);
+  });
+  it("tells right from wrong apart from the score, and by the score in older results", () => {
+    const r = { words: [66, 79, 0, 0, 0], bonus: null, day: MARKS_FROM };
+    expect(rightOf({ ...r, right: [true, false, false, false, false] })).toEqual([true, false, false, false, false]);
+    expect(rightOf({ ...r, words: [80, 79] })).toEqual([true, false]);
+    expect(rightOf({ ...r, words: [51, 50], day: BEFORE })).toEqual([true, false]);
+  });
+  it("counts messy words towards the level, the secret word and the squares shared", () => {
+    const r = { day: MARKS_FROM, words: [66, 79, 70, 65, 72], bonus: 64, right: [true, false, true, true, true, true], match: 70, points: 416, standing: null };
+    expect(levelOf(r)).toBe(TOP);
+    expect(levelOf({ ...r, bonus: null, right: r.right.slice(0, 5) })).toBe(5);
+    expect(Array.from({ length: 7 }, (_, n) => levelOf(upTo(r, n)))).toEqual([1, 2, 2, 3, 4, 5, TOP]);
+    expect(shareText(r, "")).toContain("🟩🟥🟩🟩🟩 密");
   });
   it("holds what the app claims to what the ink allows", () => {
     expect(marksFor([90, 90], a([999, 100], [1]))).toEqual([100, 60]);
-    expect(marksFor([90, 90], a([-5, -5], [1]))).toEqual([80, 0]);
+    expect(marksFor([90, 90], a([-5, -5], [1]))).toEqual([0, 0]);
     expect(marksFor([10, 90], a([100, 90]))).toEqual([40, 90]);   // hardly the character, whatever it says
     expect(marksFor([90, 90], { ...a([90, 90]), ink: [[], ink[1]] })).toEqual([0, 90]);
   });
@@ -121,7 +136,7 @@ describe("marks by character", () => {
     expect(scoreOf(BEFORE, [90, 60], a([100, 100]))).toBe(75);
     expect(scoreOf(MARKS_FROM, [], SKIP)).toBe(0);
   });
-  it("takes neatness from 80 up", () => expect([[80, 80], [90, 40], [100, 100]].map(words => neatness({ words, day: MARKS_FROM }))).toEqual([0, .5, 1]));
+  it("takes neatness from 65 to 95", () => expect([[60, 60], [80, 40], [96, 96]].map(words => neatness({ words, bonus: null, day: MARKS_FROM, right: words.map(n => n !== 40) }))).toEqual([0, .5, 1]));
 });
 
 describe("daily words", () => {
@@ -204,7 +219,7 @@ describe("daily server", () => {
     for (const ink of [[[], b], [a, []]]) {   // blank even if the app didn't mark it wrong
       const { result } = await send([{ ink, wrong: [], skipped: false }, ...rest], (ink[0].length ? "f" : "s").repeat(20));
       expect(result.words).toEqual([50, 100, 100, 100, 100]);
-      expect(result.words.map(n => isRight(n, day))).toEqual([false, true, true, true, true]);
+      expect(result.right).toEqual([false, true, true, true, true]);
     }
     expect((await send([{ ink: [[], []], wrong: [0, 1], skipped: false }, ...rest])).error).toBe("bad-attempts");
   });
@@ -251,6 +266,23 @@ describe("daily server", () => {
     expect((await send([wrote(WORDS[0], { wrong: [1], marks: [92, 60] }), ...rest])).result.words[0]).toBe(76);
     expect((await send([wrote(WORDS[0], { wrong: [1], marks: [500, 500] }), ...rest], "c".repeat(20))).result.words[0]).toBe(79);
     for (const marks of ["x", [1], [null, 90]]) expect((await send([{ ...wrote(WORDS[0]), marks }, ...rest], "d".repeat(20))).result.words[0]).toBe(100);
+  });
+  it("keeps which words were right apart from their scores, so messy ones can open the secret word", async () => {
+    const messy = WORDS.map(w => wrote(w, { marks: [66, 64] }));
+    const { result } = await send(messy);
+    expect(result).toMatchObject({ words: [65, 65, 65, 65, 65], bonus: 65, points: 390, right: Array(6).fill(true) });
+    expect(env.DB.raw.prepare("SELECT words, correct FROM scores").get()).toEqual({ words: "[65,65,65,65,65,65]", correct: JSON.stringify(Array(6).fill(true)) });
+    expect((await send([...messy.slice(0, 4), wrote(WORDS[4], { marks: [100, 60], wrong: [1] }), messy[5]], "w".repeat(20))).error).toBe("bad-attempts");
+  });
+  it("still reads rounds saved before that, and ones an app that hasn't updated sends", async () => {
+    env.DB.raw.prepare("INSERT INTO scores (day, player, points, words, at) VALUES (?, ?, 329, '[90,80,79,80,0]', 0)").run(day, me);
+    const { result } = await send([], me).then(() => onRequestGet({ env, request: new Request("http://x/api/daily?player=" + me) })).then(r => r.json()) as { result: DailyResult };
+    expect(rightOf(result)).toEqual([true, true, false, true, false]);
+    // The 80-minimum app, and the one before it, which sent no marks.
+    const old = [wrote(WORDS[0], { marks: [80, 84] }), wrote(WORDS[1], { marks: [100, 60], wrong: [1] }), wrote(WORDS[2]), SKIP, wrote(WORDS[4], { wrong: [0] })];
+    const sent = (await send(old, "o".repeat(20))).result;
+    expect(sent.right).toEqual([true, false, true, false, false]);
+    expect(sent.words.map(n => n >= 80)).toEqual(sent.right);   // what those apps go by
   });
   describe("keeping the writing", () => {
     const post = (player: string) => onRequestPost({ env, request: new Request("http://x/api/daily", { method: "POST", body: JSON.stringify({ day, player, attempts: WORDS.slice(0, 5).map(w => wrote(w, { marks: [90, 90] })) }) }) });
@@ -325,6 +357,15 @@ describe("daily server", () => {
     const play = async (d: ReturnType<typeof useDailyStore>) => { five.forEach(a => d.add(a)); d.passBonus(); return d.send(); };
     const players = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM scores").get()!.n;
 
+    it("offers the secret word for five messy words, and by the score for ones marked before the app updated", async () => {
+      const d = open(new Map());
+      await d.load();
+      five.slice(0, 4).forEach(a => d.add({ ...a, score: 66, right: true }));
+      d.add({ ...five[4], score: 85 });
+      expect(d.canBonus).toBe(true);
+      d.saved.attempts[4].right = false;
+      expect(d.canBonus).toBe(false);
+    });
     it("holds in one browser after a reload, for a guest", async () => {
       const browser = new Map<string, string>();
       const d = open(browser);
@@ -378,7 +419,7 @@ describe("the day's level", () => {
     expect(levelOf({ words: [50, 50, 50, 0, 0], bonus: null, day: BEFORE })).toBe(1);
   });
   it("has a place within it that comes from the neatness of the right words", () => {
-    expect([[0, 0, 42, 0, 0], [75, 0, 42, 0, 0], [100, 100, 100, 100, 100]].map(words => neatness({ words, day: BEFORE }))).toEqual([0, .5, 1]);
+    expect([[0, 0, 42, 0, 0], [75, 0, 42, 0, 0], [100, 100, 100, 100, 100]].map(words => neatness({ words, bonus: null, day: BEFORE }))).toEqual([0, .5, 1]);
   });
   it("goes beyond Primary 6 only with the secret word", () => {
     expect(level([1, 2, 3, 4, 5], 75)).toBe("beyond Primary 6");
