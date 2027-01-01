@@ -19,7 +19,7 @@ const MAX_SCORE = 0.18;  // ...if it is this good a fit itself
 
 /** Whether handed-in ink counts as the character it was checked against. */
 export const countsAs = ({ v, fullMiss }: Assessment): boolean =>
-  v.ok || v.okAsFinal || (fullMiss && !v.incomplete && v.score <= MAX_SCORE && v.score <= v.bestScore * NEARLY);
+  v.ok || v.okAsFinal || v.finished || (fullMiss && !v.incomplete && v.score <= MAX_SCORE && v.score <= v.bestScore * NEARLY);
 
 /** Whether `checker` finds the ink right for `ch`. Joined-up ink, short of strokes by design, gets the same MAX_SCORE as the rest. */
 export const markWith = (checker: Checker, ink: Pt[][], ch: string): boolean =>

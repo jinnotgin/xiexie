@@ -18,6 +18,7 @@ export interface DailyResult {
   points: number;        // the five words and the bonus added up, 0 to 600
   words: number[];
   bonus: number | null;  // null when the sixth word wasn't written
+  right?: boolean[];     // which words were right, the sixth included. Missing from older results, where the score tells
   ms?: number | null;    // time spent writing the five. Only shown: it scores nothing
   // Against everyone today or, while they're few, everyone in the past month. Null until there are enough
   // real rounds to compare with. How many there are is never sent.
@@ -27,15 +28,16 @@ export interface DailyResult {
 export const COUNT = 5;
 export const MAX_POINTS = (COUNT + 1) * 100;
 export const BARS = 15;
-/** The first day marked by character: 80 for a right one and up to 20 for neatness, and part marks for a wrong one. Set it to the day after the release, so that no day has both. */
+/** The first day marked by character: a right one by its neatness, a wrong one by how nearly right it is. Set it to the day after the release, so that no day has both. */
 export const MARKS_FROM = "2027-01-03";
 export const byCharacter = (day: string) => day >= MARKS_FROM;
-export const RIGHT = 80;   // a right character, however messy. A word is right from here
+const RIGHT = 80;          // a word with only a score is right from here. Copies of the app that haven't updated still go by it
 const MOST_WRONG = 60;     // the most a wrong character can earn
 const MOST_FAR = 40;       // the same when the ink is hardly the character at all, such as one side of it
 const HALF = 50;   // before MARKS_FROM, a word is right above this: with one of its two characters wrong it never gets there
 const NEAT = 85;   // as neat as handwriting gets without tracing: full marks
 const LIFT = 0.85; // below 1 lifts the marks between HALF and NEAT, leaving both ends where they are
+const NEAT_FROM = 65, NEAT_TO = 95;  // what right writing earns, from about the messiest to about the neatest
 const FAR = 35;    // below this the ink is hardly the character at all. On real handwriting, 0.6% of what the checker passes is
 const DAY = 86400000, SGT = 8 * 3600000;
 
@@ -77,6 +79,10 @@ export const isFar = (match: number) => match < FAR;
 /** What a right character is worth: always enough that a word with every character ticked is right, however messy. */
 const worth = (match: number) => isFar(match) ? 0 : Math.max(HALF + 1, match);
 
+/** Whether a word is right: every character is, however messy. */
+export const allRight = (matches: number[], a: Pick<Attempt, "wrong" | "skipped">): boolean =>
+  !a.skipped && matches.length > 0 && matches.every((n, i) => !a.wrong.includes(i) && !isFar(n));
+
 /** A word's score: its characters' average, a wrong one being worth nothing. Nothing at all for a skip. */
 export function wordScore(matches: number[], a: Pick<Attempt, "wrong" | "skipped">): number {
   if (a.skipped || !matches.length) return 0;
@@ -91,24 +97,31 @@ export function marksFor(matches: number[], a: Pick<Attempt, "ink" | "wrong" | "
     if (!a.ink[i]?.length) return 0;
     const said = a.marks?.[i], wrong = a.wrong.includes(i) || isFar(match);
     if (said === undefined) return wrong ? 0 : Math.round(RIGHT + (100 - RIGHT) * (worth(match) - HALF) / (100 - HALF));
-    const [least, most] = isFar(match) ? [0, MOST_FAR] : wrong ? [0, MOST_WRONG] : [RIGHT, 100];
+    const [least, most] = isFar(match) ? [0, MOST_FAR] : wrong ? [0, MOST_WRONG] : [0, 100];
     return Math.round(100 * Math.min(most, Math.max(least, said))) / 100;
   });
 }
-/** A word's score from its characters' marks. One with a wrong character stays below RIGHT, however neat the rest. */
-export function marksScore(marks: number[]): number {
+/** A word's score from its characters' marks. One that isn't right stays below RIGHT, or a copy of the app that hasn't updated would show it as right. */
+export function marksScore(marks: number[], right: boolean): number {
   if (!marks.length) return 0;
   const score = Math.round(marks.reduce((a, b) => a + b, 0) / marks.length);
-  return marks.every(n => n >= RIGHT) ? score : Math.min(RIGHT - 1, score);
+  return right ? score : Math.min(RIGHT - 1, score);
 }
 /** What a word as sent is worth on `day`. */
 export const scoreOf = (day: string, matches: number[], a: Pick<Attempt, "ink" | "wrong" | "skipped" | "marks">): number =>
-  a.skipped ? 0 : byCharacter(day) ? marksScore(marksFor(matches, a)) : wordScore(matches, a);
+  a.skipped ? 0 : byCharacter(day) ? marksScore(marksFor(matches, a), allRight(matches, a)) : wordScore(matches, a);
 
-export const isRight = (score: number, day: string) => byCharacter(day) ? score >= RIGHT : score > HALF;
+/** Whether a word was right when only its score was kept. */
+const wasRight = (score: number, day: string) => byCharacter(day) ? score >= RIGHT : score > HALF;
+type Words = Pick<DailyResult, "words" | "bonus" | "right" | "day">;
+/** Which of a result's words were right, the sixth included if it was written. */
+export const rightOf = (r: Words): boolean[] =>
+  [...r.words, ...(r.bonus === null ? [] : [r.bonus])].map((score, i) => r.right?.[i] ?? wasRight(score, r.day));
+/** How many of the five were right. */
+export const rightCount = (r: Words) => rightOf(r).slice(0, COUNT).filter(Boolean).length;
 
 /** The sixth word opens once all five are right. */
-export const bonusOpen = (scores: number[], day: string) => scores.length >= COUNT && scores.slice(0, COUNT).every(n => isRight(n, day));
+export const bonusOpen = (right: boolean[]) => right.length >= COUNT && right.slice(0, COUNT).every(Boolean);
 
 export function totals(scores: number[]) {
   const words = scores.slice(0, COUNT);
@@ -123,19 +136,20 @@ export const TOP = 7;
  * and are worth 1 to 5 points, and 1, 3, 6, 10 and 15 points reach Primary 2 to 6: right up to the P3 word is P3, and
  * a harder word counts for more. Neatness never changes the level, only the place within it (`neatness`).
  */
-export function levelOf({ words, bonus, day }: Pick<DailyResult, "words" | "bonus" | "day">): number {
-  if (bonus !== null && isRight(bonus, day)) return TOP;
-  let points = words.reduce((sum, n, i) => sum + (isRight(n, day) ? i + 1 : 0), 0), level = 0;
+export function levelOf(r: Words): number {
+  const right = rightOf(r);
+  if (right[COUNT]) return TOP;
+  let points = right.slice(0, COUNT).reduce((sum, yes, i) => sum + (yes ? i + 1 : 0), 0), level = 0;
   while (points > level) points -= ++level;
   return level + 1;
 }
 /** A result as it stood after its first `n` words. */
-export const upTo = (r: Pick<DailyResult, "words" | "bonus" | "day">, n: number) =>
-  ({ day: r.day, words: r.words.map((score, i) => i < n ? score : 0), bonus: n > COUNT ? r.bonus : null });
+export const upTo = (r: Words, n: number): Words =>
+  ({ day: r.day, words: r.words.map((score, i) => i < n ? score : 0), bonus: n > COUNT ? r.bonus : null, right: rightOf(r).map((yes, i) => yes && i < n) });
 /** How neat the right words were, from 0 (only just right) to 1. */
-export function neatness({ words, day }: Pick<DailyResult, "words" | "day">): number {
-  const right = words.filter(n => isRight(n, day)), least = byCharacter(day) ? RIGHT : HALF;
-  return right.length ? (right.reduce((a, b) => a + b, 0) / right.length - least) / (100 - least) : 0;
+export function neatness(r: Words): number {
+  const yes = rightOf(r), right = r.words.filter((_, i) => yes[i]), [least, most] = byCharacter(r.day) ? [NEAT_FROM, NEAT_TO] : [HALF, 100];
+  return right.length ? Math.min(1, Math.max(0, (right.reduce((a, b) => a + b, 0) / right.length - least) / (most - least))) : 0;
 }
 /** Rounds saved under earlier rules can have a fraction, which isn't shown, or be 0. */
 export const levelNumber = (level: number) => Math.max(1, Math.floor(level));
@@ -153,8 +167,8 @@ export function timeOf(times: (number | null | undefined)[]): number | null {
 /** What is sent to friends: the level, the time, how each word went without giving any away, and a dare. */
 export function shareText(r: DailyResult, link: string): string {
   const level = levelOf(r);
-  const marks = r.words.map(n => isRight(n, r.day) ? "🟩" : "🟥").join("") + (r.bonus === null ? "" : " 密") + (r.ms ? ` ⏱️ ${clockTime(r.ms)}` : "");
-  const did = level === TOP ? `went ${levelName(level)} in` : r.words.some(n => isRight(n, r.day)) ? `reached ${levelName(level)} in` : "tried";
+  const marks = rightOf(r).slice(0, COUNT).map(yes => yes ? "🟩" : "🟥").join("") + (r.bonus === null ? "" : " 密") + (r.ms ? ` ⏱️ ${clockTime(r.ms)}` : "");
+  const did = level === TOP ? `went ${levelName(level)} in` : rightCount(r) ? `reached ${levelName(level)} in` : "tried";
   return `I ${did} today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
 }
 

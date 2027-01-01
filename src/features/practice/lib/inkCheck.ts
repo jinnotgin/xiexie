@@ -33,7 +33,7 @@ export interface Assessment {
  * `finishedLimit` is the worst score joined-up ink may have and still be judged complete, if not the checker's own.
  */
 export function assessInk(checker: Checker, ink: Pt[][], ch: string, uses: GoogleUses, finishedLimit?: number): Assessment {
-  const v = checker.check(ink, ch);
+  const v = checker.check(ink, ch, { finishedLimit });
   const need = checker.strokeCount(ch);
   const fullCount = ink.length >= need;
   const overshot = !v.ok && ink.length >= need + OVERSHOOT;
