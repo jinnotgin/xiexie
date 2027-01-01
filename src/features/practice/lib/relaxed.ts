@@ -66,7 +66,7 @@ const REORDER_PENALTY = 0.004; // tiny nudge against scrambling strokes to fit a
 const CLOUD_POINTS = 48;       // inked points sampled for order-free oriented Chamfer distance
 const CHAMFER_WEIGHT = 0.35;   // Chamfer distance's share of the finalist score
 const CHAMFER_HEADING = 0.14;  // heading mismatch weight inside Chamfer point matching
-// Acceptance, calibrated on CASIA handwriting and simulated writing (docs/relaxed-benchmark.md).
+// Acceptance, calibrated on CASIA handwriting and simulated writing (docs/freehand-benchmark.md).
 const SCORE_SCALE = 0.568; // brings the raw cost onto the scale the limits here and in inkCheck.ts use
 const MAX_SCORE = 0.15;   // beyond this the ink is a different shape altogether
 const NEAR_BEST = 1.03;   // the target may trail the best fit by this factor...

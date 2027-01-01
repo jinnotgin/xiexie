@@ -22,7 +22,7 @@ import { useDailyStore } from "../../features/daily/stores/daily";
 import { useAccountStore } from "../../features/account/stores/account";
 import { cloudError } from "../../features/account/lib/cloud";
 import { ask, tell } from "../../lib/dialog";
-import { askAnswered, askDue, install, promptInstall } from "../../lib/install";
+import { askDeclined, askDue, askShown, install, promptInstall } from "../../lib/install";
 import { useStartSession } from "../../features/practice/composables/useStartSession";
 import { useTimers } from "../../composables/useTimers";
 import Momo from "../../components/Momo.vue";
@@ -108,26 +108,32 @@ const classLines = computed(() => {
 const said = ref("");
 const greeting = computed(() => pick(tab.value === "daily" ? (daily.done ? LINES.dailyDone : classLines.value) : learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
 const speech = computed(() => said.value || greeting.value);
-// Back home after a finished round, Momo may offer to go on the home screen. Starting another round leaves it for next time.
+// Back home after a finished round or daily, Momo may offer to go on the home screen.
 const offer = ref(askDue());
 const offering = computed(() => offer.value && install.mode !== null && !said.value);
 function declineOffer() {
   offer.value = false;
-  askAnswered("later");
+  askDeclined();
   react(LINES.notNow);
 }
 function acceptOffer() {
   offer.value = false;
   if (install.mode === "prompt") return promptInstall();
-  askAnswered("steps");
+  openSteps("offer");
+}
+function openSteps(from: "offer" | "menu") {
+  track("install_steps_opened", { from });
   sheet.value = "install";
 }
-onBeforeUnmount(() => { if (offering.value || !offer.value) install.roundDone = false; });
 // Momo's loading lines take turns while the splash is up.
 const loadingLine = ref(pick(LINES.loading));
 const loadingTurn = setInterval(() => { if (ready.value) clearInterval(loadingTurn); else loadingLine.value = pick(LINES.loading); }, 2200);
 onBeforeUnmount(() => clearInterval(loadingTurn));
 const ready = computed(() => learner.status === "ready" && !splashHeld.value);
+// Counted when it's really there: Android only says it can install a moment after loading. A poke hides it for a while,
+// and its return isn't a second offer.
+let offered = false;
+watch(() => ready.value && offering.value, up => { if (up && !offered) { offered = true; askShown(); } }, { immediate: true });
 const failed = computed(() => learner.status === "error");
 const pct = computed(() => learner.loaded === null ? null : Math.round(learner.loaded * 100));
 const unpacking = computed(() => pct.value === null || pct.value >= 100);
@@ -236,7 +242,9 @@ let signingIn = false;
 watch(() => account.state, s => {
   if (!signingIn || s === "busy") return;
   signingIn = false;
-  if (account.signedIn) freshStart(LINES.signedIn);
+  if (!account.signedIn) return;
+  if (sheet.value === "install") react(LINES.signedIn);   // the steps come next, so they stay open
+  else freshStart(LINES.signedIn);
 });
 async function signIn() {
   signingIn = true;
@@ -304,7 +312,7 @@ async function signOut() {
     <div class="boat">
       <div role="status" class="announcement"><Transition name="line" mode="out-in"><p v-if="!offering" :key="speech" class="speech" id="home-bubble">{{ speech }}</p></Transition></div>
       <div v-if="offering" class="speech offer" id="install-offer" role="group" aria-labelledby="offer-text">
-        <p id="offer-text">Want to keep me on your phone?</p>
+        <p id="offer-text">{{ install.after === "daily" ? "Keep me on your phone for tomorrow?" : "Want to keep me on your phone?" }}</p>
         <button class="btn" @click="declineOffer">Not now</button>
         <button class="btn primary" @click="acceptOffer">{{ install.mode === "prompt" ? "Install" : "Show me how" }}</button>
       </div>
@@ -315,11 +323,17 @@ async function signOut() {
     <div :class="['deck', { 'daily-deck': tab === 'daily' }]">
       <button v-if="storageNote.warn || account.lapsed" class="quiet notice" id="notice" @click="sheet = 'you'">{{ storageNote.title }}</button>
       <template v-if="tab === 'daily'">
-        <p v-if="daily.status !== 'ready'" class="card note" id="daily-offline">{{ daily.status === "loading" ? "Getting today's five…" : "Today's five needs a connection." }}</p>
+        <section v-if="daily.status !== 'ready'" class="card" id="daily-offline">
+          <div role="status">
+            <p v-if="daily.status === 'loading'" class="note">Getting today's 听写…</p>
+            <template v-else><h2>{{ daily.unplugged ? "You're offline" : "Couldn't get today's 听写" }}</h2><p class="note">{{ daily.unplugged ? "Practice still works without a connection." : "Practice still works in the meantime." }}</p></template>
+          </div>
+          <button v-if="daily.status === 'offline'" class="btn primary big" @click="daily.reload()">Try again</button>
+        </section>
         <DailyResult v-else-if="daily.done" :ends-in="endsIn" />
         <section v-else class="card" id="daily-card" aria-labelledby="daily-title">
           <DailyBoard />
-          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "Send my five" : daily.saved.attempts.length ? `Carry on, ${Math.min(COUNT, daily.saved.attempts.length)} of ${COUNT} done` : "Start today's test" }}</button>
+          <button class="btn primary big" id="daily-start" @click="router.push({ name: 'daily' })">{{ daily.finished ? "See my result" : daily.saved.attempts.length ? `Carry on, ${Math.min(COUNT, daily.saved.attempts.length)} of ${COUNT} done` : "Start today's test" }}</button>
           <p class="ends">New words in {{ endsIn }}</p>
         </section>
         <DailyWeek v-if="daily.status === 'ready' && daily.saved.past.length" />
@@ -348,7 +362,7 @@ async function signOut() {
 
       <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
         <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
-        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}<template v-if="daily.status === 'ready'"> Today's five is always freehand, so scores are fair.</template></p>
+        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}</p>
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">
@@ -379,7 +393,7 @@ async function signOut() {
               <button v-else class="btn google small" id="sign-in" aria-label="Sign in with Google" :disabled="account.state === 'busy'" @click="signIn"><GoogleMark />Sign in</button>
             </template>
           </div>
-          <InstallButton @steps="sheet = 'install'" />
+          <InstallButton @steps="openSteps('menu')" />
           <button class="list-row" id="reset" @click="reset"><Icon name="reset" />Reset progress</button>
         </div>
         <footer class="credit">
@@ -388,7 +402,7 @@ async function signOut() {
         </footer>
       </BottomSheet>
 
-      <InstallSteps v-else-if="sheet === 'install'" @close="sheet = null" />
+      <InstallSteps v-else-if="sheet === 'install'" :can-sign-in="canSignIn" :busy="account.state === 'busy'" @sign-in="signIn" @close="sheet = null" />
     </Transition>
     <WarmupSheet v-if="warmup" @choose="warmupChose" @close="warmup = false" />
   </section>

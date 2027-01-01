@@ -3,13 +3,13 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, wordScore } from "../../src/lib/daily";
+import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import { markOf } from "../../server/marking";
 import { markInk } from "../../src/features/practice/lib/mark";
 import { makeChecker } from "../../src/features/practice/lib/relaxed";
-import { parseRelaxedModel } from "../../src/lib/relaxedCnn";
+import { readRelaxedModel } from "../fixtures/relaxedModel";
 import medians from "../../server/medians.json";
 import words from "../../src/data/words.json";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
@@ -33,6 +33,7 @@ describe("daily rules", () => {
     expect(matchOf(0.08)).toBeGreaterThan(70);
     expect(matchOf(0.0664)).toBe(100);   // as neat as real handwriting gets
     expect(matchOf(0.138)).toBe(50);     // where right begins hasn't moved
+    expect(matchOf(0.111)).toBe(73);     // plain, readable writing (70 before the lift)
     expect(matchOf(0.5)).toBe(0);
     expect(matchOf(Infinity)).toBe(0);
   });
@@ -133,11 +134,10 @@ function database(): Env["DB"] & { raw: DatabaseSync } {
 }
 
 describe("the server's marking", () => {
-  const bin = gunzipSync(readFileSync("src/data/relaxed-cnn.bin.gz"));
-  const app = makeChecker(DATA, parseRelaxedModel(new Uint8Array(bin)));
+  const app = makeChecker(DATA, readRelaxedModel("rsimd"));
   const inApp = (ink: Ink, ch: string) => { const { right, match } = markInk(app, ink, ch); return right ? match : 0; };
   const PAIRS = Number(process.env.PAIRS) || 60;
-  it("agrees with the app's (if not: node scripts/build-rust-wasm.mjs)", () => {
+  it("agrees with the app's (if not: node scripts/build-rust-wasm.mjs --server)", () => {
     const chars = [...new Set(words.filter(w => w.w.length === 2).filter((_, i, all) => i % Math.ceil(all.length / PAIRS) === 0).flatMap(w => [...w.w]))];
     let wrong = 0;
     chars.forEach((c, i) => {
@@ -391,10 +391,19 @@ describe("the day's level", () => {
   });
 });
 
+describe("a result read out word by word", () => {
+  it("climbs from Primary 1 to the day's level", () => {
+    const at = (r: { words: number[]; bonus: number | null }) => Array.from({ length: 7 }, (_, n) => { const s = upTo(r, n); return levelOf(s.words, s.bonus); });
+    expect(at({ words: [92, 88, 100, 0, 81], bonus: null })).toEqual([1, 2, 3, 4, 4, 5, 5]);
+    expect(at({ words: [92, 88, 100, 90, 81], bonus: 84 })).toEqual([1, 2, 3, 4, 5, 6, TOP]);
+  });
+});
+
 describe("the 听写 number", () => {
   it("goes up by one a day, and never below 1", () => {
-    expect(dailyNumber("2027-01-01")).toBe(1);
-    expect(dailyNumber("2027-01-15")).toBe(15);
+    expect(dailyNumber("2026-12-31")).toBe(1);
+    expect(dailyNumber("2027-01-01")).toBe(2);
+    expect(dailyNumber("2027-01-14")).toBe(15);
     expect(dailyNumber("2026-12-01")).toBe(1);
   });
 });

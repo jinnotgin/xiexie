@@ -1,10 +1,22 @@
 // Optional quantized int8 CNN for relaxed-mode handwriting recognition, loaded after stroke data.
 import modelUrl from "../data/relaxed-cnn.bin.gz?url";
+import rsimdUrl from "../data/relaxed-rsimd.wasm?url";
+import simd128Url from "../data/relaxed-simd128.wasm?url";
 import { fetchHosted } from "./hosted";
-import { parseRelaxedModel, type RelaxedModel } from "./relaxedCnn";
+import { parseRelaxedModel, wasmBuild, type RelaxedModel } from "./relaxedCnn";
 
 let MODEL: RelaxedModel | null = null;
 let loading: Promise<RelaxedModel | null> | null = null;
+
+/** Fetches and compiles the one kernel build this browser needs, off the main thread. Null on any failure: the model then runs in plain JS. */
+async function loadKernels(): Promise<WebAssembly.Module | null> {
+  try {
+    const res = await fetch(wasmBuild() === "rsimd" ? rsimdUrl : simd128Url);
+    return res.ok ? await WebAssembly.compile(await res.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Fetches, inflates, and parses the relaxed CNN once. Resolves to null on any failure (heuristic fallback). */
 export function loadRelaxedModel(url: string = modelUrl): Promise<RelaxedModel | null> {
@@ -12,6 +24,7 @@ export function loadRelaxedModel(url: string = modelUrl): Promise<RelaxedModel |
   if (loading) return loading;
   loading = (async () => {
     try {
+      const kernels = loadKernels();
       const res = await fetchHosted(url);
       if (!res.ok) return null;
       const bin = new Uint8Array(await res.arrayBuffer());
@@ -20,7 +33,7 @@ export function loadRelaxedModel(url: string = modelUrl): Promise<RelaxedModel |
       const raw = gzipped
         ? new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())
         : bin;
-      MODEL = parseRelaxedModel(raw);
+      MODEL = parseRelaxedModel(raw, await kernels);
       return MODEL;
     } catch {
       return null;

@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { parseArgs } from "node:util";
 import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
-import { parseRelaxedModel } from "../src/lib/relaxedCnn.ts";
+import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
 import { CURSIVE_ZI, XI, TA, dense } from "../tests/fixtures/relaxed.ts";
 
 const { values } = parseArgs({ options: {
@@ -14,6 +14,7 @@ const { values } = parseArgs({ options: {
   casia: { type: "boolean" },
   unfinished: { type: "boolean" },
   heuristic: { type: "boolean" },
+  engine: { type: "string" },
   buckets: { type: "string" },
   bucket: { type: "string" },
   count: { type: "string", default: "32" },
@@ -50,11 +51,11 @@ if (values.input) {
   if (wantCasia && !existsSync(casiaPath)) {
     if (requireCasia) {
       console.error(`Handwriting dataset not found at ${casiaPath}`);
-      console.error("See docs/relaxed-benchmark.md for CASIA download and import instructions. Run npm run bench:synthetic without CASIA.");
+      console.error("See docs/freehand-benchmark.md for CASIA download and import instructions. Run npm run bench:synthetic without CASIA.");
       process.exit(1);
     }
     runCasia = false;
-    console.error(`Note: local CASIA dataset not found at ${casiaPath}; running synthetic suite only. See docs/relaxed-benchmark.md to add CASIA.`);
+    console.error(`Note: local CASIA dataset not found at ${casiaPath}; running synthetic suite only. See docs/freehand-benchmark.md to add CASIA.`);
   } else {
     runCasia = wantCasia;
   }
@@ -104,10 +105,7 @@ if (values.bucket !== undefined) {
 
 const data = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
 const chars = Object.keys(data);
-const model = values.heuristic ? null : (() => {
-  const raw = gunzipSync(readFileSync("src/data/relaxed-cnn.bin.gz"));
-  return parseRelaxedModel(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
-})();
+const model = values.heuristic ? null : readRelaxedModel(values.engine);
 const checker = makeChecker(data, model);
 
 // Per-character seed keeps the same distortions across sample sizes.

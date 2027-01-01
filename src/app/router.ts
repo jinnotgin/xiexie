@@ -9,7 +9,8 @@ import { useLibraryStore } from "../features/library/stores/library";
 // Old links and home-screen shortcuts used hash URLs (/#/library); move them to the clean path before routing.
 if (location.hash.startsWith("#/")) history.replaceState(null, "", location.hash.slice(1));
 
-// Clean URLs (/library). The host must serve index.html for every path: see the rewrite in firebase.json.
+// Clean URLs (/library). The hosts serve index.html for these pages and 404.html for anything else, so a new page here
+// also goes in firebase.json and public/_redirects (a test checks).
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   // Home (with the splash) is in the main bundle; the other screens load when first opened.

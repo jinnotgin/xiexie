@@ -4,7 +4,8 @@
    after every stroke and lets the learner try again; here one
    reading decides, so ink that only just loses to another
    character gets the benefit of the doubt. Google is never
-   asked: the server couldn't be sure of the same answer.
+   asked: everyone is marked by the same checker, on the phone
+   and on the server, and the ink isn't sent to it.
    ========================================================= */
 import { isFar, matchOf } from "../../../lib/daily";
 import { closeness } from "./closeness";

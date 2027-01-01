@@ -74,6 +74,24 @@ export const LINES = {
     "Nice one! Now, at your own pace.",
     "Class is over. Practise a bit more?",
   ],
+  // The end of the daily, while the server scores it. How it went isn't known yet, so none of these say.
+  adding: [
+    "Adding up your strokes…",
+    "Counting every dot and hook…",
+    "Let me check my sums…",
+    "Collecting your book…",
+    "Ooh, let me see…",
+    "Red pen down. Calculator out…",
+  ],
+  // The daily's result, by how it went.
+  reportTop: ["You even got the secret one. Respect.", "Past Primary 6! I'm speechless. Almost."],
+  reportAll: ["All five! Your 老师 would frame this.", "Five out of five. Steady lah!"],
+  reportSome: [
+    "Not bad leh. Look how much came back.",
+    "Some stuck, some slipped. That's 听写.",
+    "Nicely done. More tomorrow?",
+  ],
+  reportNone: ["Tough one today. New words tomorrow.", "Never mind. You showed up, that counts."],
   // Tapping Momo.
   poke: [
     "Eh, that tickles!",

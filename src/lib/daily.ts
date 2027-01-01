@@ -29,6 +29,7 @@ export const MAX_POINTS = (COUNT + 1) * 100;
 export const BARS = 15;
 const HALF = 50;   // a word is right above this: with one of its two characters wrong it never gets there
 const NEAT = 85;   // as neat as handwriting gets without tracing: full marks
+const LIFT = 0.85; // below 1 lifts the marks between HALF and NEAT, leaving both ends where they are
 const FAR = 35;    // below this the ink is hardly the character at all. On real handwriting, 0.6% of what the checker passes is
 const DAY = 86400000, SGT = 8 * 3600000;
 
@@ -37,7 +38,7 @@ export const dailyKey = (now = Date.now()) => new Date(now + SGT).toISOString().
 export const endOfDaily = (day: string) => Date.parse(day + "T00:00:00Z") - SGT + DAY;
 
 /** The day of 听写 #1. Set this to the launch day: every number counts from it. */
-const FIRST_DAY = "2027-01-01";
+const FIRST_DAY = "2026-12-31";
 /** Which 听写 a day is. It comes from the date alone, so everyone has the same number. */
 export const dailyNumber = (day: string) => Math.max(1, Math.round((Date.parse(day) - Date.parse(FIRST_DAY)) / DAY) + 1);
 
@@ -50,12 +51,13 @@ export function dateInChinese(day: string): [string, string] {
 /**
  * A shape's cost (see `closeness` in features/practice/lib/closeness.ts) as a percentage. On simulated writing neat
  * ink costs 0.03 to 0.05, and real joined-up writing about 0.08. Of real characters that pass, 1 in 20 gets past NEAT
- * before stretching, mostly by going slowly, so that already counts as perfect and the rest above HALF moves up with it.
+ * before stretching, mostly by going slowly, so that already counts as perfect. The rest above HALF moves up with it,
+ * and LIFT adds a few points more in between: plain, readable writing gets about 73.
  */
 export function matchOf(cost: number): number {
   if (!(cost < Infinity)) return 0;
   const m = Math.max(0, 100 * (1 - (Math.max(0, cost - 0.02) / 0.2) ** 1.3));
-  return Math.round(m <= HALF ? m : Math.min(100, HALF + (m - HALF) * (100 - HALF) / (NEAT - HALF)));
+  return Math.round(m <= HALF ? m : HALF + (100 - HALF) * Math.min(1, (m - HALF) / (NEAT - HALF)) ** LIFT);
 }
 
 /** Too far from the character to be right, whatever the checker says. */
@@ -92,6 +94,9 @@ export function levelOf(words: number[], bonus: number | null): number {
   while (points > level) points -= ++level;
   return level + 1;
 }
+/** A result as it stood after its first `n` words. */
+export const upTo = (r: Pick<DailyResult, "words" | "bonus">, n: number) =>
+  ({ words: r.words.map((score, i) => i < n ? score : 0), bonus: n > COUNT ? r.bonus : null });
 /** How neat the right words were, from 0 (only just right) to 1. */
 export function neatness(words: number[]): number {
   const right = words.filter(isRight);

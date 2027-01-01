@@ -48,8 +48,13 @@ function shared({ request, env }: Context, res: Response): Response {
   res.headers.set("Vary", "Origin");
   return res;
 }
-export const onRequestGet = async (c: Context) => shared(c, await today(c));
-export const onRequestPost = async (c: Context) => shared(c, await submit(c));
+/** Answers even when something breaks, so the app can tell, and report it, instead of getting a page it can't read. */
+async function answer(c: Context, how: (c: Context) => Promise<Response>): Promise<Response> {
+  try { return shared(c, await how(c)); }
+  catch (e) { console.error(e); return shared(c, refuse("server-error", 500)); }
+}
+export const onRequestGet = (c: Context) => answer(c, today);
+export const onRequestPost = (c: Context) => answer(c, submit);
 
 /** The last day read. Its words can't change, and every character sent needs them. */
 let known: { db: Env["DB"]; day: string; words: DailyWord[] } | null = null;

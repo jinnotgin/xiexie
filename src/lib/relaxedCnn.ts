@@ -11,7 +11,6 @@
                   scale f32[dims[0]], bias f32[dims[0]], weight i8[prod(dims)]
      Dequantization: w = q * scale[co].
    ========================================================= */
-import { WASM_RSIMD_B64, WASM_SIMD128_B64 } from "./relaxedCnnWasm.ts";
 
 type Pt = [number, number];
 
@@ -144,28 +143,12 @@ for (let y = 0; y < SZ; y++) {
   }
 }
 
-let cachedWasmInit = false;
-let cachedWasmMod: WebAssembly.Module | null = null;
+// The smallest module that uses a Relaxed SIMD instruction: it only validates where the browser has them.
+const RSIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11]);
 
-function compileB64Wasm(b64: string): WebAssembly.Module | null {
-  try {
-    if (typeof WebAssembly === "undefined" || typeof atob === "undefined") return null;
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    if (!WebAssembly.validate(bytes)) return null;
-    return new WebAssembly.Module(bytes);
-  } catch {
-    return null;
-  }
-}
-
-function getWasmCnnModule(): WebAssembly.Module | null {
-  if (cachedWasmInit) return cachedWasmMod;
-  cachedWasmInit = true;
-  cachedWasmMod = compileB64Wasm(WASM_RSIMD_B64) ?? compileB64Wasm(WASM_SIMD128_B64);
-  return cachedWasmMod;
-}
+/** Which build of wasm/relaxed-kernels this engine can run fastest: src/data/relaxed-<kind>.wasm. */
+export const wasmBuild = (): "rsimd" | "simd128" =>
+  typeof WebAssembly !== "undefined" && WebAssembly.validate(RSIMD_PROBE) ? "rsimd" : "simd128";
 
 /** Refreshes typed array views if Rust's WASM allocator grew linear memory. */
 function syncViews(m: RelaxedModel): void {
@@ -289,8 +272,8 @@ interface RawLayer {
   total: number;
 }
 
-/** Parses an inflated XXNN v1 binary buffer into a ready-to-run RelaxedModel. */
-export function parseRelaxedModel(bytes: Uint8Array, precompiledWasm?: WebAssembly.Module | null): RelaxedModel {
+/** Parses an inflated XXNN v1 binary buffer into a ready-to-run RelaxedModel. Without a compiled kernel module it runs in plain JS, several times slower. */
+export function parseRelaxedModel(bytes: Uint8Array, wasmMod: WebAssembly.Module | null): RelaxedModel {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 20 || bytes[0] !== 0x58 || bytes[1] !== 0x58 || bytes[2] !== 0x4e || bytes[3] !== 0x4e) {
     throw new Error("Invalid relaxed CNN header (expected XXNN)");
@@ -339,7 +322,6 @@ export function parseRelaxedModel(bytes: Uint8Array, precompiledWasm?: WebAssemb
     throw new Error(`Relaxed CNN trailing bytes: ${bytes.byteLength - off}`);
   }
 
-  const wasmMod = precompiledWasm !== undefined ? precompiledWasm : getWasmCnnModule();
   let memory: WebAssembly.Memory | null = null;
   let buffer: ArrayBuffer;
   let scratchBase = 0;

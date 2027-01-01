@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../../src/lib/analytics", () => ({ track: () => {} }));
 vi.stubGlobal("navigator", { userAgent: "test", maxTouchPoints: 0 });
-const { isSafari, mayAsk, readAsked } = await import("../../src/lib/install");
+const kept = new Map<string, string>();
+vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v) });
+vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+const { askDue, askShown, install, isSafari, mayAsk, readAsked, roundFinished } = await import("../../src/lib/install");
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
 describe("isSafari", () => {
@@ -27,4 +31,23 @@ describe("asking to go on the home screen", () => {
     expect(readAsked('{"times":2,"at":5}')).toEqual({ times: 2, at: 5 });
     expect(mayAsk(readAsked("1"), now)).toBe(true);
   });
+});
+
+describe("one offer for practice and the daily", () => {
+  beforeEach(() => { kept.clear(); install.roundDone = false; vi.useRealTimers(); });
+  it("needs a finished round", () => { expect(askDue()).toBe(false); });
+  for (const [first, second] of [["daily", "practice"], ["practice", "daily"]] as const) {
+    it(`comes after ${first}, and not again after ${second} until a week later`, () => {
+      vi.useFakeTimers({ now: Date.UTC(2027, 0, 1) });
+      roundFinished(first);
+      expect(askDue()).toBe(true);
+      expect(install.after).toBe(first);
+      askShown();   // and no answer
+      expect(askDue()).toBe(false);
+      roundFinished(second);
+      expect(askDue()).toBe(false);
+      vi.setSystemTime(Date.UTC(2027, 0, 8));
+      expect(askDue()).toBe(true);
+    });
+  }
 });

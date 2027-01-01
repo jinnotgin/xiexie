@@ -5,11 +5,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { parseArgs } from "node:util";
 import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
-import { parseRelaxedModel } from "../src/lib/relaxedCnn.ts";
+import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
 
 const { values } = parseArgs({ options: {
   "synthetic-only": { type: "boolean" },
   heuristic: { type: "boolean" },
+  engine: { type: "string" },
   count: { type: "string", default: "64" },
   seen: { type: "string" },
   holdout: { type: "string" },
@@ -85,10 +86,7 @@ function pct(num, den) {
   return den ? +(100 * num / den).toFixed(2) : 0;
 }
 
-const model = values.heuristic ? null : (() => {
-  const raw = gunzipSync(readFileSync("src/data/relaxed-cnn.bin.gz"));
-  return parseRelaxedModel(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
-})();
+const model = values.heuristic ? null : readRelaxedModel(values.engine);
 const checker = makeChecker(data, model);
 checker.warm(Infinity);
 
