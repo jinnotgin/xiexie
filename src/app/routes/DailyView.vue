@@ -147,7 +147,7 @@ function skip() { if (phase.value === "writing") finishWord({ ink: [], wrong: []
 function finishWord(a: Attempt, matches: number[]) {
   clock.reset();   // what it had is in the attempt now, or dropped with a skip
   // The same sum the server does, so what is shown here is what counts.
-  daily.add({ ...a, score: scoreOf(daily.saved.daily!.day, matches, a), right: allRight(matches, a) });
+  daily.add({ ...a, score: scoreOf(matches, a), right: allRight(matches, a) });
   phase.value = "done";
   if (a.skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
 }

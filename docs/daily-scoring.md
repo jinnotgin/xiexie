@@ -10,7 +10,7 @@ Each character is marked out of 100 on its own, and a word is their average.
 | Partly there, or unclear and further off | 20 | left side only, 眼 for 睛 |
 | Blank or unrelated | 0 | 流 for 旅 |
 
-A word is right when every character is, however low its score: the score never decides it. Right words count towards the level and open the secret one. A word that isn't right stops at 79, so that copies of the app that haven't updated, which take 80 as right, don't show it as right. These rules apply from `MARKS_FROM` in `src/lib/daily.ts`. Earlier days keep theirs: right above 50, and nothing for a wrong character.
+A word is right when every character is, however low its score: the score never decides it. Right words count towards the level and open the secret one. A word that isn't right stops at 79, so that copies of the app that haven't updated, which take 80 as right, don't show it as right. Rounds from 31 December 2026 and 1 January 2027, and any from early on 2 January, were scored by older rules and keep those scores.
 
 Joined-up writing passes on a looser fit than the rest when the checker's first choice is the right character and the completeness model agrees it is finished (`Verdict.finished`). Writing with nearly every stroke apart doesn't: one short is more likely a stroke left out.
 

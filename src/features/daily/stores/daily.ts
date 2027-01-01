@@ -65,7 +65,7 @@ export const useDailyStore = defineStore("daily", () => {
 
   const words = computed(() => saved.daily ? [...saved.daily.words, saved.daily.bonus] : []);
   /** Which words so far are right. One marked before the app updated has only its score. */
-  const right = computed(() => saved.attempts.map(a => a.right ?? rightOf({ words: [a.score], bonus: null, day: saved.daily!.day })[0]));
+  const right = computed(() => saved.attempts.map(a => a.right ?? rightOf({ words: [a.score], bonus: null })[0]));
   const canBonus = computed(() => saved.attempts.length === COUNT && !saved.passed && bonusOpen(right.value));
   /** Every word that is going to be written has been. */
   const finished = computed(() => saved.attempts.length > COUNT || (saved.attempts.length === COUNT && !canBonus.value));

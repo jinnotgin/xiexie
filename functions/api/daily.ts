@@ -12,7 +12,7 @@ import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
 import { closeness, passesCloseness } from "../../src/features/practice/lib/closeness";
 import {
-  COUNT, allRight, bonusOpen, dailyKey, isFar, isInk, matchOf, standingOf, timeOf, totals, scoreOf, MARKS_FROM, byCharacter,
+  COUNT, allRight, bonusOpen, dailyKey, isFar, isInk, matchOf, standingOf, timeOf, totals, scoreOf,
   type Attempt, type DailyResult, type DailyWord, type Ink,
 } from "../../src/lib/daily";
 
@@ -110,12 +110,11 @@ async function submit({ request, env }: Context): Promise<Response> {
 
   const marked = attempts.map((a, i) => {
     // With the app's marks, all that matters is whether the ink is far from the character, which is much quicker to tell.
-    const quick = byCharacter(day) && a.marks;
     const matches = a.ink.map((ink, k) => {
       const ref = strokesOf([...words[i].w][k]);
-      return quick ? passesCloseness(ink, ref, cost => !isFar(matchOf(cost))) ? 100 : 0 : matchOf(closeness(ink, ref));
+      return a.marks ? passesCloseness(ink, ref, cost => !isFar(matchOf(cost))) ? 100 : 0 : matchOf(closeness(ink, ref));
     });
-    return { score: scoreOf(day, matches, a), right: allRight(matches, a) };
+    return { score: scoreOf(matches, a), right: allRight(matches, a) };
   });
   const scores = marked.map(m => m.score), right = marked.map(m => m.right);
   if (scores.length > COUNT && !bonusOpen(right)) return refuse("bad-attempts");
@@ -159,9 +158,7 @@ async function resultFor(env: Env, day: string, player: string): Promise<DailyRe
   const min = Number(env.DAILY_MIN_PLAYERS) || MIN_PLAYERS;
   let all = standingOf(tally.results, mine.points);
   if (all.total < min) {
-    const month = daysBefore(day, RECENT_DAYS), first = daysBefore(MARKS_FROM, 1);
-    const since = byCharacter(day) && month < first ? first : month;   // points from before then were added up another way
-    const recent = await env.DB.prepare("SELECT points, SUM(n) AS n FROM tally WHERE day > ? AND day <= ? GROUP BY points").bind(since, day).all<{ points: number; n: number }>();
+    const recent = await env.DB.prepare("SELECT points, SUM(n) AS n FROM tally WHERE day > ? AND day <= ? GROUP BY points").bind(daysBefore(day, RECENT_DAYS), day).all<{ points: number; n: number }>();
     all = standingOf(recent.results, mine.points);
   }
   const { total, better, bars } = all;

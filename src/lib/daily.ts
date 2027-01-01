@@ -8,7 +8,7 @@ export type Point = [number, number];
 /** One character's pen strokes. */
 export type Ink = Point[][];
 export interface DailyWord { w: string; p: string; e: string }
-/** One word as written: ink for each character (empty for one left blank, none at all if skipped), the places of the ones marked wrong, what each character earned out of 100 (missing from copies of the app from before `MARKS_FROM`), and the time spent writing. */
+/** One word as written: ink for each character (empty for one left blank, none at all if skipped), the places of the ones marked wrong, what each character earned out of 100 (missing from copies of the app from before 2 January 2027), and the time spent writing. */
 export interface Attempt { ink: Ink[]; wrong: number[]; skipped: boolean; marks?: number[]; ms?: number }
 
 export interface Daily { day: string; words: DailyWord[]; bonus: DailyWord }
@@ -28,13 +28,10 @@ export interface DailyResult {
 export const COUNT = 5;
 export const MAX_POINTS = (COUNT + 1) * 100;
 export const BARS = 15;
-/** The first day marked by character: a right one by its neatness, a wrong one by how nearly right it is. Set it to the day after the release, so that no day has both. */
-export const MARKS_FROM = "2027-01-03";
-export const byCharacter = (day: string) => day >= MARKS_FROM;
 const RIGHT = 80;          // a word with only a score is right from here. Copies of the app that haven't updated still go by it
 const MOST_WRONG = 60;     // the most a wrong character can earn
 const MOST_FAR = 40;       // the same when the ink is hardly the character at all, such as one side of it
-const HALF = 50;   // before MARKS_FROM, a word is right above this: with one of its two characters wrong it never gets there
+const HALF = 50;   // the middle of the match scale, and the least a right character matches
 const NEAT = 85;   // as neat as handwriting gets without tracing: full marks
 const LIFT = 0.85; // below 1 lifts the marks between HALF and NEAT, leaving both ends where they are
 const NEAT_FROM = 65, NEAT_TO = 95;  // what right writing earns, from about the messiest to about the neatest
@@ -76,18 +73,13 @@ export function matchOf(cost: number): number {
 
 /** Too far from the character to be right, whatever the checker says. */
 export const isFar = (match: number) => match < FAR;
-/** What a right character is worth: always enough that a word with every character ticked is right, however messy. */
+/** How closely a right character matches, for an app that doesn't send marks. */
 const worth = (match: number) => isFar(match) ? 0 : Math.max(HALF + 1, match);
 
 /** Whether a word is right: every character is, however messy. */
 export const allRight = (matches: number[], a: Pick<Attempt, "wrong" | "skipped">): boolean =>
   !a.skipped && matches.length > 0 && matches.every((n, i) => !a.wrong.includes(i) && !isFar(n));
 
-/** A word's score: its characters' average, a wrong one being worth nothing. Nothing at all for a skip. */
-export function wordScore(matches: number[], a: Pick<Attempt, "wrong" | "skipped">): number {
-  if (a.skipped || !matches.length) return 0;
-  return Math.round(matches.reduce((sum, n, i) => sum + (a.wrong.includes(i) ? 0 : worth(n)), 0) / matches.length);
-}
 /**
  * What the app says each character earned, held to what the ink allows. Which ones are right is the app's word: telling
  * means comparing the ink with every other character. An older app doesn't send marks, so its neatness comes from `matches`.
@@ -107,16 +99,14 @@ export function marksScore(marks: number[], right: boolean): number {
   const score = Math.round(marks.reduce((a, b) => a + b, 0) / marks.length);
   return right ? score : Math.min(RIGHT - 1, score);
 }
-/** What a word as sent is worth on `day`. */
-export const scoreOf = (day: string, matches: number[], a: Pick<Attempt, "ink" | "wrong" | "skipped" | "marks">): number =>
-  a.skipped ? 0 : byCharacter(day) ? marksScore(marksFor(matches, a), allRight(matches, a)) : wordScore(matches, a);
+/** What a word as sent is worth. */
+export const scoreOf = (matches: number[], a: Pick<Attempt, "ink" | "wrong" | "skipped" | "marks">): number =>
+  a.skipped ? 0 : marksScore(marksFor(matches, a), allRight(matches, a));
 
-/** Whether a word was right when only its score was kept. */
-const wasRight = (score: number, day: string) => byCharacter(day) ? score >= RIGHT : score > HALF;
-type Words = Pick<DailyResult, "words" | "bonus" | "right" | "day">;
+type Words = Pick<DailyResult, "words" | "bonus" | "right">;
 /** Which of a result's words were right, the sixth included if it was written. */
 export const rightOf = (r: Words): boolean[] =>
-  [...r.words, ...(r.bonus === null ? [] : [r.bonus])].map((score, i) => r.right?.[i] ?? wasRight(score, r.day));
+  [...r.words, ...(r.bonus === null ? [] : [r.bonus])].map((score, i) => r.right?.[i] ?? score >= RIGHT);
 /** How many of the five were right. */
 export const rightCount = (r: Words) => rightOf(r).slice(0, COUNT).filter(Boolean).length;
 
@@ -145,11 +135,11 @@ export function levelOf(r: Words): number {
 }
 /** A result as it stood after its first `n` words. */
 export const upTo = (r: Words, n: number): Words =>
-  ({ day: r.day, words: r.words.map((score, i) => i < n ? score : 0), bonus: n > COUNT ? r.bonus : null, right: rightOf(r).map((yes, i) => yes && i < n) });
+  ({ words: r.words.map((score, i) => i < n ? score : 0), bonus: n > COUNT ? r.bonus : null, right: rightOf(r).map((yes, i) => yes && i < n) });
 /** How neat the right words were, from 0 (only just right) to 1. */
 export function neatness(r: Words): number {
-  const yes = rightOf(r), right = r.words.filter((_, i) => yes[i]), [least, most] = byCharacter(r.day) ? [NEAT_FROM, NEAT_TO] : [HALF, 100];
-  return right.length ? Math.min(1, Math.max(0, (right.reduce((a, b) => a + b, 0) / right.length - least) / (most - least))) : 0;
+  const yes = rightOf(r), right = r.words.filter((_, i) => yes[i]);
+  return right.length ? Math.min(1, Math.max(0, (right.reduce((a, b) => a + b, 0) / right.length - NEAT_FROM) / (NEAT_TO - NEAT_FROM))) : 0;
 }
 /** Rounds saved under earlier rules can have a fraction, which isn't shown, or be 0. */
 export const levelNumber = (level: number) => Math.max(1, Math.floor(level));
