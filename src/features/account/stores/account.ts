@@ -1,13 +1,20 @@
 import { defineStore } from "pinia";
 import { identify, track } from "../../../lib/analytics";
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { useProgressStore } from "../../../stores/progress";
 import { cloudEnabled, loadCloud, signInUnsupported, type Cloud, type CloudUser } from "../lib/cloud";
 import {
-  applyPatch, emptyCloud, linkAction, newId, pullChanges, pushPatch, summarizeCloud, summarizeLocal,
+  type DailyCopy, applyPatch, emptyCloud, linkAction, newId, pullChanges, pushPatch, summarizeCloud, summarizeLocal,
 } from "../../../lib/sync";
 
 export type Choice = "merge" | "account" | "cancel";
+/** The daily's side of a sync. `src/app/App.vue` passes its store in: one feature doesn't import another. */
+export interface DailySide {
+  readonly rev: number;   // goes up when there may be something to sync
+  copyFor(uid: string): Promise<{ copy: DailyCopy; today: string } | null>;
+  take(uid: string, copy: DailyCopy | null): Promise<void>;
+  forgetWeek(): void;
+}
 export interface Conflict { device: { words: number }; account: { words: number } }
 
 /**
@@ -17,6 +24,7 @@ export interface Conflict { device: { words: number }; account: { words: number 
  */
 export const useAccountStore = defineStore("account", () => {
   const learner = useProgressStore();
+  const daily = shallowRef<DailySide>();
   const user = ref<CloudUser | null>(null);
   const state = ref<"idle" | "busy" | "synced" | "offline" | "error">("idle");
   const conflict = ref<Conflict | null>(null);
@@ -26,7 +34,7 @@ export const useAccountStore = defineStore("account", () => {
   let cloud: Cloud | null = null;
   let connecting: Promise<Cloud> | null = null;
   let answer: ((c: Choice) => void) | null = null;
-  let syncedRev = -1;  // learner.rev as of the last successful sync; -1 until the first one
+  let syncedRev = -1, syncedDaily: number | undefined = -1;  // learner.rev and daily.rev as of the last successful sync; -1 until the first one
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queued = false;
 
@@ -43,9 +51,11 @@ export const useAccountStore = defineStore("account", () => {
     return p;
   }
 
+  function withDaily(side: DailySide) { daily.value = side; }
+
   async function start() {
     if (!cloudEnabled) return;
-    watch(() => learner.rev, () => schedule());
+    watch(() => [learner.rev, daily.value?.rev], () => schedule());
     window.addEventListener("online", () => schedule(0));
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") flush(); else schedule(0);
@@ -100,7 +110,7 @@ export const useAccountStore = defineStore("account", () => {
       if (action === "ask") {
         const choice = await ask({ device: summarizeLocal(learner.progress), account: summarizeCloud(doc!) });
         if (choice === "cancel") { await cloud!.signOut(); return; }
-        if (choice === "account") await learner.wipe();
+        if (choice === "account") { await learner.wipe(); daily.value?.forgetWeek(); }
       } else if (action === "adopt") {
         await learner.wipe();
       }
@@ -124,13 +134,14 @@ export const useAccountStore = defineStore("account", () => {
   async function syncOnce(): Promise<boolean> {
     const u = user.value;
     if (!cloud || !u || learner.sync().uid !== u.uid) return false;
-    const rev = learner.rev;
+    const rev = learner.rev, dailyRev = daily.value?.rev;
     state.value = "busy";
     try {
+      const today = await daily.value?.copyFor(u.uid);
       const r = await cloud.transact(u.uid, doc =>
         doc && doc.epoch !== learner.sync().epoch
           ? { patch: null, reset: true }
-          : { patch: pushPatch(learner.progress, learner.meta, learner.sync(), doc), reset: false });
+          : { patch: pushPatch(learner.progress, learner.meta, learner.sync(), doc, today), reset: false });
       if (r.reset) {
         // Progress was reset on another device: drop this copy rather than re-uploading it.
         await learner.wipe({ uid: u.uid, epoch: r.cloud!.epoch });
@@ -138,7 +149,9 @@ export const useAccountStore = defineStore("account", () => {
       }
       const after = applyPatch(r.cloud, r.patch, learner.sync().epoch!);
       await learner.applyPull(pullChanges(learner.progress, learner.meta, learner.sync(), after));
+      if (today) await daily.value!.take(u.uid, after.daily);
       syncedRev = rev;
+      syncedDaily = dailyRev;
       state.value = "synced";
       return true;
     } catch (e) {
@@ -163,7 +176,7 @@ export const useAccountStore = defineStore("account", () => {
   }
 
   /** True when everything on this device has reached the account. */
-  const upToDate = () => learner.rev === syncedRev;
+  const upToDate = () => learner.rev === syncedRev && daily.value?.rev === syncedDaily;
 
   /**
    * Signs out and clears this device, so the next person starts fresh. Returns false
@@ -194,6 +207,6 @@ export const useAccountStore = defineStore("account", () => {
 
   return {
     enabled: cloudEnabled, user, state, conflict, signedIn, lapsed, unsupported,
-    start, prepare, signIn, choose, flush, signOut, resetAll,
+    withDaily, start, prepare, signIn, choose, flush, signOut, resetAll,
   };
 });

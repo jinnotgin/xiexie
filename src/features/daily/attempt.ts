@@ -1,4 +1,4 @@
-import { COUNT, marksScore, type DailyResult } from "../../lib/daily";
+import { COUNT, isInk, marksScore, type DailyResult } from "../../lib/daily";
 import type { Written } from "./stores/daily";
 
 /**
@@ -11,4 +11,13 @@ export function attemptFor(r: DailyResult, attempts: Written[], at: number): Pic
   if (attempts.length !== scores.length || attempts.some((x, i) => x.score !== scores[i]) || at > COUNT) return "elsewhere";
   if (a.skipped) return "skipped";
   return { ink: a.ink, wrong: a.wrong, marks: a.marks && marksScore(a.marks, !a.wrong.length) === a.score ? a.marks : undefined };
+}
+
+/** A round's writing as the account keeps it, or null if it isn't one. */
+export function readWriting(json: string): Written[] | null {
+  try {
+    const all = JSON.parse(json) as Written[], numbers = (v: unknown) => Array.isArray(v) && v.every(Number.isFinite);
+    const ok = Array.isArray(all) && all.every(a => Array.isArray(a?.ink) && a.ink.every(isInk) && numbers(a.wrong) && Number.isFinite(a.score) && (a.marks === undefined || numbers(a.marks)));
+    return ok ? all : null;
+  } catch { return null; }
 }

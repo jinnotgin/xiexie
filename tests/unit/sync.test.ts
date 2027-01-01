@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Meta, ProgressRec, SyncState } from "../../src/types";
 import { DEFAULT_META } from "../../src/lib/srs";
 import {
-  applyPatch, decodeRec, emptyCloud, encodeRec, freshSync, linkAction, mergeStreak, normalizeCloud,
-  pullChanges, pushPatch, type CloudDoc,
+  applyPatch, decodeRec, emptyCloud, encodeRec, freshSync, linkAction, mergeDaily, mergeStreak, normalizeCloud,
+  pullChanges, pushPatch, type CloudDoc, type DailyCopy,
 } from "../../src/lib/sync";
 
 const rec = (id: string, updatedAt: number, seen = 1, box = 1): ProgressRec =>
@@ -168,6 +168,29 @@ describe("normalizeCloud", () => {
     expect(normalizeCloud({ counters: { a: { written: 3, week: "2026-09-28", weekWritten: "x" } } }).counters)
       .toEqual({ a: { written: 3, week: "2026-09-28", weekWritten: 0 } });
     expect(c.settings).toBeNull();
+  });
+});
+
+describe("the daily's copy", () => {
+  const copy = (c: Partial<DailyCopy> = {}): DailyCopy => ({ days: "", day: "", writing: "", ...c });
+  it("joins the week from both sides and drops days before it", () => {
+    const merged = mergeDaily(copy({ days: "2027-01-08:3,2027-01-10:2" }), copy({ days: "2027-01-03:7,2027-01-04:4,2027-01-08:3" }), "2027-01-10");
+    expect(merged).toMatchObject({ days: "2027-01-04:4,2027-01-08:3,2027-01-10:2" });
+  });
+  it("keeps writing only from the latest day", () => {
+    const old = copy({ days: "2027-01-09:3", day: "2027-01-09", writing: "old" }), now = copy({ days: "2027-01-10:2", day: "2027-01-10", writing: "new" });
+    expect(mergeDaily(now, old, "2027-01-10")).toMatchObject({ day: "2027-01-10", writing: "new" });
+    expect(mergeDaily(old, now, "2027-01-09")).toMatchObject({ day: "2027-01-10", writing: "new" });   // a device still on yesterday
+    expect(mergeDaily(copy(), old, "2027-01-10")).toMatchObject({ days: "2027-01-09:3", day: "", writing: "" });
+  });
+  it("is written only when something changed, and left alone by a device that has nothing to say", () => {
+    const daily = { copy: copy({ days: "2027-01-10:2", day: "2027-01-10", writing: "w" }), today: "2027-01-10" }, m = meta(), s = sync({ settingsAt: 0 });
+    const c = applyPatch(null, pushPatch(new Map(), m, s, null, daily), "e1");
+    expect(c.daily).toEqual(daily.copy);
+    expect(pushPatch(new Map(), m, s, c, daily)).toBeNull();
+    expect(pushPatch(new Map(), m, s, c)).toBeNull();
+    expect(normalizeCloud({ daily: { days: 3 } }).daily).toEqual(copy());
+    expect(normalizeCloud({}).daily).toBeNull();
   });
 });
 

@@ -38,3 +38,5 @@ The distance from print also places ink the checker can't read as anything (`par
 ## Writing that is kept
 
 A round's ink, marks and scores are kept in the `ink` table for 90 days to improve the marking, up to 200 rounds a day. It has no player id. It is stored in the order rounds arrive, and its scores also appear in `scores`, so someone with the whole database could often match the two. Treat it as personal data, and don't copy it into this public repository.
+
+Separately, someone signed in has a small copy of the daily in their own Firestore document (`daily` in `src/lib/sync.ts`), so that home looks the same on all their devices: the past week's levels and that day's writing. Each sync cuts it down to just that, so the writing goes the next time they open the app on a later day.
