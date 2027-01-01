@@ -214,10 +214,10 @@ function playMore() {
   track("daily_play_more", { right: daily.saved.result!.words.filter(isRight).length });
   void glide(async () => { phase.value = "more"; await nextTick(); });
 }
-/** The round comes back to the practice side of home, for this visit only: tomorrow starts with the daily again. */
+/** The round comes back to the practice side of home. */
 function practise() {
   track("daily_practice_started", { level: learner.meta.levels[0] });
-  showTab("practice", false);
+  showTab("practice");
   startSession();
 }
 

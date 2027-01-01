@@ -16,7 +16,7 @@ import { TOP, COUNT, dailyKey, endOfDaily, levelName, timeLeft } from "../../lib
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { DAY, streakLive, writtenThisWeek } from "../../lib/srs";
-import { homeTab, showTab } from "../homeTab";
+import { homeTab, openOnNew, showTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useAccountStore } from "../../features/account/stores/account";
@@ -43,8 +43,8 @@ const account = useAccountStore();
 const router = useRouter();
 const startSession = useStartSession();
 
-// Home has two sides: the daily, then practice. It opens on the daily until that's done, then on practice. Someone who
-// has never practised starts there instead. After that it stays where it was left, until there are new words.
+// Home has two sides: the daily, then practice. It opens on the daily until that's played, then on
+// the side last used.
 const daily = useDailyStore();
 const hasDaily = computed(() => daily.status !== "off");
 // If today's words can't be had, this visit starts on practice instead, unless a side was already picked.
@@ -61,7 +61,20 @@ function openTab(t: "daily" | "practice") {
 const now = ref(Date.now());
 const endsIn = computed(() => timeLeft(daily.saved.daily!.day, now.value));
 const tick = () => { if (document.hidden) return; now.value = Date.now(); daily.load(); };
-const back = () => { if (document.hidden) return; now.value = Date.now(); daily.catchUp(); };
+/** Opens on today's 听写 if it hasn't been played. Words not fetched yet can't have been. */
+function checkNew() {
+  const today = dailyKey();
+  if (!openOnNew(today, daily.done && daily.saved.daily?.day === today)) return;
+  picked.value = stranded.value = false;
+}
+checkNew();
+async function back() {
+  if (document.hidden) return;
+  now.value = Date.now();
+  checkNew();
+  await daily.catchUp();
+  checkNew();
+}
 const clock = setInterval(tick, 30000);
 onMounted(() => { back(); document.addEventListener("visibilitychange", back); });
 onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", back); });
