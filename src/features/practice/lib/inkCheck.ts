@@ -8,7 +8,7 @@
 import type { Pt, Verdict, makeChecker } from "./relaxed";
 import { agreedRival, hasLikelyRival, type GoogleUses } from "./handwriting";
 
-type Checker = Pick<ReturnType<typeof makeChecker>, "check" | "looksFinished" | "strokeCount">;
+export type Checker = Pick<ReturnType<typeof makeChecker>, "check" | "looksFinished" | "strokeCount">;
 
 const OVERSHOOT = 2;     // pen strokes past the character's own count, still no match = a miss
 const RIVAL_FIT = 0.09;  // a look-alike is named on its own only when the ink fits it this well
@@ -30,13 +30,14 @@ export interface Assessment {
  * when it's joined-up writing the checker judges complete, as the target or as the look-alike it
  * fits best. That look-alike must have at least the target's strokes: a smaller one may be part
  * of it (相 on the way to 想). With rescue off, only ink with a look-alike to confirm is sent.
+ * `finishedLimit` is the worst score joined-up ink may have and still be judged complete, if not the checker's own.
  */
-export function assessInk(checker: Checker, ink: Pt[][], ch: string, uses: GoogleUses): Assessment {
+export function assessInk(checker: Checker, ink: Pt[][], ch: string, uses: GoogleUses, finishedLimit?: number): Assessment {
   const v = checker.check(ink, ch);
   const need = checker.strokeCount(ch);
   const fullCount = ink.length >= need;
   const overshot = !v.ok && ink.length >= need + OVERSHOOT;
-  const finished = !v.ok && (fullCount || checker.looksFinished(ink, ch, v.score));
+  const finished = !v.ok && (fullCount || checker.looksFinished(ink, ch, v.score, finishedLimit));
   const finishedRival = (uses.lookalike || uses.rescue) && !v.ok && !finished && v.best !== ch
     && checker.strokeCount(v.best) >= need && checker.looksFinished(ink, v.best, v.bestScore);
   const fullMiss = finished || finishedRival;
