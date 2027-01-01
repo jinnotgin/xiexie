@@ -4,8 +4,8 @@ import { track } from "../../../lib/analytics";
 import { relaxedHint, relaxedHintPlan } from "../lib/relaxedHint";
 import { relaxedChecker } from "../lib/checker";
 import { loadRelaxedModel } from "../../../lib/relaxedModel";
-import { googleHandwriting, recognize } from "../lib/handwriting";
-import { assessInk, judgeIdle, judgeInk, type Assessment } from "../lib/inkCheck";
+import { googleUses, recognize } from "../lib/handwriting";
+import { askWhenIdle, assessInk, judgeIdle, judgeInk, type Assessment } from "../lib/inkCheck";
 import { useSessionStore } from "../stores/session";
 import type { Say } from "./useMomoLine";
 import type { Timer, Timers } from "../../../composables/useTimers";
@@ -140,7 +140,7 @@ export function useRelaxedInk(o: Options) {
     if (!ink.length) return;
     if (suggestion().partial) { fullMiss = false; return; }
     const seq = ++checkSeq;
-    const a = assessInk(relaxedChecker(), ink, ch, googleHandwriting);
+    const a = assessInk(relaxedChecker(), ink, ch, googleUses);
     fullMiss = a.fullMiss;
     let google: string[] | null = null;
     if (a.sendAs) {
@@ -148,10 +148,10 @@ export function useRelaxedInk(o: Options) {
       // Newer ink has its own check; a remounted pad, a mode switch or a finished character drops this one.
       if (!o.timers.alive() || seq !== checkSeq || c !== session.cur || c.done || o.charPassed.value || !o.relaxed.value || o.inkPad.value !== pad) return;
     }
-    const { outcome, rescued, agreed } = judgeInk(a, google, ch);
+    const { outcome, rescued, agreed } = judgeInk(a, google, ch, googleUses);
     const { v } = a;
     const ok = outcome.kind === "pass";
-    const googleProps = googleHandwriting ? { google_sent_as: a.sendAs, google_asked: google !== null, google_top: google?.[0] ?? "", google_rescued: rescued, google_agreed: agreed } : {};
+    const googleProps = googleUses.lookalike || googleUses.rescue ? { google_sent_as: a.sendAs, google_asked: google !== null, google_top: google?.[0] ?? "", google_rescued: rescued, google_agreed: agreed } : {};
     if (outcome.kind !== "wait") {
       track("practice_relaxed_check", {
         accepted: ok, clean: v.clean, rank: v.rank, score: v.score, best_score: v.bestScore, rival_score: v.rivalScore,
@@ -207,17 +207,17 @@ export function useRelaxedInk(o: Options) {
     const seq = checkSeq;
     const checker = relaxedChecker();
     const cached = lastCheck?.seq === seq ? lastCheck : null;
-    const a = cached ? cached.a : assessInk(checker, ink, ch, googleHandwriting);
+    const a = cached ? cached.a : assessInk(checker, ink, ch, googleUses);
     let google = cached ? cached.google : null;
     const askedGoogle = cached ? cached.askedGoogle : false;
 
-    if (!askedGoogle && googleHandwriting && (ink.length >= 2 || a.fullCount)) {
+    if (!askedGoogle && askWhenIdle(a, ch, googleUses, ink.length)) {
       google = await recognize(ink, o.writerSize.value);
       if (!o.timers.alive() || seq !== checkSeq || c !== session.cur || c.done || o.charPassed.value || !o.relaxed.value || o.inkPad.value !== pad || pad.fading) return;
     }
 
     const rivalFinished = !!(a.v.best && a.v.best !== ch && checker.looksFinished(ink, a.v.best, a.v.bestScore));
-    const idle = judgeIdle(a, google, ch, rivalFinished, ink.length);
+    const idle = judgeIdle(a, google, ch, rivalFinished, ink.length, googleUses);
     if (idle.kind === "wait") return;
 
     stopNudge();

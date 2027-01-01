@@ -8,6 +8,7 @@
    ========================================================= */
 import type { Pt } from "./relaxed";
 import { relaxedChecker } from "./checker";
+import { NO_GOOGLE } from "./handwriting";
 import { assessInk, type Assessment } from "./inkCheck";
 
 // On 2,520 samples of CASIA's real handwriting this marks 84.7% right (84.5% on the checker's own bar),
@@ -20,4 +21,4 @@ export const countsAs = ({ v, fullMiss }: Assessment): boolean =>
   v.ok || (fullMiss && !v.incomplete && v.score <= MAX_SCORE && v.score <= v.bestScore * NEARLY);
 
 /** Whether the ink is right for `ch`. */
-export const markInk = (ink: Pt[][], ch: string): boolean => countsAs(assessInk(relaxedChecker(), ink, ch, false));
+export const markInk = (ink: Pt[][], ch: string): boolean => countsAs(assessInk(relaxedChecker(), ink, ch, NO_GOOGLE));
