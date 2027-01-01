@@ -4,18 +4,19 @@
      GET  /api/daily?player=id  the same, with that player's result so far
      POST /api/daily            one player's ink for the day; replies with their result
                                 with `was` instead of ink: hands today's go from a guest to the account they signed in to
-   Scores are worked out here from the ink, which is then dropped: only points are kept. Which characters are wrong is
-   taken from the app: telling means comparing the ink with every other character, too much work for here.
+   Which characters are right, and what each earns, is taken from the app and held to what the ink allows: telling
+   means comparing the ink with every other character, too much work for here. Points are kept with the player. The ink
+   is kept apart from them, for KEEP_INK_DAYS, to improve the marking.
    ========================================================= */
 import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
-import { closeness } from "../../src/features/practice/lib/closeness";
+import { closeness, passesCloseness } from "../../src/features/practice/lib/closeness";
 import {
-  COUNT, bonusOpen, dailyKey, isInk, matchOf, standingOf, timeOf, totals, wordScore,
+  COUNT, bonusOpen, dailyKey, isFar, isInk, matchOf, standingOf, timeOf, totals, scoreOf, MARKS_FROM, byCharacter,
   type Attempt, type DailyResult, type DailyWord, type Ink,
 } from "../../src/lib/daily";
 
-interface Statement { bind(...v: unknown[]): Statement; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
+interface Statement { bind(...v: unknown[]): Statement; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }>; run(): Promise<{ meta: { changes: number } }> }
 export interface Env {
   DB: { prepare(sql: string): Statement };
   /** Decides each day's words. Private, or anyone could work out the secret sixth. Without it there is no daily. */
@@ -30,6 +31,8 @@ interface Context { request: Request; env: Env }
 const MIN_PLAYERS = 20;
 const RECENT_DAYS = 30;
 const LATE_MS = 30 * 60000;     // a round begun before midnight can still be sent this long after
+const KEEP_INK_DAYS = 90;
+const MAX_INK_ROUNDS = 200;    // kept a day. At about 20 KB each, 90 days stay within D1's free 500 MB
 const MAX_BODY = 400_000;
 const MAX_MS = 3_600_000;       // longest believable time on one word
 
@@ -62,9 +65,12 @@ async function wordsOf(env: Env, day: string): Promise<DailyWord[] | null> {
     await env.DB.prepare("INSERT INTO daily (day, words) VALUES (?, ?) ON CONFLICT DO NOTHING")
       .bind(day, JSON.stringify(await wordsFor(day, env.DAILY_SEED))).run();
     row = await saved();
+    // Once a day is often enough to clear out old writing.
+    try { await env.DB.prepare("DELETE FROM ink WHERE day < ?").bind(daysBefore(day, KEEP_INK_DAYS)).run(); } catch (e) { console.error(e); }
   }
   return row && JSON.parse(row.words);
 }
+const daysBefore = (day: string, n: number) => new Date(Date.parse(day) - n * 86400000).toISOString().slice(0, 10);
 const strokesOf = (c: string): Ink => JSON.parse((medians as Record<string, string>)[c]);
 
 async function today({ request, env }: Context): Promise<Response> {
@@ -102,13 +108,30 @@ async function submit({ request, env }: Context): Promise<Response> {
   const attempts = readAttempts(body.attempts, words);
   if (!attempts) return refuse("bad-attempts");
 
-  const scores = attempts.map((a, i) => wordScore(a.ink.map((ink, k) => matchOf(closeness(ink, strokesOf([...words[i].w][k])))), a));
-  if (scores.length > COUNT && !bonusOpen(scores)) return refuse("bad-attempts");
+  const scores = attempts.map((a, i) => {
+    // With the app's marks, all that matters is whether the ink is far from the character, which is much quicker to tell.
+    const quick = byCharacter(day) && a.marks;
+    return scoreOf(day, a.ink.map((ink, k) => {
+      const ref = strokesOf([...words[i].w][k]);
+      return quick ? passesCloseness(ink, ref, cost => !isFar(matchOf(cost))) ? 100 : 0 : matchOf(closeness(ink, ref));
+    }), a);
+  });
+  if (scores.length > COUNT && !bonusOpen(scores, day)) return refuse("bad-attempts");
   const t = totals(scores);
   // Sending twice (a lost reply, a second tab) keeps the first score.
-  await env.DB.prepare("INSERT INTO scores (day, player, points, words, at, times) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+  const saved = await env.DB.prepare("INSERT INTO scores (day, player, points, words, at, times) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
     .bind(day, player, t.points, JSON.stringify(scores), now, JSON.stringify(attempts.map(a => a.ms ?? null))).run();
+  if (saved.meta.changes) await keepInk(env, day, attempts, scores);
   return json({ result: await resultFor(env, day, player) });
+}
+
+/** Keeps the writing without saying whose it is. The round counts even if this fails. */
+async function keepInk(env: Env, day: string, attempts: Attempt[], scores: number[]) {
+  const round = attempts.map((a, i) => ({ ink: a.ink, wrong: a.wrong, marks: a.marks, score: scores[i] }));
+  try {
+    await env.DB.prepare("INSERT INTO ink (day, round) SELECT ?, ? WHERE (SELECT COUNT(*) FROM ink WHERE day = ?) < ?")
+      .bind(day, JSON.stringify(round), day, MAX_INK_ROUNDS).run();
+  } catch (e) { console.error(e); }
 }
 
 /** The attempts, if they are ones today's words could have. */
@@ -116,12 +139,13 @@ function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
   if (!Array.isArray(v) || (v.length !== COUNT && v.length !== COUNT + 1)) return null;
   const out: Attempt[] = [];
   for (const [i, a] of v.entries()) {
-    const skipped = a?.skipped === true, wrong = Array.isArray(a?.wrong) ? a.wrong : [], ink = skipped ? [] : a?.ink;
+    const skipped = a?.skipped === true, wrong = Array.isArray(a?.wrong) ? a.wrong.filter((n: unknown) => Number.isInteger(n)) : [], ink = skipped ? [] : a?.ink;
     if (!Array.isArray(ink) || (!skipped && ink.length !== [...words[i].w].length) || !ink.every(isInk)) return null;
     if (!skipped && !ink.some(d => d.length)) return null;   // one character can be left blank, not the whole word
     // The time is the app's word for it, and missing from copies that haven't updated yet. It scores nothing.
     const ms = !skipped && Number.isFinite(a?.ms) && a.ms >= 0 && a.ms <= MAX_MS ? Math.round(a.ms) : undefined;
-    out.push({ ink, wrong, skipped, ms });
+    const marks = !skipped && Array.isArray(a?.marks) && a.marks.length === ink.length && a.marks.every(Number.isFinite) ? a.marks : undefined;
+    out.push({ ink, wrong, skipped, marks, ms });
   }
   return out;
 }
@@ -133,9 +157,10 @@ async function resultFor(env: Env, day: string, player: string): Promise<DailyRe
   const min = Number(env.DAILY_MIN_PLAYERS) || MIN_PLAYERS;
   let all = standingOf(tally.results, mine.points);
   if (all.total < min) {
-    const since = new Date(Date.parse(day) - RECENT_DAYS * 86400000).toISOString().slice(0, 10);
-    const month = await env.DB.prepare("SELECT points, SUM(n) AS n FROM tally WHERE day > ? AND day <= ? GROUP BY points").bind(since, day).all<{ points: number; n: number }>();
-    all = standingOf(month.results, mine.points);
+    const month = daysBefore(day, RECENT_DAYS), first = daysBefore(MARKS_FROM, 1);
+    const since = byCharacter(day) && month < first ? first : month;   // points from before then were added up another way
+    const recent = await env.DB.prepare("SELECT points, SUM(n) AS n FROM tally WHERE day > ? AND day <= ? GROUP BY points").bind(since, day).all<{ points: number; n: number }>();
+    all = standingOf(recent.results, mine.points);
   }
   const { total, better, bars } = all;
   const { words, bonus, match } = totals(JSON.parse(mine.words));

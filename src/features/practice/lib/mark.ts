@@ -25,5 +25,7 @@ export const countsAs = ({ v, fullMiss }: Assessment): boolean =>
 export const markWith = (checker: Checker, ink: Pt[][], ch: string): boolean =>
   countsAs(assessInk(checker, ink, ch, NO_GOOGLE, MAX_SCORE));
 
+/** What the checker makes of the ink, by the daily's own limits. */
+export const assessMark = (ink: Pt[][], ch: string): Assessment => assessInk(relaxedChecker(), ink, ch, NO_GOOGLE, MAX_SCORE);
 /** Whether the ink is right for `ch`. */
 export const markInk = (ink: Pt[][], ch: string): boolean => markWith(relaxedChecker(), ink, ch);

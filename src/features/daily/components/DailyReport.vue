@@ -21,11 +21,11 @@ const all = props.result.words.length + (props.result.bonus === null ? 0 : 1);
 const shown = ref(reduceMotion ? all : 0);
 const landed = ref(reduceMotion);
 const sofar = computed(() => upTo(props.result, shown.value));
-const level = computed(() => levelOf(sofar.value.words, sofar.value.bonus));
-const right = computed(() => sofar.value.words.filter(isRight).length);
+const level = computed(() => levelOf(sofar.value));
+const right = computed(() => sofar.value.words.filter(n => isRight(n, props.result.day)).length);
 const nameOf = (n: number) => n === TOP ? "Beyond Primary 6" : levelName(n);
 
-const final = levelOf(props.result.words, props.result.bonus), finalRight = props.result.words.filter(isRight).length;
+const final = levelOf(props.result), finalRight = props.result.words.filter(n => isRight(n, props.result.day)).length;
 const reaction = pick(final === TOP ? LINES.reportTop : finalRight === COUNT ? LINES.reportAll : finalRight ? LINES.reportSome : LINES.reportNone);
 
 const title = ref<HTMLElement>();
