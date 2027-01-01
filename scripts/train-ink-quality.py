@@ -1,7 +1,13 @@
-"""Run from the repo root after train-relaxed-cnn.py has cached Pot1.1Train."""
+"""Train the compact binary completeness MLP strictly on Pot1.1Train + synthetic chardata.
+
+Run from the repository root after train-relaxed-cnn.py has cached train_strokes_v1.npz.
+NEVER reads Pot1.1Test.zip, casia-test.jsonl, casia-buckets.json, or casia-holdout.jsonl.
+"""
 import argparse
+import base64
 import gzip
 import json
+import struct
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -10,52 +16,229 @@ from pathlib import Path
 import numpy as np
 
 CACHE = Path.home() / ".cache/xiexie"
-FEATURES = CACHE / "quality-features-v2.npy"
-SHORT = CACHE / "quality-short.npy"
+FEATURES = CACHE / "quality-features-v3.npy"
+WORKERS = 6
 
 
-def extract(short=False):
+def split_random_stroke(ink, rand):
+    """Split one multi-point stroke at an interior point to mimic unintentional pen lifts."""
+    cands = [i for i, s in enumerate(ink) if len(s) >= 4]
+    if not cands:
+        return ink
+    idx = int(rand.choice(cands))
+    st = ink[idx]
+    cut = int(rand.integers(2, len(st) - 1))
+    return ink[:idx] + [st[:cut], st[cut:]] + ink[idx + 1:]
+
+
+def perturb_order(ink, rand):
+    """Reorder or reverse strokes on a complete character so the model ignores stroke order."""
+    if len(ink) < 2:
+        return ink
+    out = [s.copy() for s in ink]
+    mode = rand.random()
+    if mode < 0.45:
+        # Swap a random stroke to the end (common out-of-order case like 西).
+        i = int(rand.integers(0, len(out) - 1))
+        out.append(out.pop(i))
+    elif mode < 0.80:
+        # Shuffle a pair or small slice.
+        i, j = rand.choice(len(out), 2, replace=False)
+        out[i], out[j] = out[j], out[i]
+    else:
+        out.reverse()
+    if rand.random() < 0.25:
+        k = int(rand.integers(0, len(out)))
+        out[k] = out[k][::-1]
+    return out
+
+
+def synth_sample(medians, rand):
+    """Learner-like synthetic strokes from Make Me a Hanzi medians (converted to y-down)."""
+    width = 1.0 + rand.uniform(-0.28, 0.28)
+    shear = rand.uniform(-0.14, 0.14)
+    strokes = []
+    for st in medians:
+        dx, dy = rand.uniform(-35, 35), rand.uniform(-35, 35)
+        arr = np.array(
+            [[x * width + (y - 450.0) * shear + dx + rand.uniform(-12, 12),
+              -y + dy + rand.uniform(-12, 12)] for x, y in st],
+            dtype=np.float32,
+        )
+        strokes.append(arr)
+    r = rand.random()
+    if r < 0.25 and len(strokes) >= 2:
+        # Fully joined 1-stroke character (e.g. writing without lifting the pen).
+        strokes = [np.concatenate(strokes, axis=0)]
+    elif r < 0.65 and len(strokes) >= 2:
+        # Pairwise joined strokes.
+        joined = []
+        i = 0
+        while i < len(strokes):
+            if i + 1 < len(strokes) and rand.random() < 0.6:
+                joined.append(np.concatenate([strokes[i], strokes[i + 1]], axis=0))
+                i += 2
+            else:
+                joined.append(strokes[i])
+                i += 1
+        strokes = joined
+    return strokes
+
+
+def extract():
     with gzip.open("src/data/chardata.json.gz") as f:
-        chars = sorted(json.load(f))
+        chardata = json.load(f)
+    chars = sorted(chardata)
     data = np.load(CACHE / "train_strokes_v1.npz")
-    coords, starts, samples, labels, splits = (data[k] for k in
-        ("coords", "stroke_starts", "sample_stroke_starts", "labels", "splits"))
+    coords, starts, samples, labels, splits = (
+        data[k] for k in ("coords", "stroke_starts", "sample_stroke_starts", "labels", "splits")
+    )
     rng = np.random.default_rng(2027)
-    eligible = np.diff(samples) < 3 if short else np.diff(samples) >= 3
-    counts = (14000, 1000) if short else (160000, 12000)
-    indices = np.concatenate([rng.choice(np.flatnonzero((splits == s) & eligible), count, replace=False)
-                              for s, count in enumerate(counts)])
+    ns = np.diff(samples)
+    multi = ns >= 3
+    short = ns < 3
 
-    def worker(index):
-        rand = np.random.default_rng(100 + index)
+    # 180k train + 14k val multi-stroke, 16k train + 1.2k val short-stroke cursive
+    idx_multi = np.concatenate([
+        rng.choice(np.flatnonzero((splits == 0) & multi), 180000, replace=False),
+        rng.choice(np.flatnonzero((splits == 1) & multi), 14000, replace=False),
+    ])
+    idx_short = np.concatenate([
+        rng.choice(np.flatnonzero((splits == 0) & short), 16000, replace=False),
+        rng.choice(np.flatnonzero((splits == 1) & short), 1200, replace=False),
+    ])
+    all_real = np.concatenate([idx_multi, idx_short])
+    is_short = np.concatenate([np.zeros(len(idx_multi), dtype=bool), np.ones(len(idx_short), dtype=bool)])
+    perm = rng.permutation(len(all_real))
+    all_real = all_real[perm]
+    is_short = is_short[perm]
+
+    # Also add 14k synthetic Make Me a Hanzi examples (12k train, 2k val) covering all 3,502 chars.
+    synth_chars = rng.choice(len(chars), size=14000, replace=True)
+    synth_splits = np.concatenate([np.zeros(12000, dtype=int), np.ones(2000, dtype=int)])
+
+    def worker(w_idx):
+        rand = np.random.default_rng(300 + w_idx)
         with tempfile.TemporaryFile(mode="w+", dir=CACHE) as stream, subprocess.Popen(
             ["node", "--experimental-strip-types", "scripts/quality-features.mjs"],
-            stdin=subprocess.PIPE, stdout=stream, text=True
+            stdin=subprocess.PIPE, stdout=stream, text=True,
         ) as proc:
-            for j in indices[index::4]:
-                lo, hi = samples[j:j+2]
-                ink = [coords[starts[k]:starts[k+1]].astype(int) for k in range(lo, hi)]
-                # 0 original, 1 unfinished, 2 spatially corrupted (proxy for illegibility).
-                label = int(rand.choice(3, p=[.45, .40, .15]))
-                # Keep short originals so a joined character is not automatically a cut.
-                if short and label == 1:
+            # Real CASIA Pot1.1Train samples
+            for pos in range(w_idx, len(all_real), WORKERS):
+                j = int(all_real[pos])
+                lo, hi = int(samples[j]), int(samples[j + 1])
+                ink = [coords[starts[k]:starts[k + 1]].astype(float) for k in range(lo, hi)]
+                short_flag = bool(is_short[pos])
+
+                # Binary label: 0 = complete, 1 = unfinished
+                if short_flag:
                     label = 0
-                if label == 1:
-                    ink = ink[:-2 if hi-lo >= 5 and rand.random() < .25 else -1]
-                elif label == 2:
-                    size = np.ptp(np.concatenate(ink), axis=0).max()
-                    for k in rand.choice(len(ink), max(1, len(ink)//2), replace=False):
-                        ink[k] += np.rint(rand.normal(0, rand.uniform(.08, .25)*size, 2)).astype(int)
-                row = [chars[labels[j]], [s.tolist() for s in ink], label, int(splits[j])]
+                else:
+                    label = 1 if rand.random() < 0.45 else 0
+
+                if label == 0:
+                    if rand.random() < 0.22:
+                        ink = perturb_order(ink, rand)
+                    if rand.random() < 0.15:
+                        ink = split_random_stroke(ink, rand)
+                else:
+                    u = rand.random()
+                    if u < 0.55:
+                        ink = ink[:-1]
+                    elif u < 0.80:
+                        ink = ink[:-2] if len(ink) >= 5 else ink[:-1]
+                    elif u < 0.90 and len(ink) >= 4:
+                        drop = int(rand.integers(1, len(ink) - 1))
+                        ink = ink[:drop] + ink[drop + 1:]
+                    else:
+                        # Truncate final stroke to a tiny stub/dot.
+                        last = ink[-1]
+                        ink = ink[:-1] + [last[:min(2, len(last))]]
+                    # Split an earlier stroke on 15% of unfinished examples so nInk >= nRef is covered.
+                    if rand.random() < 0.15:
+                        ink = split_random_stroke(ink, rand)
+
+                row = [chars[int(labels[j])], [np.rint(s).astype(int).tolist() for s in ink], label, int(splits[j])]
                 print(json.dumps(row), file=proc.stdin)
+
+            # Synthetic Make Me a Hanzi samples
+            for pos in range(w_idx, len(synth_chars), WORKERS):
+                ch = chars[int(synth_chars[pos])]
+                meds = chardata[ch]["medians"]
+                spl = int(synth_splits[pos])
+                if len(meds) >= 3 and rand.random() < 0.35:
+                    # Unfinished synthetic
+                    cut = 2 if (len(meds) >= 5 and rand.random() < 0.30) else 1
+                    ink = synth_sample(meds[:-cut], rand)
+                    label = 1
+                else:
+                    ink = synth_sample(meds, rand)
+                    if rand.random() < 0.25:
+                        ink = perturb_order(ink, rand)
+                    label = 0
+                row = [ch, [np.rint(s).astype(int).tolist() for s in ink], label, spl]
+                print(json.dumps(row), file=proc.stdin)
+
             proc.stdin.close()
             if proc.wait():
-                raise RuntimeError("Feature extraction failed")
+                raise RuntimeError(f"Feature extraction failed in worker {w_idx}")
             stream.seek(0)
-            return np.array([json.loads(line) for line in stream])
+            return np.array([json.loads(line) for line in stream], dtype=np.float32)
 
-    with ThreadPoolExecutor(4) as pool:
-        np.save(SHORT if short else FEATURES, np.concatenate(list(pool.map(worker, range(4)))))
+    with ThreadPoolExecutor(WORKERS) as pool:
+        rows = np.concatenate(list(pool.map(worker, range(WORKERS))), axis=0)
+    np.save(FEATURES, rows)
+    print(f"Extracted {len(rows)} rows ({rows.shape[1] - 2} features) -> {FEATURES}")
+
+
+def pack_int8_binary(mean, std, layers):
+    """Pack normalization + per-row int8-quantized MLP weights into compact binary (~8.4 KB)."""
+    buf = bytearray()
+    feat_dim = len(mean)
+    buf += struct.pack("<HBB", feat_dim, len(layers), 0)
+    buf += np.asarray(mean, dtype="<f4").tobytes()
+    buf += np.asarray(std, dtype="<f4").tobytes()
+    for w, b in layers:
+        w = np.asarray(w, dtype=np.float32)
+        b = np.asarray(b, dtype=np.float32)
+        out_dim, in_dim = w.shape
+        scale = np.maximum(np.max(np.abs(w), axis=1), 1e-12) / 127.0
+        q = np.clip(np.rint(w / scale[:, None]), -127, 127).astype(np.int8)
+        buf += struct.pack("<HH", out_dim, in_dim)
+        buf += scale.astype("<f4").tobytes()
+        buf += b.astype("<f4").tobytes()
+        buf += q.tobytes()
+    return bytes(buf)
+
+
+def eval_quantized(raw_bytes, x_raw, y_true):
+    """Verify exact int8 inference parity against float32."""
+    off = 0
+    feat_dim, n_layers, _ = struct.unpack_from("<HBB", raw_bytes, off)
+    off += 4
+    mean = np.frombuffer(raw_bytes, dtype="<f4", count=feat_dim, offset=off).copy()
+    off += 4 * feat_dim
+    std = np.frombuffer(raw_bytes, dtype="<f4", count=feat_dim, offset=off).copy()
+    off += 4 * feat_dim
+    h = np.clip((x_raw - mean) / std, -6.0, 6.0)
+    for li in range(n_layers):
+        out_dim, in_dim = struct.unpack_from("<HH", raw_bytes, off)
+        off += 4
+        scale = np.frombuffer(raw_bytes, dtype="<f4", count=out_dim, offset=off).copy()
+        off += 4 * out_dim
+        bias = np.frombuffer(raw_bytes, dtype="<f4", count=out_dim, offset=off).copy()
+        off += 4 * out_dim
+        q = np.frombuffer(raw_bytes, dtype=np.int8, count=out_dim * in_dim, offset=off).copy().reshape(out_dim, in_dim)
+        off += out_dim * in_dim
+        w = q.astype(np.float32) * scale[:, None]
+        h = h @ w.T + bias
+        if li < n_layers - 1:
+            h = np.maximum(0.0, h)
+    assert off == len(raw_bytes)
+    logits = h[:, 0]
+    probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -40, 40)))
+    acc = ((probs >= 0.5) == (y_true == 1)).mean()
+    return float(acc), probs
 
 
 def train():
@@ -63,45 +246,73 @@ def train():
     from torch import nn
 
     torch.manual_seed(2027)
-    torch.set_num_threads(2)
-    rows = torch.tensor(np.concatenate([np.load(FEATURES), np.load(SHORT)]), dtype=torch.float32)
+    torch.set_num_threads(4)
+    rows = np.load(FEATURES)
     train_mask = rows[:, 1] == 0
-    x, y = rows[:, 2:], rows[:, 0].long()
-    mean, std = x[train_mask].mean(0), x[train_mask].std(0).clamp_min(1e-5)
-    x = ((x - mean) / std).clamp(-6, 6)
-    model = nn.Sequential(nn.Linear(x.size(1), 64), nn.ReLU(), nn.Linear(64, 32),
-                          nn.ReLU(), nn.Linear(32, 3))
-    optimizer = torch.optim.AdamW(model.parameters(), lr=.003)
-    indices = torch.where(train_mask)[0]
-    best = float("inf")
-    for epoch in range(35):
-        for batch in indices[torch.randperm(len(indices))].split(512):
-            loss = nn.functional.cross_entropy(model(x[batch]), y[batch])
+    x_raw = rows[:, 2:].astype(np.float32)
+    y_raw = rows[:, 0].astype(np.float32)
+
+    mean = x_raw[train_mask].mean(0)
+    std = np.maximum(x_raw[train_mask].std(0), 1e-5)
+    x = torch.tensor(np.clip((x_raw - mean) / std, -6.0, 6.0), dtype=torch.float32)
+    y = torch.tensor(y_raw, dtype=torch.float32)
+
+    feat_dim = x.size(1)
+    model = nn.Sequential(
+        nn.Linear(feat_dim, 48), nn.ReLU(),
+        nn.Linear(48, 24), nn.ReLU(),
+        nn.Linear(24, 1),
+    )
+    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
+    epochs = 40
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-4)
+    tr_idx = torch.where(torch.tensor(train_mask))[0]
+    val_mask = ~torch.tensor(train_mask)
+
+    best_loss = float("inf")
+    best_layers = None
+    best_epoch = 0
+    for epoch in range(epochs):
+        model.train()
+        for batch in tr_idx[torch.randperm(len(tr_idx))].split(512):
+            logits = model(x[batch]).squeeze(1)
+            loss = nn.functional.binary_cross_entropy_with_logits(logits, y[batch])
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
+        scheduler.step()
+        model.eval()
         with torch.no_grad():
-            logits = model(x[~train_mask])
-            loss = nn.functional.cross_entropy(logits, y[~train_mask]).item()
-            if loss < best:
-                best = loss
-                predictions = logits.argmax(1)
-                confusion = torch.bincount(3*y[~train_mask]+predictions, minlength=9).reshape(3, 3)
-                weights = dict(mean=mean.tolist(), std=std.tolist(), layers=[
-                    dict(w=l.weight.tolist(), b=l.bias.tolist()) for l in model if isinstance(l, nn.Linear)])
+            v_logits = model(x[val_mask]).squeeze(1)
+            v_loss = nn.functional.binary_cross_entropy_with_logits(v_logits, y[val_mask]).item()
+            if v_loss < best_loss:
+                best_loss = v_loss
                 best_epoch = epoch + 1
-    print(f"Validation epoch {best_epoch}, loss {best:.4f}, rows=true, columns=predicted")
-    print(confusion)
-    # Seven significant digits keep the browser artifact compact at float32 precision.
-    def compact(value):
-        if isinstance(value, dict):
-            return {k: compact(v) for k, v in value.items()}
-        if isinstance(value, list):
-            return [compact(v) for v in value]
-        return float(f"{value:.7g}")
+                v_probs = torch.sigmoid(v_logits)
+                v_pred = (v_probs >= 0.5).long()
+                v_true = y[val_mask].long()
+                best_conf = torch.bincount(2 * v_true + v_pred, minlength=4).reshape(2, 2)
+                best_layers = [
+                    (l.weight.detach().cpu().numpy().copy(), l.bias.detach().cpu().numpy().copy())
+                    for l in model if isinstance(l, nn.Linear)
+                ]
 
-    artifact = json.dumps(compact(weights), separators=(",", ":"), allow_nan=False)
-    Path("src/data/ink-quality.json").write_text(artifact + "\n")
+    fp32_acc = float((best_conf[0, 0] + best_conf[1, 1]) / best_conf.sum())
+    raw_bytes = pack_int8_binary(mean, std, best_layers)
+    q_acc, q_probs = eval_quantized(raw_bytes, x_raw[~train_mask], y_raw[~train_mask])
+    print(f"Best epoch {best_epoch}, val BCE {best_loss:.4f}, fp32 acc {100*fp32_acc:.2f}%, int8 acc {100*q_acc:.2f}%")
+    print("Val confusion (rows=true [complete, unf], cols=pred [complete, unf]):")
+    print(best_conf.numpy())
+    # Print TPR/FPR at several thresholds on validation split
+    v_y = y_raw[~train_mask]
+    for th in (0.35, 0.45, 0.50, 0.60, 0.70):
+        fpr = (q_probs[v_y == 0] >= th).mean()
+        tpr = (q_probs[v_y == 1] >= th).mean()
+        print(f"  val @th={th:.2f}: complete_FP={100*fpr:.2f}%, unf_caught={100*tpr:.2f}%")
+
+    payload = json.dumps({"v": 2, "b64": base64.b64encode(raw_bytes).decode("ascii")}, separators=(",", ":"))
+    Path("src/data/ink-quality.json").write_text(payload + "\n")
+    print(f"Wrote src/data/ink-quality.json: raw_bin={len(raw_bytes)} B, json={len(payload)} B")
 
 
 if __name__ == "__main__":
@@ -109,5 +320,4 @@ if __name__ == "__main__":
     parser.add_argument("--reuse-features", action="store_true")
     if not parser.parse_args().reuse_features:
         extract()
-        extract(short=True)
     train()

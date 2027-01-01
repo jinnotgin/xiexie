@@ -1,20 +1,90 @@
-import weights from "../../../data/ink-quality.json" with { type: "json" };
+import rawPayload from "../../../data/ink-quality.json" with { type: "json" };
 import { qualityFeatures } from "./inkQuality.ts";
 import type { Pt } from "./relaxed.ts";
 import type { CnnPrediction } from "../../../lib/relaxedCnn.ts";
 
-export function classifyInk(strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction) {
-  let x = qualityFeatures(strokes, medians, cnn).map((v, i) =>
-    Math.max(-6, Math.min(6, (v - weights.mean[i]) / weights.std[i])));
-  for (const layer of weights.layers) {
-    x = layer.w.map((row, i) => {
-      let value = layer.b[i];
-      for (let j = 0; j < row.length; j++) value += row[j] * x[j];
-      return layer === weights.layers.at(-1) ? value : Math.max(0, value);
-    });
+interface QuantLayer {
+  outDim: number;
+  inDim: number;
+  scale: Float32Array;
+  bias: Float32Array;
+  q: Int8Array;
+}
+
+interface ParsedModel {
+  featDim: number;
+  mean: Float32Array;
+  std: Float32Array;
+  layers: QuantLayer[];
+}
+
+let cached: ParsedModel | null = null;
+
+function decodeBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function loadModel(): ParsedModel {
+  if (cached) return cached;
+  const bytes = decodeBase64(rawPayload.b64);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let off = 0;
+  const featDim = dv.getUint16(off, true); off += 2;
+  const nLayers = bytes[off++]; off++; // reserved
+  const readF32 = (n: number) => {
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) { out[i] = dv.getFloat32(off, true); off += 4; }
+    return out;
+  };
+  const mean = readF32(featDim);
+  const std = readF32(featDim);
+  const layers: QuantLayer[] = [];
+  for (let li = 0; li < nLayers; li++) {
+    const outDim = dv.getUint16(off, true); off += 2;
+    const inDim = dv.getUint16(off, true); off += 2;
+    const scale = readF32(outDim);
+    const bias = readF32(outDim);
+    const count = outDim * inDim;
+    const q = new Int8Array(bytes.buffer, bytes.byteOffset + off, count);
+    off += count;
+    layers.push({ outDim, inDim, scale, bias, q });
   }
-  const max = Math.max(...x);
-  const [original, cut, shifted] = x.map(v => Math.exp(v - max));
-  const total = original + cut + shifted;
-  return { complete: original / total, unfinished: cut / total, distorted: shifted / total };
+  cached = { featDim, mean, std, layers };
+  return cached;
+}
+
+export function inkQualityFeatureCount(): number {
+  return loadModel().featDim;
+}
+
+/** Returns probability in [0, 1] that the ink is missing a stroke or cut short. */
+export function classifyUnfinished(
+  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction, refEmbedDist: number, refEmbedCos: number,
+): number {
+  const m = loadModel();
+  const feats = qualityFeatures(strokes, medians, cnn, refEmbedDist, refEmbedCos);
+  let cur = new Float32Array(m.featDim);
+  for (let i = 0; i < m.featDim; i++) {
+    const v = (feats[i] - m.mean[i]) / m.std[i];
+    cur[i] = v < -6 ? -6 : v > 6 ? 6 : v;
+  }
+  const lastIdx = m.layers.length - 1;
+  for (let li = 0; li <= lastIdx; li++) {
+    const { outDim, inDim, scale, bias, q } = m.layers[li];
+    const next = new Float32Array(outDim);
+    const isLast = li === lastIdx;
+    for (let r = 0; r < outDim; r++) {
+      let acc = 0;
+      const base = r * inDim;
+      for (let c = 0; c < inDim; c++) acc += q[base + c] * cur[c];
+      const val = bias[r] + acc * scale[r];
+      next[r] = isLast ? val : (val > 0 ? val : 0);
+    }
+    cur = next;
+  }
+  const logit = cur[0];
+  return 1 / (1 + Math.exp(-Math.max(-40, Math.min(40, logit))));
 }

@@ -3,22 +3,32 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { createInterface } from "node:readline";
 import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
-import { predictRelaxedCnn } from "../src/lib/relaxedCnn.ts";
-import { classifyInk } from "../src/features/practice/lib/classifyInk.ts";
+import { embedRelaxedCnn, embedSimilarity, predictRelaxedCnn } from "../src/lib/relaxedCnn.ts";
+import { classifyUnfinished } from "../src/features/practice/lib/classifyInk.ts";
 import { qualityFeatures } from "../src/features/practice/lib/inkQuality.ts";
 import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
 
 const model = readRelaxedModel(process.argv[2]);
 const data = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")));
 const checker = makeChecker(data, model);
+const refEmbeds = new Map();
+function refEmbed(ch) {
+  let e = refEmbeds.get(ch);
+  if (!e) {
+    e = embedRelaxedCnn(model, data[ch].medians.map(s => s.map(([x, y]) => [x, -y])));
+    refEmbeds.set(ch, e);
+  }
+  return e;
+}
 
 for await (const line of createInterface({ input: process.stdin })) {
   const { target, ink } = JSON.parse(line);
   const { ok, score } = checker.check(ink, target);
   const cnn = predictRelaxedCnn(model, ink, target);
   const medians = data[target].medians;
-  const { distorted, unfinished } = classifyInk(ink, medians, cnn);
-  const shape = qualityFeatures(ink, medians, cnn);
+  const { l2, cos } = embedSimilarity(cnn.embed, refEmbed(target));
+  const unfinished = classifyUnfinished(ink, medians, cnn, l2, cos);
+  const shape = qualityFeatures(ink, medians, cnn, l2, cos);
   // Measure how consistently the frozen recognizer reads the same ink under
   // small changes in slant and rotation. All variants stay in the same row.
   const probabilities = [];
@@ -29,7 +39,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
   }
   const features = [
-    ...shape.slice(0, 8), ...shape.slice(13, 17), score, distorted, unfinished,
+    ...shape.slice(0, 10), ...shape.slice(15, 21), score, unfinished,
     cnn.targetProb, cnn.targetLogit - (cnn.best === target ? cnn.secondLogit : cnn.bestLogit),
     Math.min(...probabilities), probabilities.reduce((a, b) => a + b, 0) / probabilities.length,
   ];

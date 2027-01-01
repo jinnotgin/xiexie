@@ -125,7 +125,10 @@ export interface CnnPrediction {
   compLogit: number;
   pComplete: number;
   logits: Float32Array; // view into scratch buffer, valid until next predictRelaxedCnn call
+  embed: Float32Array;  // 448-dim penultimate representation (copied out of scratch)
 }
+
+const EMBED_DIM = 448;
 
 const align16 = (n: number) => (n + 15) & ~15;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
@@ -864,8 +867,7 @@ function runInvRes(model: RelaxedModel, h: number, w: number, pfx: string): void
   runPw(model, model.pw[`${pfx}_pw2`], sb + BUF_C_OFF, sb + BUF_A_OFF, n, 2, sb + BUF_A_OFF);
 }
 
-/** Runs rasterization + full RelaxedCNN forward pass for screen-space strokes (y down). */
-export function predictRelaxedCnn(model: RelaxedModel, strokes: Pt[][], target: string): CnnPrediction {
+function runBackboneToEmbed(model: RelaxedModel, strokes: Pt[][]): void {
   const sb = model.scratchBase;
   const bufA = sb + BUF_A_OFF;
   const bufB = sb + BUF_B_OFF;
@@ -922,19 +924,54 @@ export function predictRelaxedCnn(model: RelaxedModel, strokes: Pt[][], target: 
     }
   }
 
-  // head_fc (768 -> 448) -> BUF_C, cls (448 -> numClasses) -> BUF_A, comp (448 -> 1) -> BUF_B
+  // head_fc (768 -> 448) -> BUF_C
   runPw(model, model.pw.head_fc, bufB, bufC, 1, 1);
+}
+
+/** Runs the backbone only (skipping the 3,502-class head) and returns the 448-dim embedding for screen-space strokes (y down). */
+export function embedRelaxedCnn(model: RelaxedModel, strokes: Pt[][]): Float32Array {
+  runBackboneToEmbed(model, strokes);
+  syncViews(model);
+  const cOff = (model.scratchBase + BUF_C_OFF) >> 2;
+  return new Float32Array(model.f32.subarray(cOff, cOff + EMBED_DIM));
+}
+
+/** Computes L2 distance and cosine similarity between two 448-dim embeddings. */
+export function embedSimilarity(a: Float32Array, b: Float32Array): { l2: number; cos: number } {
+  let diffSq = 0, dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    const ai = a[i], bi = b[i], d = ai - bi;
+    diffSq += d * d;
+    dot += ai * bi;
+    na += ai * ai;
+    nb += bi * bi;
+  }
+  const denom = Math.sqrt(na * nb);
+  return { l2: Math.sqrt(diffSq), cos: denom > 1e-8 ? dot / denom : 0 };
+}
+
+/** Runs rasterization + full RelaxedCNN forward pass for screen-space strokes (y down). */
+export function predictRelaxedCnn(model: RelaxedModel, strokes: Pt[][], target: string): CnnPrediction {
+  const sb = model.scratchBase;
+  const bufA = sb + BUF_A_OFF;
+  const bufB = sb + BUF_B_OFF;
+  const bufC = sb + BUF_C_OFF;
+
+  runBackboneToEmbed(model, strokes);
+  // cls (448 -> numClasses) -> BUF_A, comp (448 -> 1) -> BUF_B
   runPw(model, model.pw.cls, bufC, bufA, 1, 0);
   runPw(model, model.pw.comp, bufC, bufB, 1, 0);
 
   syncViews(model);
   const aOff = bufA >> 2;
   const bOff = bufB >> 2;
-  return buildPrediction(model, model.f32.subarray(aOff, aOff + model.numClasses), model.f32[bOff], target);
+  const cOff = bufC >> 2;
+  const embed = new Float32Array(model.f32.subarray(cOff, cOff + EMBED_DIM));
+  return buildPrediction(model, model.f32.subarray(aOff, aOff + model.numClasses), model.f32[bOff], target, embed);
 }
 
 function buildPrediction(
-  model: RelaxedModel, logits: Float32Array, compLogit: number, target: string,
+  model: RelaxedModel, logits: Float32Array, compLogit: number, target: string, embed: Float32Array,
 ): CnnPrediction {
   let i0 = 0, i1 = 1, i2 = 2;
   let l0 = -Infinity, l1 = -Infinity, l2 = -Infinity;
@@ -978,6 +1015,7 @@ function buildPrediction(
     compLogit,
     pComplete,
     logits,
+    embed,
   };
 }
 
@@ -1065,9 +1103,12 @@ export function predictRelaxedCnnBatch2(
   syncViews(model);
   const aOff = bufA >> 2;
   const bOff = bufB >> 2;
+  const cOff = bufC >> 2;
   const nc = model.numClasses;
+  const embed0 = new Float32Array(model.f32.subarray(cOff, cOff + EMBED_DIM));
+  const embed1 = new Float32Array(model.f32.subarray(cOff + EMBED_DIM, cOff + EMBED_DIM * 2));
   return [
-    buildPrediction(model, model.f32.subarray(aOff, aOff + nc), model.f32[bOff], target0),
-    buildPrediction(model, model.f32.subarray(aOff + nc, aOff + nc * 2), model.f32[bOff + 1], target1),
+    buildPrediction(model, model.f32.subarray(aOff, aOff + nc), model.f32[bOff], target0, embed0),
+    buildPrediction(model, model.f32.subarray(aOff + nc, aOff + nc * 2), model.f32[bOff + 1], target1, embed1),
   ];
 }

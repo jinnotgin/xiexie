@@ -1,8 +1,11 @@
 import type { Pt } from "./relaxed.ts";
 import type { CnnPrediction } from "../../../lib/relaxedCnn.ts";
 
-// Compare the end of the trajectory and the ink covering the expected final
-// strokes. Resample by distance so device sampling rates don't become features.
+const COVER_RADIUS = 0.09;
+
+// Compare the trajectory, global stroke coverage, and pen-up tail against the
+// target reference medians. Resampled by distance so device sampling rates do
+// not become features.
 function describe(strokes: Pt[][], ySign: number) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const stroke of strokes) for (const [x, y] of stroke) {
@@ -31,7 +34,7 @@ function describe(strokes: Pt[][], ySign: number) {
     length += len;
     const end = path[path.length - 1];
     points.push(end);
-    return { end, len, first: path[0], samples: points.slice(start) };
+    return { start, endIdx: points.length, end, len, first: path[0], samples: points.slice(start) };
   });
   return { points, paths, length, width: (right - left) / scale };
 }
@@ -40,32 +43,92 @@ function distance([x, y]: Pt, [a, b]: Pt) {
   return Math.hypot(x - a, y - b);
 }
 
-function gaps(from: Pt[], to: Pt[]) {
+function gaps(from: Pt[], to: Pt[]): [number, number] {
   let sum = 0, max = 0;
   for (const [x, y] of from) {
     let min = Infinity;
-    for (const [a, b] of to) min = Math.min(min, (x - a) ** 2 + (y - b) ** 2);
+    for (const [a, b] of to) {
+      const d2 = (x - a) ** 2 + (y - b) ** 2;
+      if (d2 < min) min = d2;
+    }
     sum += Math.sqrt(min);
-    max = Math.max(max, min);
+    if (min > max) max = min;
   }
   return [sum / from.length, Math.sqrt(max)];
 }
 
-export function qualityFeatures(strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction) {
+function covGap(from: Pt[], to: Pt[]): [number, number, number] {
+  let sum = 0, max = 0, hit = 0;
+  const r2 = COVER_RADIUS * COVER_RADIUS;
+  for (const [x, y] of from) {
+    let min = Infinity;
+    for (const [a, b] of to) {
+      const d2 = (x - a) ** 2 + (y - b) ** 2;
+      if (d2 < min) min = d2;
+    }
+    sum += Math.sqrt(min);
+    if (min > max) max = min;
+    if (min <= r2) hit++;
+  }
+  return [sum / from.length, Math.sqrt(max), hit / from.length];
+}
+
+export function qualityFeatures(
+  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction, refEmbedDist: number, refEmbedCos: number,
+) {
   const ink = describe(strokes, 1), ref = describe(medians, -1);
   const last = ink.paths.at(-1)!;
+
+  // Single pass computing distance from every resampled reference point to ink.
+  const nRefPts = ref.points.length;
+  const refMinDist = new Float64Array(nRefPts);
+  let refSum = 0, refMax = 0, refHit = 0;
+  for (let i = 0; i < nRefPts; i++) {
+    const [x, y] = ref.points[i];
+    let min = Infinity;
+    for (const [a, b] of ink.points) {
+      const d2 = (x - a) ** 2 + (y - b) ** 2;
+      if (d2 < min) min = d2;
+    }
+    const d = Math.sqrt(min);
+    refMinDist[i] = d;
+    refSum += d;
+    if (d > refMax) refMax = d;
+    if (d <= COVER_RADIUS) refHit++;
+  }
+
+  // Order-invariant per-stroke reference coverage stats.
+  let minStrokeCov = 1, lowCovCount = 0;
+  const strokeStats = ref.paths.map(part => {
+    let sum = 0, max = 0, hit = 0;
+    const count = part.endIdx - part.start;
+    for (let k = part.start; k < part.endIdx; k++) {
+      const d = refMinDist[k];
+      sum += d;
+      if (d > max) max = d;
+      if (d <= COVER_RADIUS) hit++;
+    }
+    const cov = hit / count;
+    if (cov < minStrokeCov) minStrokeCov = cov;
+    if (cov < 0.35) lowCovCount++;
+    return { mean: sum / count, max, cov, endDist: refMinDist[part.endIdx - 1] };
+  });
+
   const features = [
-    cnn.targetLogit, cnn.lse - cnn.targetLogit, cnn.compLogit,
+    cnn.targetLogit, cnn.lse - cnn.targetLogit, cnn.compLogit, refEmbedDist, refEmbedCos,
     medians.length, strokes.length / medians.length, ink.length / Math.max(0.1, ref.length),
     ink.width, ref.width, last.len, ...last.first, ...last.end,
-    ...gaps(ref.points, ink.points), ...gaps(ink.points, ref.points),
+    refSum / nRefPts, refMax, refHit / nRefPts,
+    ...covGap(ink.points, ref.points),
+    minStrokeCov, lowCovCount / ref.paths.length,
   ];
   for (let i = 1; i <= 3; i++) {
-    const part = ref.paths.at(-i) ?? ref.paths[0];
+    const idx = ref.paths.length >= i ? ref.paths.length - i : 0;
+    const part = ref.paths[idx];
+    const st = strokeStats[idx];
     features.push(part.len, ...part.first, ...part.end,
       distance(last.first, part.first), distance(last.end, part.end),
-      ...gaps(part.samples, ink.points), ...gaps(part.samples, last.samples),
-      gaps([part.end], ink.points)[0]);
+      st.mean, st.max, st.cov, ...gaps(part.samples, last.samples), st.endDist);
   }
   // Sample backwards from pen-up to distinguish a missing final stroke
   // from a final stroke that was joined to its predecessor.

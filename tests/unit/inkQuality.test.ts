@@ -2,37 +2,43 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { readRelaxedModel } from "../fixtures/relaxedModel";
-import { predictRelaxedCnn } from "../../src/lib/relaxedCnn";
-import { classifyInk } from "../../src/features/practice/lib/classifyInk";
+import { embedRelaxedCnn, embedSimilarity, predictRelaxedCnn } from "../../src/lib/relaxedCnn";
+import { classifyUnfinished, inkQualityFeatureCount } from "../../src/features/practice/lib/classifyInk";
 import { qualityFeatures } from "../../src/features/practice/lib/inkQuality";
 import type { CharMedians, Pt } from "../../src/features/practice/lib/relaxed";
-import weights from "../../src/data/ink-quality.json";
 
 const data: Record<string, CharMedians> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
 const model = readRelaxedModel();
 const medians = data["好"].medians;
 const ink = medians.map(s => s.map(([x, y]): Pt => [x, -y]));
+const refEmb = embedRelaxedCnn(model, ink);
 
 describe("ink quality", () => {
   it("uses the exported feature layout and ignores translation and uniform scaling", () => {
     const cnn = predictRelaxedCnn(model, ink, "好");
-    const features = qualityFeatures(ink, medians, cnn);
-    expect(features.length).toBe(weights.mean.length);
-    expect(features.length).toBe(weights.layers[0].w[0].length);
+    const { l2, cos } = embedSimilarity(cnn.embed, refEmb);
+    const features = qualityFeatures(ink, medians, cnn, l2, cos);
+    expect(features.length).toBe(inkQualityFeatureCount());
     const moved = ink.map(s => s.map(([x, y]): Pt => [2 * x + 30, 2 * y - 50]));
-    expect(qualityFeatures(moved, medians, cnn)).toEqual(features);
+    expect(qualityFeatures(moved, medians, cnn, l2, cos)).toEqual(features);
   });
 
   it("scores the missing ending more strongly than the complete reference", () => {
-    const score = (strokes: Pt[][]) => classifyInk(strokes, medians, predictRelaxedCnn(model, strokes, "好"));
+    const score = (strokes: Pt[][]) => {
+      const cnn = predictRelaxedCnn(model, strokes, "好");
+      const { l2, cos } = embedSimilarity(cnn.embed, refEmb);
+      return classifyUnfinished(strokes, medians, cnn, l2, cos);
+    };
     const whole = score(ink), cut = score(ink.slice(0, -2));
-    expect(whole.complete + whole.unfinished + whole.distorted).toBeCloseTo(1);
-    expect(cut.unfinished).toBeGreaterThan(whole.unfinished);
+    expect(whole).toBeGreaterThanOrEqual(0);
+    expect(whole).toBeLessThanOrEqual(1);
+    expect(cut).toBeGreaterThan(whole);
   });
 
   it("keeps dot strokes finite", () => {
     const dot: Pt[][] = [[[1, 1]]];
-    const features = qualityFeatures(dot, dot, predictRelaxedCnn(model, dot, "一"));
+    const cnn = predictRelaxedCnn(model, dot, "一");
+    const features = qualityFeatures(dot, dot, cnn, 0, 1);
     expect(features.every(Number.isFinite)).toBe(true);
   });
 });
