@@ -6,6 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { clockTime, timeOf, isFar, allRight, rightOf, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, charsRight, rightLine, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, timeLeft, marksFor, marksScore, scoreOf } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
+import { attemptFor } from "../../src/features/daily/attempt";
 import medians from "../../server/medians.json";
 import words from "../../src/data/words.json";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
@@ -437,6 +438,26 @@ describe("a result read out word by word", () => {
     const at = (r: { words: number[]; bonus: number | null }) => Array.from({ length: 7 }, (_, n) => levelOf(upTo(r, n)));
     expect(at({ words: [92, 88, 100, 0, 81], bonus: null })).toEqual([1, 2, 3, 4, 4, 5, 5]);
     expect(at({ words: [92, 88, 100, 90, 81], bonus: 84 })).toEqual([1, 2, 3, 4, 5, 6, TOP]);
+  });
+});
+
+describe("looking back at a word", () => {
+  const ink = [[[[0, 0]]], [[[0, 0]]]] as Ink[];
+  const wrote2 = (score: number, more: Partial<Attempt> = {}) => ({ ink, wrong: [] as number[], skipped: false, score, ...more });
+  const attempts = [wrote2(91, { marks: [94, 88] }), wrote2(35, { wrong: [1], marks: [94, 0] }), { ...SKIP, score: 0 }, wrote2(79, { wrong: [1], marks: [100, 60] }), wrote2(80)];
+  const r: DailyResult = { day, match: 57, points: 285, words: [91, 35, 0, 79, 80], bonus: null, standing: null };
+  const at = (i: number) => attemptFor(r, attempts, i);
+  it("gives the writing with each character's marks, when they add up to the score shown", () => {
+    expect(at(0)).toMatchObject({ ink, marks: [94, 88] });
+    expect(at(3)).toMatchObject({ wrong: [1], marks: [100, 60] });
+    expect(at(1)).toEqual({ ink, wrong: [1], marks: undefined });
+    expect(at(4)).toMatchObject({ marks: undefined });
+    expect(at(2)).toBe("skipped");
+  });
+  it("doesn't show writing that isn't the round that counted", () => {
+    expect(attemptFor(r, [], 0)).toBe("elsewhere");
+    expect(attemptFor(r, attempts.slice(0, 3), 0)).toBe("elsewhere");
+    expect(attemptFor({ ...r, words: [91, 35, 0, 79, 81] }, attempts, 0)).toBe("elsewhere");
   });
 });
 
