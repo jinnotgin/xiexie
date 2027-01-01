@@ -99,7 +99,7 @@ Sign-in only appears when Firebase config is present; without it, no Firebase co
 
 ### On-device CNN + geometry hybrid
 
-Freehand mode (`relaxed` in code) runs 100% on-device using a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`) paired with stroke-geometry checks (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`). While the model loads—or if loading fails—the checker transparently falls back to the geometry-only matcher (`src/lib/relaxedModel.ts`).
+Freehand mode (`relaxed` in code) runs 100% on-device using a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`) paired with stroke-geometry checks (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`). While the model loads—or if loading fails—the checker transparently falls back to the geometry-only matcher (`src/lib/relaxedModel.ts`). With the model loaded, both run on Rust compiled to WebAssembly (`wasm/relaxed-kernels`); the browser downloads one of two builds, depending on which SIMD instructions it has.
 
 The CNN is a closed-set classifier covering only Xiě Xiě's 3,502 characters (`src/data/chardata.json.gz`). Adding new characters later requires retraining (`scripts/train-relaxed-cnn.py`) or routing them to the geometry fallback.
 

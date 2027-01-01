@@ -148,3 +148,7 @@ dist-firebase/
 # Cloudflare
 .wrangler/
 .dev.vars
+
+# Rust WASM build artifacts
+wasm/relaxed-kernels/target/
+wasm/relaxed-kernels/packed-weights.bin
