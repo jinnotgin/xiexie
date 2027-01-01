@@ -26,6 +26,7 @@
       strokes looks unwritten (so it waits for the last stroke).
    ========================================================= */
 
+import { classifyInk } from "./classifyInk.ts";
 import {
   predictRelaxedCnn, predictRelaxedCnnBatch2,
   type CnnPrediction, type RelaxedModel,
@@ -83,6 +84,38 @@ const HYBRID_NLL_CAP = 2.0;
 const HYBRID_GEOM_MAX = 0.170;
 const HYBRID_GEOM_TIE_PROB = 0.60; // when CNN top-1 confidence is below this, let geometry break top-3 ties symmetrically
 const HYBRID_GEOM_TIE_MAX = 0.115;
+
+// Run the quality model only on plausible matches. It can flag an early stop
+// or support a borderline shape, but cannot overrule a missing-stroke check.
+function hybridMatch(
+  strokes: Pt[][], medians: Pt[][], cnn: CnnPrediction,
+  geometry: number, rank: number, score: number, bestScore: number,
+) {
+  const scoreLimit = rank === 1 && cnn.pComplete >= 0.60 ? 0.195 : MAX_SCORE;
+  if (geometry > HYBRID_GEOM_MAX || score > scoreLimit
+    || !(rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST))) {
+    return { close: false, unfinished: false };
+  }
+
+  // The raw logit threshold is calibrated for the bundled recognition CNN.
+  const weakShape = geometry > 0.15 && cnn.targetLogit < 17;
+  const checkEnding = strokes.length < medians.length && cnn.pComplete < 0.80;
+  const checkShape = weakShape && rank === 1 && cnn.pComplete >= 0.90;
+  let close = !weakShape;
+  let unfinished = cnn.pComplete < 0.20 && medians.length >= 4 && geometry > 0.115;
+  if (checkShape || (checkEnding && close && !unfinished)) {
+    const quality = classifyInk(strokes, medians, cnn);
+    if (checkShape) close = quality.complete >= 0.85;
+    if (checkEnding && quality.unfinished >= 0.45) {
+      // An unusual stroke order can put a different stroke last. Require
+      // agreement after matching the strokes to their reference order.
+      const sorted = canonicalize(strokes, normalize(strokes, true).map(sampleStroke),
+        normalize(medians, false).map(sampleStroke));
+      unfinished = !sorted.changed || classifyInk(sorted.strokes, medians, cnn).unfinished >= 0.45;
+    }
+  }
+  return { close, unfinished };
+}
 
 /** A resampled path: position, unit heading, offset from the path around it, and the stroke it belongs to (-1 = pen in the air). */
 interface Path { x: Float32Array; y: Float32Array; ux: Float32Array; uy: Float32Array; ox: Float32Array; oy: Float32Array; s: Int16Array }
@@ -904,16 +937,14 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
       }
     }
 
-    const close = geomTarget <= HYBRID_GEOM_MAX && score <= MAX_SCORE
-      && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
     const meds = data[target].medians;
+    const { close, unfinished } = hybridMatch(strokes, meds, cnn, geomTarget, rank, score, bestScore);
     const targetCp = target.codePointAt(0) ?? 0;
     let incomplete: boolean;
     if (close) {
       const confidentComplete = cnn.pComplete >= 0.92 && cnn.targetProb >= 0.92;
-      incomplete = (!confidentComplete && wasmGeom.missesStroke(targetCp, false))
-        || (cnn.pComplete < 0.40 && wasmGeom.missesStroke(targetCp, true))
-        || (cnn.pComplete < 0.06 && meds.length >= 4 && geomTarget > 0.115);
+      incomplete = unfinished || (!confidentComplete && wasmGeom.missesStroke(targetCp, false))
+        || (cnn.pComplete < 0.40 && wasmGeom.missesStroke(targetCp, true));
     } else {
       incomplete = geomTarget <= MAX_SCORE && meds.length > 1 && fit.plain >= EXACT
         && wasmGeom.hasBetterPart(targetCp, Math.min(fit.plain * 0.75, bestFit.aligned * 0.70));
@@ -975,15 +1006,13 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
       }
     }
 
-    const close = geomTarget <= HYBRID_GEOM_MAX && score <= MAX_SCORE
-      && (rank === 1 || (rank <= NEAR_RANK && score <= bestScore * NEAR_BEST));
     const meds = data[target].medians;
+    const { close, unfinished } = hybridMatch(strokes, meds, cnn, geomTarget, rank, score, bestScore);
     let incomplete: boolean;
     if (close) {
       const confidentComplete = cnn.pComplete >= 0.92 && cnn.targetProb >= 0.92;
-      incomplete = (!confidentComplete && missesStroke(shape, target, fit, false))
-        || (cnn.pComplete < 0.40 && missesStroke(shape, target, fit, true))
-        || (cnn.pComplete < 0.06 && meds.length >= 4 && geomTarget > 0.115);
+      incomplete = unfinished || (!confidentComplete && missesStroke(shape, target, fit, false))
+        || (cnn.pComplete < 0.40 && missesStroke(shape, target, fit, true));
     } else {
       incomplete = geomTarget <= MAX_SCORE && meds.length > 1 && fit.plain >= EXACT
         && meds.some((_, k) => partFit(shape, without(meds, k)) < Math.min(fit.plain * 0.75, bestFit.aligned * 0.70));
