@@ -162,7 +162,8 @@ a{color:inherit;text-underline-offset:3px}
 .daily-side > .deck{--accent:var(--daily);--on-accent:#fff}
 .daily-side .view{--sky:var(--dusk);--sky-top:var(--dusk-top);--sky-low:var(--dusk-low)}
 .tabs{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;margin-top:12px;padding:4px;border-radius:99px;background:var(--raised);box-shadow:0 1px 5px var(--hair)}
-.tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border:none;border-radius:99px;background:none;font-weight:700}
+.tabs button{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border:none;border-radius:99px;background:none;font-weight:700}
+.tabs button::after{content:"";position:absolute;inset:-4px 0}   /* slim to look at, still 46px to tap */
 .tabs button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 15%,var(--raised))}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--daily)}
 #tab-practice .dot{background:var(--green)}
@@ -524,14 +525,14 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .moment > svg{width:92px;height:92px}
 #adding{animation:appear .3s}
 /* From adding up to the result, and on to home (glide in lib/dom.ts): Momo and the card move to their new places. */
-.gliding :is(#adding > svg,#report .aside svg,#momo-big){view-transition-name:momo}
-.gliding :is(#report .card,#daily-result){view-transition-name:result}
+.gliding :is(#adding > svg,#report .aside svg,#more .aside svg,#momo-big){view-transition-name:momo}
+.gliding :is(#report .card,#more .card,#daily-result){view-transition-name:result}
 .gliding::view-transition-group(momo),.gliding::view-transition-group(result){animation-duration:.6s;animation-timing-function:cubic-bezier(.45,0,.2,1)}
 .gliding::view-transition-group(momo){z-index:1}
 .gliding::view-transition-old(root),.gliding::view-transition-new(root){animation-duration:.45s}
 .gliding::view-transition-new(result):only-child{animation:card-up .6s .1s cubic-bezier(.2,.9,.3,1) both}
-.no-glide :is(#home,#report){animation:appear .45s}
-.no-glide :is(#report .card,#daily-result){animation:card-up .6s cubic-bezier(.2,.9,.3,1) both}
+.no-glide :is(#home,#report,#more){animation:appear .45s}
+.no-glide :is(#report .card,#more .card,#daily-result){animation:card-up .6s cubic-bezier(.2,.9,.3,1) both}
 /* The card has just been watched filling up: it doesn't do it again on home. */
 #daily-result.still *{animation:none}
 /* The result's own screen. */
@@ -572,9 +573,9 @@ b.past.roll-enter-from{transform:translateY(190%)}
 #more h1{margin:14px 0 2px;color:inherit;outline:none}
 #more h1 .han{display:grid;justify-content:center;font-size:3.1rem;line-height:1.1}
 #more h1 :is(s,b){grid-area:1/1;font-weight:400;text-decoration:none}
-#more h1 small{display:block;margin-top:2px;color:inherit;font:600 1.05rem/1.3 Figtree,sans-serif;opacity:.85;animation:appear .5s 1.3s backwards}
-#more s{opacity:0;animation:wipe .7s .5s ease-in-out backwards}
-#more h1 b{animation:chalk .6s 1.15s ease-out backwards}
+#more h1 small{display:block;margin-top:2px;color:inherit;font:600 1.05rem/1.3 Figtree,sans-serif;opacity:.85;animation:appear .5s 1.6s backwards}
+#more s{opacity:0;animation:wipe .7s .8s ease-in-out backwards}
+#more h1 b{animation:chalk .6s 1.45s ease-out backwards}
 @keyframes wipe{from{opacity:1;clip-path:inset(0)}90%{opacity:.5}to{opacity:0;clip-path:inset(0 0 0 100%)}}
 @keyframes chalk{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 #more .card > p{margin:0 0 14px}
@@ -613,7 +614,10 @@ b.past.roll-enter-from{transform:translateY(190%)}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}
 .moment:not(#bonus):has(.moment-actions)::before{content:"";margin-top:auto}
 /* Keeps Done on the shortest screens. */
-@media (max-height:620px){#report .btn.big{min-height:50px}#report .dock .quiet{min-height:46px}#report .dock .btn.big{min-height:46px}}
+#report .moment-actions{gap:14px}
+#report .dock .quiet{padding:0 22px;font:700 1.35rem/1 Gabarito,Figtree,sans-serif}
+@media (max-width:350px){#report .dock .quiet{font-size:1.15rem}}
+@media (max-height:620px){#report{gap:10px}#report .moment-actions{gap:10px}#report .btn.big{min-height:50px}#report .dock .quiet{min-height:46px}#report .dock .btn.big{min-height:46px}}
 #bonus > .note{margin-top:auto}
 .aside{display:flex;align-items:center;gap:14px;max-width:320px;font-weight:600;text-align:left}
 .aside svg{flex:none;width:60px;height:60px}
@@ -821,6 +825,7 @@ b.past.roll-enter-from{transform:translateY(190%)}
   #home #start{height:100%;margin:0;border-radius:22px}
   #open-library,.tricky{grid-column:1/-1}
   .tabs{position:absolute;top:0;left:50%;width:min(260px,38vw);margin:0;translate:-50% 0;padding:0}
+  .tabs button{min-height:44px}   /* level with the buttons beside it */
   #daily-board{grid-row:span 2}
   .wu-card svg{height:112px;aspect-ratio:auto}
   .aloft{display:none}

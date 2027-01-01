@@ -204,12 +204,15 @@ async function finish() {
   later(() => glide(async () => { phase.value = "result"; await nextTick(); }), Math.max(0, ADDING_MS - (performance.now() - shown)));
 }
 const home = () => router.replace({ name: "home" });
-/** From the result, its card shrinks into its place on home. */
-const leave = () => phase.value === "result" ? glide(home) : home();
-/** There is only one test a day, so more means practice. */
+/** From the result or what follows it, the card shrinks into its place on home. */
+const leave = () => phase.value === "result" || phase.value === "more" ? glide(home) : home();
+let goingOn = false;
+/** There is only one test a day, so more means practice. The result's card turns into the blackboard's. */
 function playMore() {
+  if (goingOn) return;
+  goingOn = true;
   track("daily_play_more", { right: daily.saved.result!.words.filter(isRight).length });
-  phase.value = "more";
+  void glide(async () => { phase.value = "more"; await nextTick(); });
 }
 /** The round comes back to the practice side of home, for this visit only: tomorrow starts with the daily again. */
 function practise() {
