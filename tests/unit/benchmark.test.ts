@@ -5,6 +5,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { gunzipSync } from "node:zlib";
 import { expect, it } from "vitest";
+import { brokenLimits } from "../../scripts/bench-shared.mjs";
 
 const chardata = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString()) as Record<string, { medians: [number, number][][] }>;
 
@@ -44,7 +45,9 @@ it("defaults plain bench to synthetic with a note when CASIA is absent, while --
     expect(plain.status).toBe(0);
     expect(plain.stderr).toContain("casia-test.jsonl");
     expect(plain.stderr).toContain("synthetic suite only");
-    const parsed = JSON.parse(plain.stdout) as { summary: { group: string }[] };
+    const parsed = JSON.parse(plain.stdout) as { summary: { group: string; daily: number }[]; failures: string[] };
+    expect(parsed.failures).toEqual([]);
+    expect(parsed.summary.find(r => r.group === "phone real")?.daily).toBeGreaterThan(0);
     expect(parsed.summary.map(r => r.group)).toContain("phone");
     expect(parsed.summary.map(r => r.group)).toContain("wrong");
 
@@ -110,6 +113,15 @@ it("runs default buckets by default, treats diagnostic buckets without error cou
   });
 });
 
+it("fails writing that passes too rarely and mistakes that pass too often, in Practice and Daily alike", () => {
+  const row = (group: string, expected: string, acceptedPct: number, dailyPct: number) => ({ group, expected, acceptedPct, dailyPct });
+  const limits = { good: [70, 80], bad: [5, 10] };
+  expect(brokenLimits(limits, [row("good", "pass", 70, 80), row("bad", "reject", 5, 10), row("unlisted", "pass", 0, 0)])).toEqual([]);
+  expect(brokenLimits(limits, [row("good", "pass", 69, 79), row("bad", "reject", 4, 11)])).toEqual([
+    "good, Practice: 69% is under 70%", "good, Daily: 79% is under 80%", "bad, Daily: 11% is over 10%",
+  ]);
+});
+
 it("exits cleanly when an explicit --buckets file is missing", () => {
   withTempDir(dir => {
     const missing = join(dir, "missing-buckets.json");
@@ -144,7 +156,7 @@ it("cuts real writing short with --unfinished, expecting every cut to be rejecte
     expect(res.status).toBe(0);
     const out = JSON.parse(res.stdout) as { summary: { group: string; expected: string; total: number }[] };
     expect(out.summary.map(r => [r.group, r.expected, r.total])).toEqual([
-      ["neat -1 stroke", "reject", 1], ["neat -2 strokes", "reject", 1], ["casual -1 stroke", "reject", 1],
+      ["neat -1 stroke", "reject", 1], ["neat -2 strokes", "reject", 1], ["neat -1 earlier", "reject", 2], ["casual -1 stroke", "reject", 1],
     ]);
 
     const mixed = spawnSync(process.execPath, [...args, "--synthetic"], { encoding: "utf8" });

@@ -10,11 +10,11 @@ Benchmarks for freehand mode (`relaxed` in code). Requires **Node 22.18+ or 24**
 |---|---|
 | `npm run bench` | Default project bar: synthetic + phone suite, plus CASIA `neat`, `casual`, and `messy` guardrail if installed locally (falls back to synthetic with a note on `stderr`). |
 | `npm run bench:all` | Synthetic + phone suite and all 4 CASIA buckets, including `cursive` (requires local CASIA). |
-| `npm run bench:synthetic` | Built-in synthetic + phone suite only (151 checks by default). |
-| `npm run bench:casia` | Local CASIA default buckets (`neat`, `casual`, and `messy` diagnostic guardrail; 629 checks). |
+| `npm run bench:synthetic` | Built-in synthetic + phone suite only (279 checks by default). |
+| `npm run bench:casia` | Local CASIA default buckets (`neat`, `casual`, and `messy` diagnostic guardrail), each also held against its closest look-alike. |
 | `npm run bench:casia:all` | All 1,020 local CASIA samples across `neat`, `casual`, `cursive`, and `messy`. |
-| `npm run bench:unfinished` | Local CASIA `neat` and `casual` with the last 1 or 2 pen strokes removed (953 checks) to measure premature acceptance. |
-| `npm run bench:overfit` | Disjoint synthetic stress suite plus sealed CASIA generalization-gap audit (`~/.cache/xiexie/casia-holdout.jsonl`). |
+| `npm run bench:unfinished` | Local CASIA `neat` and `casual` with the last 1 or 2 pen strokes removed, to measure premature acceptance, or one earlier stroke of at least average length. Includes the phone samples. |
+| `npm run bench:overfit` | Disjoint synthetic stress suite plus a second CASIA sample, for accuracy floors and the generalization gap (`~/.cache/xiexie/casia-holdout.jsonl`). |
 
 Pass `--heuristic` to `bench-relaxed.mjs` or `bench-overfit.mjs` to skip loading the CNN and measure the geometry-only fallback directly. Pass `--engine rsimd`, `simd128` or `js` to measure one of the ways a browser may run the CNN; the default is the fastest one Node supports. After changing `wasm/relaxed-kernels`, run `node scripts/build-rust-wasm.mjs` and benchmark both WASM builds.
 
@@ -31,6 +31,9 @@ node --experimental-strip-types scripts/bench-relaxed.mjs --input /path/to/revie
 
 - **What is timed:** warms reference paths first, then times local `checker.check` calls only (excludes Google, tap handling, UI delays and startup). Compare runs using the same dataset, `--count`, and Node version.
 - **Output & scoring:** `--json` emits one verdict per case in input order without ink payloads. Errors are disagreements with expected outcomes (higher acceptance is better for `pass` rows and worse for `reject` rows). CASIA labels record the *intended* character rather than legibility. The target list ranks raw error counts.
+- **Practice and Daily:** `acceptedPct` is Practice's bar (`checker.check`). `dailyPct` is Daily's more lenient marking (`markWith` in `mark.ts`), which Vite loads because it imports browser-only code.
+- **Limits:** both benchmarks exit with an error when a group passes too little or too much. The limits (`LIMITS` in `bench-relaxed.mjs`, and the guardrails in `bench-overfit.mjs`) sit a little past the worst engine's results. They catch changes that hurt every sample alike, as 806a708 did: it took the holdout from 85% to 77% and the old checks still passed. Move a limit only on purpose. `--input`, `--buckets` and `--heuristic` runs aren't held to those in `bench-relaxed.mjs`.
+- **Look-alikes:** each real sample is also checked as the character it most resembles besides its own, and should be turned away.
 
 ---
 
@@ -60,6 +63,16 @@ Baseline on `feat/relaxed-tap-navigation` (`735551e`) vs current `feat/relaxed-m
 | `unfinished` | reject | ≤ 5–10% | 3/31 (9.68%) | 0/31 (0%) | 0/31 (0%) | — | 29 |
 | `wrong` | reject | 0% (hard cap) | 0/22 (0%) | 0/22 (0%) | 0/22 (0%) | 22 | 0 |
 
+The phone samples are one person's finger writing: pen data (`phone real`, from `tests/fixtures/phone-samples.json`, not all of it readable) and traces of screenshots (`phone traced`, from `phone-traces.json`, where stroke order is a guess).
+
+| Group | Expected | Practice | Daily |
+|---|---|---:|---:|
+| `phone real` | pass | 31/42 (73.81%) | 34/42 (80.95%) |
+| `phone traced` | pass | 19/20 (95%) | 20/20 (100%), 19/20 on the other engines |
+| `phone traced, wrong` | reject | 0/4 (0%) | 0/4 (0%) |
+| `phone real as look-alike` | reject | 3/42 (7.14%) | 3/42 (7.14%) |
+| `phone traced as look-alike` | reject | 1/20 (5%) | 1/20 (5%) |
+
 Synthetic transformations live in `scripts/bench-relaxed.mjs` (pass `--count 3502` to test every character). They measure sensitivity to controlled distortions and cannot estimate real learner accuracy on their own.
 
 ### Real handwriting: CASIA-OLHWDB 1.1 (`npm run bench:casia`)
@@ -68,22 +81,31 @@ Evaluates `~/.cache/xiexie/casia-test.jsonl` (excluded from Git; see [Setting up
 
 | Bucket | Default? | Role / target | Baseline (`a676534`) | Heuristic fallback (`fdd1128`) | CNN hybrid (current) | Top-1 (current) | Incomplete (current) |
 |---|---|---|---:|---:|---:|---:|---:|
-| `neat` | yes | Clean, print-like strokes (≥ 95%) | 53/64 (82.81%) | 63/64 (98.44%) | 64/64 (100%) | 64 (100%) | 0 |
-| `casual` | yes | Natural everyday writing (≥ 85–90%) | 327/482 (67.84%) | 435/482 (90.25%) | 450/482 (93.36%) | 475 (98.5%) | 10 |
-| `cursive` | no (`--all`) | Heavy 行书 joins, still readable (stretch ≥ 70–75%) | 224/391 (57.29%) | 291/391 (74.42%) | 308/391 (78.77%) | 378 (96.7%) | 13 |
-| `messy` *(diagnostic)* | yes | Barely legible, ambiguous, or wrong (ceiling ≤ ~40%) | 32/83 (38.55%) | 31/83 (37.35%) | 31/83 (37.35%) | 66 (79.5%) | 5 |
+| `neat` | yes | Clean, print-like strokes (≥ 95%) | 53/64 (82.81%) | 63/64 (98.44%) | 63/64 (98.44%) | 64 (100%) | 1 |
+| `casual` | yes | Natural everyday writing (≥ 85–90%) | 327/482 (67.84%) | 435/482 (90.25%) | 445/482 (92.32%) | 476 (98.8%) | 14 |
+| `cursive` | no (`--all`) | Heavy 行书 joins, still readable (stretch ≥ 70–75%) | 224/391 (57.29%) | 291/391 (74.42%) | 303/391 (77.49%) | 379 (96.9%) | 18 |
+| `messy` *(diagnostic)* | yes | Barely legible, ambiguous, or wrong (ceiling ≤ ~40%) | 32/83 (38.55%) | 31/83 (37.35%) | 33/83 (39.76%) | 66 (79.5%) | 4 |
 
 **Aggregate summary:**
 
 | Slice | Baseline (`a676534`) | Heuristic fallback (`fdd1128`) | CNN hybrid (current) |
 |---|---:|---:|---:|
-| Default pass (`neat + casual`, n=546) | 380/546 (69.60%) | 498/546 (91.21%) | **514/546 (94.14%)** |
-| All pass buckets (`neat + casual + cursive`, n=937) | 604/937 (64.46%) | 789/937 (84.20%) | **822/937 (87.73%)** |
-| All 4 buckets (n=1,020) — accepted | 636/1,020 (62.35%) | 820/1,020 (80.39%) | **853/1,020 (83.63%)** |
-| All 4 buckets (n=1,020) — ranked top-1 | 596/1,020 (58.43%) | 836/1,020 (81.96%) | **983/1,020 (96.37%)** |
-| All 4 buckets (n=1,020) — flagged incomplete | 31 | 22 | 28 |
+| Default pass (`neat + casual`, n=546) | 380/546 (69.60%) | 498/546 (91.21%) | **508/546 (93.04%)** |
+| All pass buckets (`neat + casual + cursive`, n=937) | 604/937 (64.46%) | 789/937 (84.20%) | **811/937 (86.55%)** |
+| All 4 buckets (n=1,020) — accepted | 636/1,020 (62.35%) | 820/1,020 (80.39%) | **844/1,020 (82.75%)** |
+| All 4 buckets (n=1,020) — ranked top-1 | 596/1,020 (58.43%) | 836/1,020 (81.96%) | **985/1,020 (96.57%)** |
+| All 4 buckets (n=1,020) — flagged incomplete | 31 | 22 | 37 |
 
-**CNN hybrid latency:** mean **8.8 ms**, p95 **11.5 ms** on `npm run bench:casia:all` (mean **8.8 ms**, p95 **11.6 ms** on `npm run bench`).
+**In Daily, and as the closest look-alike:**
+
+| Bucket | Daily | As look-alike, Practice | As look-alike, Daily |
+|---|---:|---:|---:|
+| `neat` | 64/64 (100%) | 0/64 (0%) | 0/64 (0%) |
+| `casual` | 459/482 (95.23%) | 4/482 (0.83%) | 7/482 (1.45%) |
+| `cursive` | 335/391 (85.68%) | 3/391 (0.77%) | 5/391 (1.28%) |
+| `messy` *(diagnostic)* | 39/83 (46.99%) | — | — |
+
+**Latency** (one run, Node on a laptop, `npm run bench:all`): mean 1.5 ms and p95 2.9 ms on Relaxed SIMD, 3.4 and 5.9 ms on standard SIMD, 36.8 and 59.6 ms in plain JavaScript.
 
 ### Premature acceptance (`npm run bench:unfinished`)
 
@@ -91,27 +113,37 @@ Replays passing-bucket CASIA samples with the last 1 stroke (3+ strokes) or last
 
 | Group | Baseline (`a0dd766`) | Heuristic fallback (`fdd1128`) | CNN hybrid (current) |
 |---|---:|---:|---:|
-| `neat` -1 stroke | 6/61 (9.84%) | 4/61 (6.56%) | **1/61 (1.64%)** |
+| `neat` -1 stroke | 6/61 (9.84%) | 4/61 (6.56%) | **0/61 (0%)** |
 | `neat` -2 strokes | 3/49 (6.12%) | 0/49 (0%) | **0/49 (0%)** |
-| `casual` -1 stroke | 52/471 (11.04%) | 37/471 (7.86%) | **26/471 (5.52%)** |
+| `casual` -1 stroke | 52/471 (11.04%) | 37/471 (7.86%) | **17/471 (3.61%)** |
 | `casual` -2 strokes | 15/372 (4.03%) | 3/372 (0.81%) | **0/372 (0%)** |
-| **All** | **76/953 (7.97%)** | **44/953 (4.62%)** | **27/953 (2.83%)** |
+| **All** | **76/953 (7.97%)** | **44/953 (4.62%)** | **17/953 (1.78%)** |
 
-### Anti-overfitting & sealed holdout (`npm run bench:overfit`)
+A gap earlier in the character is the checker's weak spot. Each case leaves out one stroke of at least average length, as a character missing a shorter one often still reads:
 
-Tests a disjoint synthetic stress suite (`scripts/bench-overfit.mjs`) alongside the sealed CASIA holdout (`~/.cache/xiexie/casia-holdout.jsonl`, 1,500 samples from `offset=51`, zero overlap with `casia-test.jsonl`).
+| Group, `-1 earlier` | Practice | Daily |
+|---|---:|---:|
+| `phone real` | 9/102 (8.82%) | 13/102 (12.75%) |
+| `phone traced` | 2/53 (3.77%) | 4/53 (7.55%) |
+| `neat` | 17/143 (11.89%) | 24/143 (16.78%) |
+| `casual` | 125/1,021 (12.24%) | 146/1,021 (14.3%) |
+| `cursive` | 15/361 (4.16%) | 20/361 (5.54%) |
+
+### Anti-overfitting & holdout (`npm run bench:overfit`)
+
+Tests a disjoint synthetic stress suite (`scripts/bench-overfit.mjs`) alongside the CASIA holdout (`~/.cache/xiexie/casia-holdout.jsonl`, 1,500 samples from `offset=51`, no sample shared with `casia-test.jsonl`). Both come from the same 60 writers, and past decisions have looked at the holdout, so it is not independent evidence about new writers.
 
 | Suite / split | Heuristic fallback (`103ac87`) | CNN hybrid (current) | Guardrail |
 |---|---:|---:|---|
 | `disjoint-usual` | 64/64 (100%) | 63/64 (98.44%) | ≥ 90% |
 | `disjoint-mixed` | 64/64 (100%) | 63/64 (98.44%) | ≥ 85% |
-| `disjoint-joined` | 64/64 (100%) | 64/64 (100%) | ≥ 90% |
-| `disjoint-unfinished` | 1/64 (1.56%) | 1/64 (1.56%) | ≤ 10% |
+| `disjoint-joined` | 64/64 (100%) | 63/64 (98.44%) | ≥ 90% |
+| `disjoint-unfinished` | 1/64 (1.56%) | 0/64 (0%) | ≤ 10% |
 | `disjoint-wrong` | 0/22 (0%) | 0/22 (0%, top-1 21/22) | 0% (hard cap) |
-| CASIA `seen` (n=1,020) | 820/1,020 (80.39%), top-1 81.96%, unf 4.69% | 853/1,020 (83.63%), top-1 96.37%, unf 3.08% | — |
-| CASIA `holdout` (n=1,500) | 1,220/1,500 (81.33%), top-1 82.40%, unf 5.84% (`-1`: 8.81%, `-2`: 1.63%) | 1,276/1,500 (85.07%), top-1 95.67%, unf 4.76% (`-1`: 7.27%, `-2`: 1.19%) | unf ≤ 5.5%, `-2` ≤ 2.0% |
-| Gap (`seen - holdout`) | acc `-0.94pp`, top-1 `-0.44pp`, unf `+1.15pp` | acc `-1.44pp`, top-1 `+0.70pp`, unf `+1.68pp` | acc ≤ 2.5pp, top-1 ≤ 2.5pp |
-| **Verdict** | **FAIL** (`holdout unfPct 5.84% > 5.5%`) | **PASS** (mean 8.53 ms, p95 10.98 ms on holdout) | — |
+| CASIA `seen` (n=1,020) | 820/1,020 (80.39%), top-1 81.96%, unf 4.69% | 844/1,020 (82.75%), top-1 96.57%, unf 2.08%; Daily 87.94%, look-alike 1.18% (Daily 1.67%) | acc ≥ 80%, Daily ≥ 84%, look-alike ≤ 2% (Daily 2.5%) |
+| CASIA `holdout` (n=1,500) | 1,220/1,500 (81.33%), top-1 82.40%, unf 5.84% (`-1`: 8.81%, `-2`: 1.63%) | 1,264/1,500 (84.27%), top-1 95.80%, unf 2.87% (`-1`: 4.44%, `-2`: 0.65%); Daily 88.60%, look-alike 1.13% (Daily 1.67%) | acc ≥ 82%, Daily ≥ 85%, look-alike ≤ 2% (Daily 2.5%), unf ≤ 5.5%, `-2` ≤ 2.0% |
+| Gap (`seen - holdout`) | acc `-0.94pp`, top-1 `-0.44pp`, unf `+1.15pp` | acc `-1.52pp`, top-1 `+0.77pp`, unf `+0.79pp` | acc ≤ 2.5pp, top-1 ≤ 2.5pp |
+| **Verdict** | **FAIL** (`holdout unfPct 5.84% > 5.5%`) | **PASS** | — |
 
 ---
 
@@ -143,7 +175,7 @@ python3 scripts/import-casia.py
 npm run bench:casia
 ```
 
-`scripts/import-casia.py` reads [POT records](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) directly from the ZIP (`--per-writer`, `--offset`, and `--output` control sampling). To build the sealed holdout for `npm run bench:overfit`:
+`scripts/import-casia.py` reads [POT records](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) directly from the ZIP (`--per-writer`, `--offset`, and `--output` control sampling). To build the holdout for `npm run bench:overfit`:
 
 ```sh
 python3 scripts/import-casia.py --offset 51 --per-writer 25 --output ~/.cache/xiexie/casia-holdout.jsonl
@@ -191,8 +223,8 @@ Practice's own bar (`checker.check`), Relaxed SIMD:
 | CASIA `cursive` | 309/391 (79.03%) | 258/391 (65.98%) | 303/391 (77.49%) |
 | CASIA `messy` *(diagnostic)* | 33/83 (39.76%) | 20/83 (24.10%) | 33/83 (39.76%) |
 | `bench:unfinished` | 27/953 (2.83%) | 15/953 (1.57%) | 17/953 (1.78%) |
-| Sealed CASIA holdout accepted | 84.87% | 77.07% | 84.27% |
-| Sealed CASIA holdout unfinished (`-2` strokes) | 4.71% (1.19%) | 2.51% (0.54%) | 2.87% (0.65%) |
+| CASIA holdout accepted | 84.87% | 77.07% | 84.27% |
+| CASIA holdout unfinished (`-2` strokes) | 4.71% (1.19%) | 2.51% (0.54%) | 2.87% (0.65%) |
 | Phone samples, Practice / Daily | 34 / 34 of 42 | 26 / 27 of 42 | 31 / 34 of 42 |
 
 Daily (`markWith` in `mark.ts`) also forgives near misses up to 0.18, and gives joined-up ink the same limit: it marks 4,307 of 4,920 CASIA samples right (87.5%), passes 7.3% of those cut one stroke short, and 1.8% as their closest look-alike.
@@ -201,7 +233,7 @@ The phone samples (`tests/fixtures/phone-samples.json`) are one person's. `tests
 
 ### Five-fold visual legibility experiment
 
-Run `python scripts/cv-legibility.py --engine rsimd` or substitute `simd128`. Requires NumPy, Node and the exact local rated sample from Option A. The script fits temporary models in memory and leaves the app and sealed holdout alone. The private dataset notes describe visual bucketing blind to matcher verdicts. They do not identify the raters.
+Run `python scripts/cv-legibility.py --engine rsimd` or substitute `simd128`. Requires NumPy, Node and the exact local rated sample from Option A. The script fits temporary models in memory and leaves the app and holdout alone. The private dataset notes describe visual bucketing blind to matcher verdicts. They do not identify the raters.
 
 This is an exploratory use of the benchmark labels. Earlier matcher tuning used these buckets, so the results estimate the incremental effect of the new classifier on this development set. For independent confirmation, use newly rated writers. The holdout generated above samples different records from the same writer pool and has no visual buckets.
 

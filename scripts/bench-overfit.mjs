@@ -6,6 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { parseArgs } from "node:util";
 import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
 import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
+import { loadMarkWith, lookalikeOf } from "./bench-shared.mjs";
 
 const { values } = parseArgs({ options: {
   "synthetic-only": { type: "boolean" },
@@ -88,6 +89,7 @@ function pct(num, den) {
 
 const model = values.heuristic ? null : readRelaxedModel(values.engine);
 const checker = makeChecker(data, model);
+const markWith = await loadMarkWith();
 checker.warm(Infinity);
 
 // Part 1: Disjoint synthetic stress suite.
@@ -112,7 +114,7 @@ for (const { target, source, group, accept, ink } of disjointSynthetic()) {
 const synthetic = [...synGroups.values()].map(r => ({ ...r, acceptedPct: pct(r.accepted, r.total) }));
 const byGroup = new Map(synthetic.map(r => [r.group, r]));
 
-// Part 2: Sealed CASIA generalization audit.
+// Part 2: CASIA generalization audit. The holdout has other samples, but from the same 60 writers.
 let casia = null;
 const failures = [];
 if (!values["synthetic-only"]) {
@@ -125,7 +127,7 @@ if (!values["synthetic-only"]) {
     }
     console.error("Note: skipping CASIA generalization audit because a local dataset is missing.");
     if (missingHoldout) {
-      console.error("Generate the sealed holdout with: python3 scripts/import-casia.py --offset 51 --per-writer 25 --output ~/.cache/xiexie/casia-holdout.jsonl");
+      console.error("Generate the holdout with: python3 scripts/import-casia.py --offset 51 --per-writer 25 --output ~/.cache/xiexie/casia-holdout.jsonl");
     }
   } else {
     const seenRows = readJsonl(seenPath);
@@ -141,7 +143,7 @@ if (!values["synthetic-only"]) {
     }
 
     const evalSplit = rows => {
-      let accepted = 0, top1 = 0, incomplete = 0;
+      let accepted = 0, daily = 0, top1 = 0, incomplete = 0, alike = 0, alikeDaily = 0, alikeTotal = 0;
       let unf1Accepted = 0, unf1Total = 0, unf2Accepted = 0, unf2Total = 0;
       const times = [];
       for (const r of rows) {
@@ -149,6 +151,13 @@ if (!values["synthetic-only"]) {
         const v = checker.check(r.ink, r.target);
         times.push(performance.now() - t0);
         if (v.ok) accepted++;
+        if (markWith(checker, r.ink, r.target)) daily++;
+        const other = lookalikeOf(checker, r.ink, r.target);
+        if (Object.hasOwn(data, other)) {
+          alikeTotal++;
+          if (checker.check(r.ink, other).ok) alike++;
+          if (markWith(checker, r.ink, other)) alikeDaily++;
+        }
         if (v.best === r.target) top1++;
         if (v.incomplete) incomplete++;
         if (r.ink.length >= 3) {
@@ -169,6 +178,9 @@ if (!values["synthetic-only"]) {
         total: rows.length,
         accepted,
         acceptedPct: pct(accepted, rows.length),
+        dailyPct: pct(daily, rows.length),
+        alikePct: pct(alike, alikeTotal),
+        alikeDailyPct: pct(alikeDaily, alikeTotal),
         top1,
         top1Pct: pct(top1, rows.length),
         incomplete,
@@ -213,6 +225,14 @@ if (byGroup.get("disjoint-joined").acceptedPct < 90) {
   failures.push(`disjoint-joined ${byGroup.get("disjoint-joined").acceptedPct}% < 90%`);
 }
 if (casia) {
+  // The gaps compare the splits with each other, so a change that hurts both alike only shows here.
+  for (const [split, practice, daily] of [["seen", 80, 84], ["holdout", 82, 85]]) {
+    const r = casia[split];
+    if (r.acceptedPct < practice) failures.push(`CASIA ${split} accepted ${r.acceptedPct}% < ${practice}%`);
+    if (r.dailyPct < daily) failures.push(`CASIA ${split} accepted in Daily ${r.dailyPct}% < ${daily}%`);
+    if (r.alikePct > 2) failures.push(`CASIA ${split} accepted as look-alike ${r.alikePct}% > 2%`);
+    if (r.alikeDailyPct > 2.5) failures.push(`CASIA ${split} accepted as look-alike in Daily ${r.alikeDailyPct}% > 2.5%`);
+  }
   if (casia.accGap > 2.5) failures.push(`CASIA accGap ${casia.accGap}% > 2.5%`);
   if (casia.top1Gap > 2.5) failures.push(`CASIA top1Gap ${casia.top1Gap}% > 2.5%`);
   if (casia.holdout.unfPct > 5.5) failures.push(`CASIA holdout unfPct ${casia.holdout.unfPct}% > 5.5%`);
@@ -227,8 +247,8 @@ if (values.json) {
   if (casia) {
     const { seen, holdout } = casia;
     console.table([
-      { split: "seen", total: seen.total, accepted: `${seen.accepted}/${seen.total}`, acceptedPct: seen.acceptedPct, top1Pct: seen.top1Pct, incomplete: seen.incomplete, unfPct: seen.unfPct, unf1Pct: seen.unf1Pct, unf2Pct: seen.unf2Pct, meanMs: seen.meanMs, p95Ms: seen.p95Ms },
-      { split: "holdout", total: holdout.total, accepted: `${holdout.accepted}/${holdout.total}`, acceptedPct: holdout.acceptedPct, top1Pct: holdout.top1Pct, incomplete: holdout.incomplete, unfPct: holdout.unfPct, unf1Pct: holdout.unf1Pct, unf2Pct: holdout.unf2Pct, meanMs: holdout.meanMs, p95Ms: holdout.p95Ms },
+      { split: "seen", total: seen.total, accepted: `${seen.accepted}/${seen.total}`, acceptedPct: seen.acceptedPct, dailyPct: seen.dailyPct, alikePct: seen.alikePct, alikeDailyPct: seen.alikeDailyPct, top1Pct: seen.top1Pct, incomplete: seen.incomplete, unfPct: seen.unfPct, unf1Pct: seen.unf1Pct, unf2Pct: seen.unf2Pct, meanMs: seen.meanMs, p95Ms: seen.p95Ms },
+      { split: "holdout", total: holdout.total, accepted: `${holdout.accepted}/${holdout.total}`, acceptedPct: holdout.acceptedPct, dailyPct: holdout.dailyPct, alikePct: holdout.alikePct, alikeDailyPct: holdout.alikeDailyPct, top1Pct: holdout.top1Pct, incomplete: holdout.incomplete, unfPct: holdout.unfPct, unf1Pct: holdout.unf1Pct, unf2Pct: holdout.unf2Pct, meanMs: holdout.meanMs, p95Ms: holdout.p95Ms },
     ]);
     console.log(`Generalization gap (seen - holdout): acc=${casia.accGap.toFixed(2)}pp | top1=${casia.top1Gap.toFixed(2)}pp | unf(holdout - seen)=${casia.unfGap.toFixed(2)}pp | overlap=${casia.overlap}`);
   }

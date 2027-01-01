@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
 import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
 import { CURSIVE_ZI, XI, TA, dense } from "../tests/fixtures/relaxed.ts";
+import { brokenLimits, loadMarkWith, lookalikeOf, phoneSamples, withoutEarlier } from "./bench-shared.mjs";
 
 const { values } = parseArgs({ options: {
   all: { type: "boolean" },
@@ -107,6 +108,23 @@ const data = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).to
 const chars = Object.keys(data);
 const model = values.heuristic ? null : readRelaxedModel(values.engine);
 const checker = makeChecker(data, model);
+const markWith = await loadMarkWith();
+
+// What fails a run, as [Practice, Daily] acceptance in percent: at least this for writing that should pass, at most this
+// for the rest. They sit a little past the worst engine's results, to catch a change that quietly makes the checker
+// stricter or looser. Move one only on purpose, with the reason in the commit.
+const LIMITS = {
+  phone: [100, 100], usual: [95, 95], mixed: [90, 90], joined: [95, 95], unfinished: [5, 5], wrong: [0, 0],
+  "phone real": [69, 78], "phone traced": [90, 90], "phone traced, wrong": [0, 0],
+  neat: [95, 97], casual: [90, 93], cursive: [75, 83], messy: [45, 52],
+  "phone real as look-alike": [10, 10], "phone traced as look-alike": [10, 10],
+  "neat as look-alike": [2, 2], "casual as look-alike": [1.5, 2.5], "cursive as look-alike": [1.5, 2.5],
+  "phone real -1 stroke": [14, 22], "phone real -2 strokes": [9, 9], "phone real -1 earlier": [12, 16],
+  "phone traced -1 stroke": [5, 15], "phone traced -2 strokes": [0, 6], "phone traced -1 earlier": [8, 12],
+  "neat -1 stroke": [3.5, 5], "neat -2 strokes": [2.5, 2.5], "neat -1 earlier": [14, 19],
+  "casual -1 stroke": [4.5, 7], "casual -2 strokes": [1, 1.5], "casual -1 earlier": [14, 16.5],
+  "cursive -1 stroke": [4, 7], "cursive -2 strokes": [2, 2], "cursive -1 earlier": [6, 7.5],
+};
 
 // Per-character seed keeps the same distortions across sample sizes.
 function simulate(target) {
@@ -162,14 +180,18 @@ function* suite() {
     return;
   }
   if (runSynthetic) yield* builtIn();
-  if (runCasia) yield* external(casiaPath);
+  if (runSynthetic || values.unfinished) {
+    for (const { written, ...row } of phoneSamples()) yield { ...row, accept: written, real: true };
+  }
+  if (runCasia) for (const row of external(casiaPath)) yield { ...row, real: true };
 }
 
-// Real writing with its last pen strokes still to come: a pass here is a character accepted too early.
-// Very short ink is skipped, as what's left of it says little.
+// Real writing with its last pen strokes still to come, where a pass is a character accepted too early, or with an
+// earlier one left out. Very short ink is skipped, as what's left of it says little.
 function* cutShort(ink) {
   if (ink.length >= 3) yield { suffix: " -1 stroke", ink: ink.slice(0, -1) };
   if (ink.length >= 5) yield { suffix: " -2 strokes", ink: ink.slice(0, -2) };
+  for (const part of withoutEarlier(ink)) yield { suffix: " -1 earlier", ink: part };
 }
 
 checker.warm(Infinity);
@@ -179,15 +201,17 @@ function run({ target, source, sample, group, bucket, accept, ink, diagnostic, h
   const start = performance.now();
   const { ok, best, score, incomplete } = checker.check(ink, target);
   const ms = performance.now() - start;
-  results.push({ target, source, sample, group, expected, accept, ok, best, score, incomplete, ms });
+  const daily = markWith(checker, ink, target);
+  results.push({ target, source, sample, group, expected, accept, ok, daily, best, score, incomplete, ms });
   const key = JSON.stringify([group, expected, hasBucket]);
-  if (!groups.has(key)) groups.set(key, { group, expected, total: 0, accepted: 0, errors: 0, incomplete: 0, bucketed: hasBucket, bucket });
+  if (!groups.has(key)) groups.set(key, { group, expected, total: 0, accepted: 0, daily: 0, errors: 0, incomplete: 0, bucketed: hasBucket, bucket });
   const row = groups.get(key);
   if (accept || source) {
     row.top1 = (row.top1 ?? 0) + Number(best === (accept ? target : source));
   }
   row.total++;
   if (ok) row.accepted++;
+  if (daily) row.daily++;
   if (incomplete) row.incomplete++;
   if (!diagnostic && ok !== accept) {
     row.errors++;
@@ -195,7 +219,7 @@ function run({ target, source, sample, group, bucket, accept, ink, diagnostic, h
   }
 }
 
-for (const { target, source, sample, group: rawGroup, accept, ink } of suite()) {
+for (const { target, source, sample, group: rawGroup, accept, ink, real } of suite()) {
   const hasBucket = Boolean(bucketMap && typeof sample === "string" && Object.hasOwn(bucketMap.samples, sample));
   const group = hasBucket ? bucketMap.samples[sample] : rawGroup;
   seenGroups.add(group);
@@ -206,8 +230,12 @@ for (const { target, source, sample, group: rawGroup, accept, ink } of suite()) 
     continue;
   }
   const diagnostic = Boolean(bucketMap?.diagnostic.has(group));
-  if (!values.unfinished) run({ target, source, sample, group, bucket: group, accept, ink, diagnostic, hasBucket });
-  else if (accept && !diagnostic) {
+  if (!values.unfinished) {
+    run({ target, source, sample, group, bucket: group, accept, ink, diagnostic, hasBucket });
+    // Real writing held against the character it most resembles, as if that had been asked for.
+    const other = real && accept && !diagnostic ? lookalikeOf(checker, ink, target) : "";
+    if (Object.hasOwn(data, other)) run({ target: other, source: target, sample, group: group + " as look-alike", bucket: group, accept: false, ink, diagnostic, hasBucket });
+  } else if (accept && !diagnostic) {
     for (const cut of cutShort(ink)) run({ target, sample, group: group + cut.suffix, bucket: group, accept: false, ink: cut.ink, diagnostic, hasBucket });
   }
 }
@@ -227,7 +255,7 @@ const orderedGroups = [...groups.values()].map((r, i) => ({ r, i }))
   .map(({ r }) => r);
 
 const summary = orderedGroups.map(r => {
-  const row = { ...r, acceptedPct: +(100 * r.accepted / r.total).toFixed(2) };
+  const row = { ...r, acceptedPct: +(100 * r.accepted / r.total).toFixed(2), dailyPct: +(100 * r.daily / r.total).toFixed(2) };
   delete row.bucketed;
   delete row.bucket;
   return row;
@@ -236,8 +264,12 @@ const times = results.map(r => r.ms).sort((a, b) => a - b);
 const meanMs = times.reduce((a, b) => a + b, 0) / times.length;
 const p95Ms = times[Math.ceil(times.length * 0.95) - 1];
 
+// Only the app's own checker on the standard samples is held to the limits.
+const limited = !values.input && !values.buckets && !values.heuristic;
+const failures = limited ? brokenLimits(LIMITS, summary) : [];
+
 if (values.json) {
-  console.log(JSON.stringify({ summary, meanMs, p95Ms, results }, null, 2));
+  console.log(JSON.stringify({ summary, meanMs, p95Ms, failures, results }, null, 2));
 } else {
   console.table(summary);
   console.log(times.length, "checks, mean", meanMs.toFixed(1), "ms, p95", p95Ms.toFixed(1), "ms");
@@ -259,11 +291,20 @@ if (values.json) {
     if (parts.length > 0) console.log(parts.join(" | "));
   }
   if (values.unfinished) {
-    const early = results.filter(r => r.ok).length;
-    console.log(`Accepted too early: ${early}/${results.length} = ${(100 * early / results.length).toFixed(2)}% (lower is better)`);
+    // CASIA without its last strokes only, so the figure compares with older runs.
+    const cut = results.filter(r => r.sample && !r.group.endsWith(" earlier")), early = cut.filter(r => r.ok).length;
+    console.log(`Accepted too early: ${early}/${cut.length} = ${(100 * early / cut.length).toFixed(2)}% (lower is better)`);
   }
   if (skippedDefaultBuckets.size > 0) {
     console.log(`Skipped non-default bucket(s): ${[...skippedDefaultBuckets].join(", ")} (use --all, npm run bench:casia:all, or npm run bench:all to include)`);
   }
   console.log("Most errors by target", [...errors].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([c, n]) => c + " " + n).join(", "));
+}
+if (limited) {
+  if (!failures.length) console.error("Limits: PASS");
+  else {
+    console.error("Limits: FAIL");
+    for (const f of failures) console.error(`  - ${f}`);
+    process.exitCode = 1;
+  }
 }
