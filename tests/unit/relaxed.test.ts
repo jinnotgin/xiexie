@@ -4,11 +4,10 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { type CharMedians, type Pt, makeChecker } from "../../src/features/practice/lib/relaxed";
-import { parseRelaxedModel } from "../../src/lib/relaxedCnn";
+import { ENGINES, readRelaxedModel } from "../fixtures/relaxedModel";
 
 const DATA: Record<string, CharMedians> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
-const MODEL_RAW = gunzipSync(readFileSync("src/data/relaxed-cnn.bin.gz"));
-const MODEL = parseRelaxedModel(new Uint8Array(MODEL_RAW.buffer, MODEL_RAW.byteOffset, MODEL_RAW.byteLength));
+const MODEL = readRelaxedModel();
 const checker = makeChecker(DATA, MODEL);
 const heuristicChecker = makeChecker(DATA);
 
@@ -16,6 +15,21 @@ const heuristicChecker = makeChecker(DATA);
 const asInk = (meds: Pt[][]): Pt[][] => meds.map(s => s.map(([x, y]): Pt => [x / 3, (900 - y) / 3]));
 // Joined-up writing: every stroke runs straight on into the next without lifting the pen.
 const joined = (meds: Pt[][]): Pt[][] => [asInk(meds).flat()];
+
+describe.each(ENGINES)("relaxed checker on %s", engine => {
+  const model = readRelaxedModel(engine);
+  const on = makeChecker(DATA, model);
+
+  it("runs the engine asked for, and gives the same verdicts", () => {
+    expect(model.wasmKind).toBe(engine);
+    for (const char of ["字", "我", "你", "好", "学", "国"]) {
+      const ink = asInk(DATA[char].medians);
+      expect(on.check(ink, char).ok, char).toBe(true);
+      expect(on.check(ink, char === "国" ? "字" : "国").ok, char).toBe(false);
+    }
+    expect(on.check(CURSIVE_ZI, "字").ok).toBe(true);
+  });
+});
 
 describe("relaxed checker", () => {
   it("accepts real cursive writing with joined strokes", () => {

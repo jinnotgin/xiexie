@@ -16,7 +16,7 @@ Benchmarks for freehand mode (`relaxed` in code). Requires **Node 22.18+ or 24**
 | `npm run bench:unfinished` | Local CASIA `neat` and `casual` with the last 1 or 2 pen strokes removed (953 checks) to measure premature acceptance. |
 | `npm run bench:overfit` | Disjoint synthetic stress suite plus sealed CASIA generalization-gap audit (`~/.cache/xiexie/casia-holdout.jsonl`). |
 
-Pass `--heuristic` to `bench-relaxed.mjs` or `bench-overfit.mjs` to skip loading the CNN and measure the geometry-only fallback directly.
+Pass `--heuristic` to `bench-relaxed.mjs` or `bench-overfit.mjs` to skip loading the CNN and measure the geometry-only fallback directly. Pass `--engine rsimd`, `simd128` or `js` to measure one of the ways a browser may run the CNN; the default is the fastest one Node supports. After changing `wasm/relaxed-kernels`, run `node scripts/build-rust-wasm.mjs` and benchmark both WASM builds.
 
 ```sh
 npm run bench
