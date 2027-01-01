@@ -10,14 +10,20 @@ Each character is marked out of 100 on its own, and a word is their average.
 | Partly there, or unclear and further off | 20 | left side only, 眼 for 睛 |
 | Blank or unrelated | 0 | 流 for 旅 |
 
-A word is right when every character is, however low its score: the score never decides it. Right words count towards the level and open the secret one. A word that isn't right stops at 79, so that copies of the app that haven't updated, which take 80 as right, don't show it as right. These rules apply from `MARKS_FROM` in `src/lib/daily.ts`. Earlier days keep theirs: right above 50, and nothing for a wrong character.
+A word is right when every character is, however low its score: the score never decides it. A word that isn't right stops at 79, so that copies of the app that haven't updated, which take 80 as right, don't show it as right. Rounds from 31 December 2026 and 1 January 2027, and any from early on 2 January, were scored by older rules and keep those scores.
 
 Joined-up writing passes on a looser fit than the rest when the checker's first choice is the right character and the completeness model agrees it is finished (`Verdict.finished`). Writing with nearly every stroke apart doesn't: one short is more likely a stroke left out.
+
+## The level and the secret word
+
+The five words are worth 1 to 5 points, easiest first, and the secret one 6. A right word gets all its points, however messy. One that isn't gets half of its score's share: 48 on the third word is 3 × 0.48 ÷ 2. Reaching Primary 2 to 6 takes 1, 3, 6, 10 and 15 points, and going beyond takes 21, which is all six right.
+
+The secret word opens once every one of the five has at least one right character. Partly right characters, such as 干 for 杆, earn marks but don't count as right.
 
 ## Who works out what
 
 - **The app** decides which characters are right (`mark.ts`) and what each earns (`src/features/practice/lib/daily/`).
-- **The server** holds those marks to what the ink allows (`marksFor`), adds them up and saves them. A wrong character can't claim more than 60, or 40 when the ink is hardly the character. A right one can have any mark. It also saves which words were right (`scores.correct`). Where that is missing, in older rounds, the score tells (`rightOf`).
+- **The server** holds those marks to what the ink allows (`marksFor`), adds them up and saves them. A wrong character can't claim more than 60, or 40 when the ink is hardly the character. A right one can have any mark. It also saves which words and which characters were right (`scores.correct`, `scores.chars`). Where that is missing, in older rounds, the score tells (`rightOf`).
 - With marks sent, the server only checks that the ink isn't far from the character (`passesCloseness`), to stay within Cloudflare's 10 ms of CPU.
 - An app that hasn't updated either sends right characters as 80 and up, or sends no marks. Without marks, its right characters get 80 and up, by how closely the ink matches, and its wrong ones nothing. So its right writing scores higher than the same writing in an updated app.
 

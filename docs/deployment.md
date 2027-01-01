@@ -90,7 +90,7 @@ Firebase prints a channel URL such as `https://xiexie--<name>-<code>.web.app` (s
 
 ## Every release
 
-**When the daily's scoring rules change,** set `MARKS_FROM` in `src/lib/daily.ts` to the day after the release (Singapore time). Each day is then marked one way only, and standings don't compare across the change.
+**When the daily's scoring rules change,** they apply to every round sent after the release. Saved scores aren't changed, so for up to 30 days the comparison with other players can mix both.
 
 **Always deploy Cloudflare before Firebase** so new assets and API changes are live before `xiexie.web.app` requests them.
 

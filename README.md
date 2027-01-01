@@ -18,7 +18,7 @@ Many Singaporeans study Chinese for ten years or more but rarely write by hand a
 - **Forgiving handwriting checks.** Stroke-by-stroke mode allows small mistakes. Freehand mode accepts strokes in any order or direction, including joined strokes, and passes your answer when the character is close enough.
 - **Spaced repetition.** Reviews are scheduled over time across every level you have practised and appear first in each round.
 - **Living landscapes.** Each level is a misty scene; new words raise the sun and bring back colour (`src/lib/world.ts`).
-- **Daily (听写).** Five shared words a day, scored like a quick spelling test, with a secret sixth word if you get all five right.
+- **Daily (听写).** Five shared words a day, scored like a quick spelling test, with a secret sixth word if you get part of all five.
 - **No account required.** Progress is saved locally on your device, with optional Google sign-in to sync across devices.
 
 ---
@@ -66,7 +66,7 @@ The original generation script is not in this repository, so edit `src/data/word
 
 ## Daily (听写)
 
-Everyone gets the same five words each day (P2 to P6, easiest first), resetting at midnight Singapore time (UTC+8). It is a one-try test with no hints; getting all five right unlocks a secret sixth word from Sec 1, and each round produces a level for that day alone alongside anonymous distribution bars (no usernames or leaderboard).
+Everyone gets the same five words each day (P2 to P6, easiest first), resetting at midnight Singapore time (UTC+8). It is a one-try test with no hints; getting at least one character of each word right unlocks a secret sixth word from Sec 1, and each round produces a level for that day alone alongside anonymous distribution bars (no usernames or leaderboard).
 
 Scoring rules live in `src/lib/daily.ts` and the Cloudflare Pages Function + D1 backend lives in `functions/api/daily.ts` (`migrations/`). Daily words are derived deterministically from the date and a private `DAILY_SEED` secret (`server/dailyWords.ts`), then saved by the first visitor of the day so deploys cannot change them mid-day. Without the backend, Daily is hidden and the rest of the app works normally.
 
