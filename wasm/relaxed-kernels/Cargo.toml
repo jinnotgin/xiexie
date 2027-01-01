@@ -1,0 +1,20 @@
+[package]
+name = "relaxed-kernels"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+default = ["rsimd"]
+rsimd = []
+simd128 = []
+embedded = []
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
