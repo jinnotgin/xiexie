@@ -38,7 +38,7 @@ export function useStartSession() {
       from_daily: list.filter(w => first.includes(w)).length,
     });
     // A round started from the summary ("practise again") goes back where the previous one came from.
-    session.start(list, fromSummary ? session.returnTo : here.fullPath, { relaxed, counts, before: learner.growth() });
+    session.start(list, fromSummary ? session.returnTo : here.name === "daily" ? "/" : here.fullPath, { relaxed, counts, before: learner.growth() });
     router.push({ name: "practice" });
   };
 }

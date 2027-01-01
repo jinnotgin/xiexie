@@ -16,7 +16,7 @@ export const router = createRouter({
   // Home (with the splash) is in the main bundle; the other screens load when first opened.
   routes: [
     { path: "/", name: "home", component: HomeView },
-    { path: "/practice", name: "practice", component: () => import("./routes/PracticeView.vue") },
+    { path: "/practice", name: "practice", component: () => import("./routes/PracticeStart.vue") },
     { path: "/summary", name: "summary", component: () => import("./routes/SummaryView.vue") },
     { path: "/daily", name: "daily", component: () => import("./routes/DailyView.vue") },
     { path: "/library", name: "library", component: () => import("./routes/LibraryView.vue") },

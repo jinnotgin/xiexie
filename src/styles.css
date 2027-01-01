@@ -564,6 +564,41 @@ b.past.roll-enter-from{transform:translateY(190%)}
 @keyframes miss{25%{transform:translateX(-4px)}60%{transform:translateX(3px)}}
 @keyframes land{40%{transform:scale(1.13)}}
 @keyframes card-up{from{opacity:0;transform:translateY(60px)}}
+/* Practice's blackboard, before the first round ever. */
+#practice-intro .card{max-width:460px;text-align:center;font-weight:600}
+#practice-intro h1{margin:14px 0 2px;color:inherit;outline:none}
+#practice-intro h1 .han{display:grid;justify-content:center;font-size:3.1rem;line-height:1.1}
+#practice-intro h1 :is(s,b){grid-area:1/1;font-weight:400;text-decoration:none}
+#practice-intro h1 small{display:block;margin-top:2px;color:inherit;font:600 1.05rem/1.3 Figtree,sans-serif;opacity:.85}
+#practice-intro s{opacity:0;animation:wipe .7s .5s ease-in-out backwards}
+#practice-intro s + b{animation:chalk .6s 1.15s ease-out backwards}
+#practice-intro .han:has(s) + small{animation:appear .5s 1.3s backwards}
+@keyframes wipe{from{opacity:1;clip-path:inset(0)}90%{opacity:.5}to{opacity:0;clip-path:inset(0 0 0 100%)}}
+@keyframes chalk{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+#practice-intro dl{display:grid;gap:10px;margin:0}
+#practice-intro dl div{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:14px;text-align:left}
+#practice-intro dt{display:grid;place-items:center;min-height:40px;border-radius:99px;background:var(--hair)}
+#practice-intro dt svg{width:24px;fill:none;stroke:var(--accent);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+#practice-intro dd{margin:0;line-height:1.3}
+@media (max-width:350px){
+  #practice-intro dl div{grid-template-columns:76px minmax(0,1fr);gap:10px;font-size:.92rem}
+  #practice-intro dd{white-space:nowrap}
+}
+@media (max-height:620px){
+  #practice-intro{gap:10px}
+  #practice-intro dl{gap:7px}
+  #practice-intro dt{min-height:36px}
+  #practice-intro h1{margin-top:8px}
+  #practice-intro .btn.big{min-height:52px}
+  #practice-intro .moment-actions{gap:2px}
+}
+@media (max-height:500px){
+  #practice-intro .aside svg{display:none}
+  #practice-intro .aside{margin-top:-44px}
+  #practice-intro .card{max-width:620px;display:grid;grid-template-columns:1fr 1.25fr;align-items:center;gap:16px}
+  #practice-intro .blackboard{grid-row:auto}
+  #practice-intro .moment-actions{max-width:620px;grid-template-columns:1fr auto;gap:8px}
+}
 .moment-actions{width:100%;max-width:420px;display:grid;gap:8px;justify-items:center;margin-top:auto}
 .moment:not(#bonus):has(.moment-actions)::before{content:"";margin-top:auto}
 /* Keeps Done on the shortest screens. */
@@ -663,10 +698,8 @@ b.past.roll-enter-from{transform:translateY(190%)}
 .anim-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .anim-row .stage{margin:0}
 
-/* ---------- Warm-up: 起 written two ways, pick the one that looks like you ---------- */
-.warmup h2{padding:8px 32px 0}
+/* ---------- The two ways to write: 起 written in each ---------- */
 .wu-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.warmup .wu-cards{margin-top:22px}
 .wu-card strong{padding:0 6px}
 .modal.bottom .wu-cards{text-align:center}
 .wu-card{display:grid;align-content:start;justify-items:center;padding:0 0 12px;border:2px solid color-mix(in srgb,var(--ink) 24%,transparent);border-radius:24px;background:var(--square);line-height:1.3}
@@ -677,7 +710,6 @@ b.past.roll-enter-from{transform:translateY(190%)}
 .wu-fill{fill:var(--ink)}
 .wu-ink{fill:none;stroke:var(--ink);stroke-width:44;stroke-linecap:round;stroke-linejoin:round}
 .wu-nib{fill:var(--accent)}
-.wu-go p{margin:22px auto;font-size:.9375rem;line-height:1.45;color:var(--soft);text-wrap:balance}
 
 @media (max-height:700px){
   .slot{width:46px;height:46px}
@@ -779,8 +811,6 @@ b.past.roll-enter-from{transform:translateY(190%)}
   .tabs{position:absolute;top:0;left:50%;width:min(260px,38vw);margin:0;translate:-50% 0;padding:0}
   #daily-board{grid-row:span 2}
   .wu-card svg{height:112px;aspect-ratio:auto}
-  .warmup .wu-cards{margin-top:12px}
-  .wu-go p{margin:10px auto}
   .aloft{display:none}
 }
 @media (prefers-reduced-motion:reduce){

@@ -42,8 +42,9 @@ export const useProgressStore = defineStore("progress", () => {
   const mastered = () => WORDS.filter(w => statusOf(progress, w.id) === "mastered").length;
   const sync = () => meta.sync!;
   const isEmpty = () => !progress.size && !meta.written;
-  /** A brand-new learner who hasn't picked a writing mode yet: their first round starts with the warm-up. */
-  const needsWarmup = () => !progress.size && !meta.warmedUp;
+  /** Never practised, nor been through the introduction to it. */
+  const needsIntro = () => !progress.size && !meta.introSeen;
+  async function markIntroSeen() { meta.introSeen = true; await saveMeta(); }
 
   async function init() {
     const font = loadBrushFont();
@@ -90,7 +91,7 @@ export const useProgressStore = defineStore("progress", () => {
     sync().settingsAt = Date.now();
     await saveMeta(); changed();
   }
-  // Picking a mode, on home or after the warm-up, is a choice made: no warm-up after that.
+  // Picking a mode is a choice made, so the default no longer applies (see load).
   async function setStrict(v: boolean) {
     meta.relaxed = !v;
     meta.warmedUp = true;
@@ -120,7 +121,7 @@ export const useProgressStore = defineStore("progress", () => {
    * choice, so it doesn't count as one when syncing: a level picked on another device still wins.
    */
   async function suggestLevel(id: string) {
-    if (!needsWarmup() || sync().settingsAt) return;
+    if (progress.size || meta.warmedUp || sync().settingsAt) return;
     meta.levels = [id];
     await saveMeta(); changed();
   }
@@ -152,7 +153,7 @@ export const useProgressStore = defineStore("progress", () => {
   }
 
   return {
-    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty, needsWarmup,
+    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty, needsIntro, markIntroSeen,
     init, load, setLevel, setStrict, record, countDaily, suggestLevel, practisedSince, wipe, applyPull, setLink,
   };
 });

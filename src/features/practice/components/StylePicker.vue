@@ -2,7 +2,7 @@
 /**
  * The two writing styles as a pair of cards: 起 written both ways, side by side and on a loop.
  * Freehand ("relaxed" in the code) writes it the everyday way, seven pen strokes with some
- * joined up; Stroke by stroke draws the textbook's ten strokes in order. Used by the warm-up and by home's writing sheet.
+ * joined up; Stroke by stroke draws the textbook's ten strokes in order. Used by home's writing sheet.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Pt } from "../lib/relaxed";

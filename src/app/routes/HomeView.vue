@@ -11,11 +11,11 @@ import { track } from "../../lib/analytics";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
-import { WORDS, wordsIn } from "../../data/words";
+import { wordsIn } from "../../data/words";
 import { TOP, COUNT, dailyKey, endOfDaily, levelName } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
-import { DAY, streakLive, writtenThisWeek } from "../../lib/srs";
+import { streakLive, writtenThisWeek } from "../../lib/srs";
 import { homeTab, showTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
@@ -37,24 +37,12 @@ import DailyBoard from "../../features/daily/components/DailyBoard.vue";
 import DailyResult from "../../features/daily/components/DailyResult.vue";
 import DailyWeek from "../../features/daily/components/DailyWeek.vue";
 import StylePicker from "../../features/practice/components/StylePicker.vue";
-import WarmupSheet from "../../features/practice/components/WarmupSheet.vue";
+import { useTricky } from "../../features/daily/composables/useTricky";
 
 const learner = useProgressStore();
 const account = useAccountStore();
 const router = useRouter();
 const startSession = useStartSession();
-
-// A brand-new learner's first Start opens the warm-up, which picks a writing mode before the round.
-const warmup = ref(false);
-function start() {
-  if (learner.needsWarmup()) warmup.value = true;
-  else startSession(undefined, tricky.value);
-}
-async function warmupChose(strict: boolean) {
-  warmup.value = false;
-  await learner.setStrict(strict);
-  startSession(undefined, tricky.value);
-}
 
 // Home has two sides: the daily, then practice. It opens on the daily until that's done, then on practice. Someone who
 // has never practised starts there instead. After that it stays where it was left, until there are new words.
@@ -81,16 +69,7 @@ const back = () => { if (document.hidden) return; now.value = Date.now(); daily.
 const clock = setInterval(tick, 30000);
 onMounted(() => { back(); document.addEventListener("visibilitychange", back); });
 onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", back); });
-const dayStart = computed(() => endOfDaily(daily.saved.daily!.day) - DAY);
-/** The two lowest of today's five, until they've been practised. They open the next round. */
-const tricky = computed(() => {
-  const r = daily.saved.result;
-  if (!r) return [];
-  return r.words.map((score, i) => ({ score, w: daily.words[i].w })).filter(x => x.score < 90).sort((a, b) => a.score - b.score).slice(0, 2)
-    .flatMap(x => WORDS.find(w => w.w === x.w && w.l !== "biz") ?? []).filter(w => !learner.practisedSince(dayStart.value, w.id));
-});
-/** The daily is done and there's been no practice today. */
-const practiceNext = computed(() => daily.status === "ready" && daily.done && !learner.practisedSince(dayStart.value));
+const { tricky, practiceNext } = useTricky();
 
 /** Momo's opening line for the daily: the dare the first time, then a nudge to beat the last level. */
 const classLines = computed(() => {
@@ -345,7 +324,7 @@ async function signOut() {
             <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Freehand" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
           </button>
         </div>
-        <button class="btn primary big" id="start" @click="start">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
+        <button class="btn primary big" id="start" @click="startSession(undefined, tricky)">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
         <button class="quiet" id="open-library" @click="router.push({ name: 'library' })"><Icon name="words" />Browse all words</button>
       </template>
     </div>
@@ -400,7 +379,6 @@ async function signOut() {
 
       <InstallSteps v-else-if="sheet === 'install'" :can-sign-in="canSignIn" :busy="account.state === 'busy'" @sign-in="signIn" @close="sheet = null" />
     </Transition>
-    <WarmupSheet v-if="warmup" @choose="warmupChose" @close="warmup = false" />
   </section>
   </Transition>
 </template>

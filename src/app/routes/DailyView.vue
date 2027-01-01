@@ -22,6 +22,8 @@ import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useTimers, type Timer } from "../../composables/useTimers";
 import InkPad from "../../features/practice/components/InkPad.vue";
+import { useStartSession } from "../../features/practice/composables/useStartSession";
+import { useTricky } from "../../features/daily/composables/useTricky";
 import { useWritingClock } from "../../features/daily/composables/useWritingClock";
 import DailyClock from "../../features/daily/components/DailyClock.vue";
 import DailyHeading from "../../features/daily/components/DailyHeading.vue";
@@ -38,6 +40,8 @@ import Momo from "../../components/Momo.vue";
 const daily = useDailyStore();
 const learner = useProgressStore();
 const router = useRouter();
+const startSession = useStartSession();
+const { tricky } = useTricky();
 const timers = useTimers();
 const { later, cancel } = timers;
 
@@ -203,11 +207,11 @@ async function finish() {
 const home = () => router.replace({ name: "home" });
 /** From the result, its card shrinks into its place on home. */
 const leave = () => phase.value === "result" ? glide(home) : home();
-/** From the result to the practice side of home, for this visit only: tomorrow starts with the daily again. */
+/** Straight into a round. It comes back to the practice side of home, for this visit only: tomorrow starts with the daily again. */
 function practiseMore() {
   track("daily_practise_more", { right: daily.saved.result!.words.filter(isRight).length });
   showTab("practice", false);
-  home();
+  startSession(undefined, tricky.value);
 }
 
 // The square changed size (rotation, split view): fit the ink to it once it settles.

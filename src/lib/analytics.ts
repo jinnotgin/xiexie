@@ -53,8 +53,8 @@ export interface Events {
   /** How that stroke ended, with the tries since (the latest ones). Missing if the app was closed first. */
   practice_strict_stall_ended: StrictStallProps & { outcome: "matched" | "misplaced" | "hook_forgiven" | "dropped"; accepted: StrokeAttempt | null };
   practice_mode_switched: { mode: Mode };
-  /** The first-round warm-up: the writing style picked from the two demos, and how long it took. */
-  onboarding_warmup: { chosen: Mode; seconds: number };
+  /** The blackboard before the first practice round ever. */
+  practice_intro_answered: { answer: "start" | "later" };
   daily_started: Record<string, never>;
   daily_completed: { match: number; points: number; bonus_written: boolean };
   daily_word_marked: { word: string; wrong: number; matches: number[] };

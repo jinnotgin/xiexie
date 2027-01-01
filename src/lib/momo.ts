@@ -108,6 +108,9 @@ export const LINES = {
     "Picture it first, then write.",
     "Your hand may remember before you do.",
   ],
+  // The blackboard before the first practice round ever.
+  intro: ["No marks here. Just you and me."],
+  introAfterDaily: ["Class is over. This part's just us."],
   relaxedStart: [
     "Write it from memory. You can do it.",
     "What's the character? Take your time.",
