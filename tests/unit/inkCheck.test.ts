@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsAs } from "../../src/features/practice/lib/mark";
+import { countsAs, markWith } from "../../src/features/practice/lib/mark";
 import { NO_GOOGLE } from "../../src/features/practice/lib/handwriting";
 import { askWhenIdle, assessInk, judgeIdle, judgeInk, type Assessment } from "../../src/features/practice/lib/inkCheck";
 import type { Pt, Verdict } from "../../src/features/practice/lib/relaxed";
@@ -88,6 +88,14 @@ describe("countsAs, marking a character handed in once", () => {
   it("gives a near miss the benefit of the doubt", () => {
     expect(handed({ score: 0.13 })).toBe(true);
     expect(handed({ score: 0.14 })).toBe(false);
+  });
+  it("gives joined-up ink the same benefit, past the checker's own bar", () => {
+    const joined = (score: number) => markWith({
+      ...checker(verdict({ rank: 1, best: "太", score, bestScore: score })),
+      looksFinished: (_: Pt[][], __: string, s: number, limit = 0.15) => s <= limit,
+    }, strokes(3), "太");
+    expect(joined(0.17)).toBe(true);
+    expect(joined(0.19)).toBe(false);
   });
   it("doesn't for unfinished ink", () => {
     expect(handed({ score: 0.12 }, { fullMiss: false })).toBe(false);

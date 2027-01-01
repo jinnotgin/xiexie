@@ -4,9 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { readRelaxedModel } from "../fixtures/relaxedModel";
-import { assessInk } from "../../src/features/practice/lib/inkCheck";
-import { NO_GOOGLE } from "../../src/features/practice/lib/handwriting";
-import { countsAs } from "../../src/features/practice/lib/mark";
+import { markWith } from "../../src/features/practice/lib/mark";
 import { makeChecker, type CharMedians, type Pt } from "../../src/features/practice/lib/relaxed";
 
 const data: Record<string, CharMedians> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
@@ -27,10 +25,27 @@ const JING: Pt[][] = [
   [[646, 430], [687, 367], [755, 360], [811, 457], [867, 604], [874, 723], [766, 723]], [[597, 514], [653, 468], [757, 464], [806, 480]],
   [[669, 592], [732, 554], [878, 547]], [[664, 491], [660, 604], [613, 833]],
 ];
+// 教, joined up: nine pen strokes for eleven. Always the best match, but only just past the checker's own bar.
+const JIAO: Pt[][] = [
+  [[225, 291], [300, 277], [390, 261]], [[338, 189], [329, 255], [349, 342]], [[264, 441], [356, 401], [466, 329]],
+  [[507, 239], [484, 232], [412, 333], [311, 518]], [[374, 534], [453, 435], [464, 457], [430, 559], [430, 649], [453, 682], [457, 705], [432, 716]],
+  [[351, 698], [401, 660], [563, 554]], [[696, 216], [664, 232], [615, 333], [563, 437]],
+  [[613, 412], [694, 356], [772, 329], [791, 345], [788, 412], [750, 491], [682, 592], [604, 664]], [[680, 426], [716, 446], [795, 525], [896, 615], [986, 671]],
+];
+/** The same writing with each point moved a little, as if written again. */
+function* redrawn(ink: Pt[][], times: number, by: number) {
+  let seed = 7;
+  const shift = () => ((seed = seed * 16807 % 2147483647) / 2147483647 - 0.5) * 2 * by;
+  while (times--) yield ink.map(s => s.map(([x, y]): Pt => [x + shift(), y + shift()]));
+}
 
 describe("phone writing", () => {
   it("is marked right in Daily as often as before the completeness model", () => {
-    expect(written.filter(r => countsAs(assessInk(checker, r.ink, r.ch, NO_GOOGLE))).length).toBeGreaterThanOrEqual(34);
+    expect(written.filter(r => markWith(checker, r.ink, r.ch)).length).toBeGreaterThanOrEqual(34);
+  });
+
+  it("is marked right in Daily when it's joined up and only just misses the checker's own bar", () => {
+    expect([...redrawn(JIAO, 60, 12)].filter(ink => markWith(checker, ink, "教")).length).toBeGreaterThanOrEqual(54);
   });
 
   it("isn't called unfinished in Practice when every stroke is there", () => {

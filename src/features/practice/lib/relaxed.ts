@@ -1103,11 +1103,12 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
    * Whether the ink looks like the whole of `target` rather than part of it, however many pen
    * lifts it took: the target is a plausible shape for it (`score`, from check) and no version of
    * the target a stroke or two short fits it better. Lets joined-up writing, which is short of the
-   * target's stroke count by design, be told apart from ink that is still unfinished.
+   * target's stroke count by design, be told apart from ink that is still unfinished. `limit` is the
+   * worst score that is still plausible.
    */
-  function looksFinished(ink: Pt[][], target: string, score: number): boolean {
+  function looksFinished(ink: Pt[][], target: string, score: number, limit = MAX_SCORE): boolean {
     const strokes = ink.filter(s => s.length > 0), meds = data[target]?.medians;
-    if (!meds || !strokes.length || !(score <= MAX_SCORE)) return false;
+    if (!meds || !strokes.length || !(score <= limit)) return false;
     if (meds.length < 2) return true;
     if (wasmGeom && wasmGeom.setInk(strokes)) {
       const cp = ensureWasmRef(target);

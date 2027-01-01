@@ -195,6 +195,8 @@ Practice's own bar (`checker.check`), Relaxed SIMD:
 | Sealed CASIA holdout unfinished (`-2` strokes) | 4.71% (1.19%) | 2.51% (0.54%) | 2.87% (0.65%) |
 | Phone samples, Practice / Daily | 34 / 34 of 42 | 26 / 27 of 42 | 31 / 34 of 42 |
 
+Daily (`markWith` in `mark.ts`) also forgives near misses up to 0.18, and gives joined-up ink the same limit: it marks 4,307 of 4,920 CASIA samples right (87.5%), passes 7.3% of those cut one stroke short, and 1.8% as their closest look-alike.
+
 The phone samples (`tests/fixtures/phone-samples.json`) are one person's. `tests/unit/phoneInk.test.ts` replays them on every `npm test`. CASIA can't show a change that only hurts finger writing, so check both.
 
 ### Five-fold visual legibility experiment
