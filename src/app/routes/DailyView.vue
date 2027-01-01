@@ -26,6 +26,7 @@ import { useStartSession } from "../../features/practice/composables/useStartSes
 import { useWritingClock } from "../../features/daily/composables/useWritingClock";
 import DailyClock from "../../features/daily/components/DailyClock.vue";
 import DailyHeading from "../../features/daily/components/DailyHeading.vue";
+import DailyMore from "../../features/daily/components/DailyMore.vue";
 import DailyReport from "../../features/daily/components/DailyReport.vue";
 import DailyPaper from "../../features/daily/components/DailyPaper.vue";
 import DailyScore from "../../features/daily/components/DailyScore.vue";
@@ -45,7 +46,7 @@ const { later, cancel } = timers;
 
 const BOX = 1000;   // ink is kept in a box this wide, whatever size the pad is
 
-const phase = ref<"writing" | "marking" | "done" | "bonus" | "sending" | "result" | "failed" | "late">("writing");
+const phase = ref<"writing" | "marking" | "done" | "bonus" | "sending" | "result" | "more" | "failed" | "late">("writing");
 const at = ref(0);                       // which of today's words is on the card
 const word = computed(() => daily.words[at.value]);
 const chars = computed(() => [...word.value?.w ?? ""]);
@@ -205,9 +206,14 @@ async function finish() {
 const home = () => router.replace({ name: "home" });
 /** From the result, its card shrinks into its place on home. */
 const leave = () => phase.value === "result" ? glide(home) : home();
-/** There is only one test a day, so more means practice: straight into a round. It comes back to the practice side of home, for this visit only: tomorrow starts with the daily again. */
+/** There is only one test a day, so more means practice. */
 function playMore() {
   track("daily_play_more", { right: daily.saved.result!.words.filter(isRight).length });
+  phase.value = "more";
+}
+/** The round comes back to the practice side of home, for this visit only: tomorrow starts with the daily again. */
+function practise() {
+  track("daily_practice_started", { level: learner.meta.levels[0] });
   showTab("practice", false);
   startSession();
 }
@@ -237,7 +243,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
   <section id="practice" :class="['test', { bonus: onBonus }]">
     <div class="topbar">
       <button class="close" id="quit" aria-label="Back home. Today's words are kept" @click="leave"><Icon name="close" /></button>
-      <DailyHeading :day="daily.saved.daily!.day"><DailyClock :ms="spent" :running="clock.running.value && !onBonus" /></DailyHeading>
+      <DailyHeading v-if="phase !== 'more'" :day="daily.saved.daily!.day"><DailyClock :ms="spent" :running="clock.running.value && !onBonus" /></DailyHeading>
     </div>
     <div v-show="phase === 'writing' || phase === 'marking' || phase === 'done'" class="sheet">
       <DailyPaper :at="at" :ci="ci" :drafts="live" :sixth="onBonus" :mark-after="marked?.skipped ? 0 : answerAt" />
@@ -285,6 +291,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
     </div>
     <div v-else-if="phase === 'sending'" class="moment" id="adding" role="status"><Momo mood="happy" /><Transition name="line" mode="out-in"><h1 :key="adding">{{ adding }}</h1></Transition></div>
     <DailyReport v-else-if="phase === 'result'" :result="daily.saved.result!" @done="leave" @more="playMore" />
+    <DailyMore v-else-if="phase === 'more'" :day="daily.saved.daily!.day" :level="learner.meta.levels[0]" @pick="learner.setLevel" @start="practise" @later="leave" />
     <div v-else-if="phase === 'failed'" class="moment" role="alert">
       <Momo mood="hmm" /><h1>Couldn't send your words</h1><p class="note">They're safe on this device. Send them before midnight in Singapore.</p>
       <div class="moment-actions"><button class="btn primary big" @click="finish">Try again</button><button class="quiet" @click="router.replace({ name: 'home' })">Later</button></div>

@@ -79,32 +79,4 @@ describe("progress store", () => {
     expect(learner.practisedSince(from)).toBe(true);
     expect(learner.practisedSince(Date.now() + 1000)).toBe(false);
   });
-
-  it("introduces practice until it's been gone through, or there's been any", async () => {
-    const word = { w: "大", p: "dà", e: "big", l: "p1", id: "大" };
-    const open = async (saved: Partial<Meta>, practised = false) => {
-      setActivePinia(createPinia());
-      await Store.reset();
-      await Store.putMeta(saved as Meta);
-      const learner = useProgressStore();
-      await learner.load();
-      if (practised) await learner.record(word, "good");
-      return learner;
-    };
-    expect((await open({ written: 10 })).needsIntro()).toBe(true);        // has only done the daily
-    expect((await open({ warmedUp: true })).needsIntro()).toBe(true);     // has only picked a mode
-    expect((await open({}, true)).needsIntro()).toBe(false);
-    const adder = await open({});                                         // has only added the daily's trickiest words
-    await adder.reviewSoon([word]);
-    await adder.load();
-    expect(adder.needsIntro()).toBe(true);
-    const old = await open({}, true);
-    await old.reviewSoon([word]);
-    expect(old.needsIntro()).toBe(false);
-    const learner = await open({});
-    await learner.markIntroSeen();
-    await learner.load();
-    expect(learner.needsIntro()).toBe(false);
-    expect(learner.meta.relaxed).toBe(true);   // still the default: nothing was chosen
-  });
 });

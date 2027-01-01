@@ -42,9 +42,6 @@ export const useProgressStore = defineStore("progress", () => {
   const mastered = () => WORDS.filter(w => statusOf(progress, w.id) === "mastered").length;
   const sync = () => meta.sync!;
   const isEmpty = () => !progress.size && !meta.written;
-  /** Never practised, nor been through the introduction to it. */
-  const needsIntro = () => meta.introSeen === false || (!progress.size && !meta.introSeen);
-  async function markIntroSeen() { meta.introSeen = true; await saveMeta(); }
 
   async function init() {
     const font = loadBrushFont();
@@ -127,11 +124,9 @@ export const useProgressStore = defineStore("progress", () => {
   }
   /** Puts words at the front of the next practice round. */
   async function reviewSoon(words: Word[]) {
-    if (needsIntro()) meta.introSeen = false;   // these records aren't practice
     const recs = words.map(w => nextProgress(progress.get(w.id), w.id, "again"));
     recs.forEach(p => progress.set(p.id, p));
     await Store.putAllProgress(recs);
-    await saveMeta();
     changed();
   }
 
@@ -162,7 +157,7 @@ export const useProgressStore = defineStore("progress", () => {
   }
 
   return {
-    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty, needsIntro, markIntroSeen,
+    status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty,
     init, load, setLevel, setStrict, record, countDaily, reviewSoon, suggestLevel, practisedSince, wipe, applyPull, setLink,
   };
 });

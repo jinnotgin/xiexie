@@ -176,7 +176,7 @@ function renderCard() {
   phase.value = "writing";
   verdict.value = false;
   resetReplay();
-  setMomo("happy", drafts.size ? "Carry on where you left off." : again ? "This one again. You've seen it, now from memory." : startLine());
+  setMomo("happy", drafts.size ? "Carry on where you left off." : again ? "This one again. You've seen it, now from memory." : learner.progress.size || session.completedCount ? startLine() : LINES.firstWord[0]);
   mountWriter();
 }
 

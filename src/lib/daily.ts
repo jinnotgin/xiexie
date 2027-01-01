@@ -37,6 +37,12 @@ const DAY = 86400000, SGT = 8 * 3600000;
 export const dailyKey = (now = Date.now()) => new Date(now + SGT).toISOString().slice(0, 10);
 export const endOfDaily = (day: string) => Date.parse(day + "T00:00:00Z") - SGT + DAY;
 
+/** How long until the next day's words: 5h 12m, or 48m. */
+export function timeLeft(day: string, now = Date.now()): string {
+  const mins = Math.max(0, Math.ceil((endOfDaily(day) - now) / 60000));
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+}
+
 /** The day of 听写 #1. Set this to the launch day: every number counts from it. */
 const FIRST_DAY = "2026-12-31";
 /** Which 听写 a day is. It comes from the date alone, so everyone has the same number. */

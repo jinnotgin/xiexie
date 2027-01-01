@@ -26,7 +26,6 @@ export interface Meta {
   levels: string[];
   relaxed: boolean;   // practice writing mode: Freehand on screen, or stroke by stroke
   warmedUp?: boolean;     // a writing mode was picked, on home or in the warm-up there used to be
-  introSeen?: boolean;    // the blackboard before the first practice round was gone through; false when it is still due despite having progress
   written: number;
   week?: string;           // Monday of the week weekWritten counts (see weekKey)
   weekWritten?: number;

@@ -53,8 +53,6 @@ export interface Events {
   /** How that stroke ended, with the tries since (the latest ones). Missing if the app was closed first. */
   practice_strict_stall_ended: StrictStallProps & { outcome: "matched" | "misplaced" | "hook_forgiven" | "dropped"; accepted: StrokeAttempt | null };
   practice_mode_switched: { mode: Mode };
-  /** The blackboard before the first practice round ever. */
-  practice_intro_answered: { answer: "start" | "later" };
   daily_started: Record<string, never>;
   daily_completed: { match: number; points: number; bonus_written: boolean };
   daily_word_marked: { word: string; wrong: number; matches: number[] };
@@ -71,6 +69,8 @@ export interface Events {
   daily_shared: { how: "sheet" | "copied" };
   /** "Play more" on the result. */
   daily_play_more: { right: number };
+  /** Practice started from there, and at which level. */
+  daily_practice_started: { level: string };
   daily_words_added: { word_count: number };
   practice_hint_requested: { hint_count: number };
   practice_word_revealed: Record<string, never>;

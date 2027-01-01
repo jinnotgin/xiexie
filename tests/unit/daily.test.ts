@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, wordScore } from "../../src/lib/daily";
+import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, wordScore, timeLeft } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import medians from "../../server/medians.json";
@@ -318,5 +318,14 @@ describe("the 听写 number", () => {
     expect(dailyNumber("2027-01-01")).toBe(2);
     expect(dailyNumber("2027-01-14")).toBe(15);
     expect(dailyNumber("2026-12-01")).toBe(1);
+  });
+});
+
+describe("timeLeft", () => {
+  it("counts down to midnight in Singapore", () => {
+    const midnight = Date.parse("2027-01-02T00:00:00+08:00");
+    expect(timeLeft("2027-01-01", midnight - 312 * 60000)).toBe("5h 12m");
+    expect(timeLeft("2027-01-01", midnight - 47.5 * 60000)).toBe("48m");
+    expect(timeLeft("2027-01-01", midnight + 1)).toBe("0m");
   });
 });

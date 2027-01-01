@@ -12,7 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
 import { WORDS, wordsIn } from "../../data/words";
-import { TOP, COUNT, dailyKey, endOfDaily, levelName } from "../../lib/daily";
+import { TOP, COUNT, dailyKey, endOfDaily, levelName, timeLeft } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
 import { DAY, streakLive, writtenThisWeek } from "../../lib/srs";
@@ -59,10 +59,7 @@ function openTab(t: "daily" | "practice") {
   window.scrollTo(0, 0);
 }
 const now = ref(Date.now());
-const endsIn = computed(() => {
-  const mins = Math.max(0, Math.ceil((endOfDaily(daily.saved.daily!.day) - now.value) / 60000));
-  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-});
+const endsIn = computed(() => timeLeft(daily.saved.daily!.day, now.value));
 const tick = () => { if (document.hidden) return; now.value = Date.now(); daily.load(); };
 const back = () => { if (document.hidden) return; now.value = Date.now(); daily.catchUp(); };
 const clock = setInterval(tick, 30000);
