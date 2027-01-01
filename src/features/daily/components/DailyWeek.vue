@@ -13,12 +13,11 @@ const days = computed(() => {
     return { day, short: name("narrow"), long: i === 6 ? "Today" : name("long"), level: daily.saved.past.find(p => p.day === day)?.level };
   });
 });
-const best = computed(() => Math.max(...daily.saved.past.map(p => p.level ?? 0)));
 </script>
 
 <template>
   <section class="card" id="daily-week" aria-labelledby="week-title">
-    <header><h2 id="week-title">Your week</h2><small>Best so far: {{ levelName(best) }}</small></header>
+    <h2 id="week-title">Your week</h2>
     <ol class="week">
       <li v-for="(d, i) in days" :key="d.day" :class="{ today: i === 6, played: d.level !== undefined, beyond: d.level === TOP }">
         <span aria-hidden="true">{{ d.short }}</span><span class="unseen">{{ d.long }}: {{ d.level === undefined ? "not played" : levelName(d.level) }}</span><b aria-hidden="true">{{ d.level === undefined ? "" : d.level === TOP ? "密" : `P${levelNumber(d.level)}` }}</b>

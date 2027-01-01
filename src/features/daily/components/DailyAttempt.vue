@@ -31,7 +31,7 @@ const said = { tick: "right", ring: "not right", line: "left blank" };
     <div v-if="boxes.length" class="yours">
       <figure v-for="(b, i) in boxes" :key="`${at}-${i}`"><div><WrittenInk :ink="b.ink" /><PenMark :mark="b.mark" :after="120 + i * 180" /></div><figcaption><span class="unseen">{{ chars[i] }}, {{ said[b.mark] }} </span>{{ b.score === undefined ? "" : Math.round(b.score) }}</figcaption></figure>
     </div>
-    <p v-else class="note">{{ skipped ? "You skipped this one." : "Your writing is on the device you played on." }}</p>
+    <p v-else class="note">{{ skipped ? "You skipped this one." : "Your writing isn't on this device." }}</p>
     <p class="answer"><small>Answer</small><span class="han"><span v-for="(c, i) in chars" :key="i" :class="{ wrong: skipped || boxes[i]?.wrong }">{{ c }}</span></span></p>
   </section>
 </template>

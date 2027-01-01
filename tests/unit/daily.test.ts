@@ -7,6 +7,8 @@ import { clockTime, timeOf, isFar, allRight, rightOf, dailyNumber, dateInChinese
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
 import { attemptFor } from "../../src/features/daily/attempt";
+import { applyPatch, emptyCloud, freshSync, pushPatch, type CloudDoc } from "../../src/lib/sync";
+import { DEFAULT_META } from "../../src/lib/srs";
 import medians from "../../server/medians.json";
 import words from "../../src/data/words.json";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
@@ -390,6 +392,54 @@ describe("daily server", () => {
       expect(b.done).toBe(false);
       await b.catchUp();
       expect(b.done).toBe(true);
+    });
+    describe("on an account's other devices", () => {
+      let cloud: CloudDoc;
+      beforeEach(() => { cloud = emptyCloud("e"); });
+      /** A sync as the account store does it. */
+      const sync = async (d: ReturnType<typeof useDailyStore>, uid = "jin") => {
+        const mine = await d.copyFor(uid);
+        cloud = applyPatch(cloud, pushPatch(new Map(), DEFAULT_META, { ...freshSync(), settingsAt: -1 }, cloud, mine), "e");
+        if (mine) await d.take(uid, cloud.daily);
+      };
+      it("shows the week and today's writing", async () => {
+        const phone = open(new Map());
+        await phone.playAs("jin");
+        const ago = (n: number) => new Date(Date.parse(day) - n * 86400000).toISOString().slice(0, 10);
+        phone.saved.past = [{ day: ago(20), level: 7 }, { day: ago(2), level: 4 }];
+        await play(phone); await sync(phone);
+        const laptop = open(new Map());
+        await laptop.playAs("jin");
+        expect(attemptFor(laptop.saved.result!, laptop.saved.attempts, 0)).toBe("elsewhere");
+        await sync(laptop);
+        expect(attemptFor(laptop.saved.result!, laptop.saved.attempts, 0)).toMatchObject({ ink: five[0].ink });
+        expect(laptop.saved.past).toEqual([{ day: ago(2), level: 4 }, { day, level: 6 }]);
+        expect(cloud.daily!.days).not.toContain(ago(20));
+      });
+      it("comes back after signing out and in, and never mixes with a guest or someone else", async () => {
+        const d = open(new Map());
+        await d.playAs("jin"); await play(d);
+        d.saved.past.unshift({ day: "2027-06-13", level: 5 });
+        await sync(d);
+        const kept = cloud.daily;
+        await d.playAs(null);
+        expect(await d.copyFor("jin")).toBeNull();
+        await d.playAs("sam");
+        expect(d.saved.past).toEqual([]);
+        await d.take("jin", kept);
+        expect(d.saved.past).toEqual([]);
+        await d.playAs("jin"); await sync(d);
+        expect(d.saved.past.map(p => p.level)).toEqual([5, 6]);
+      });
+      it("isn't taken from a copy that is broken or from another round", async () => {
+        const phone = open(new Map()), laptop = open(new Map());
+        await phone.playAs("jin"); await play(phone);
+        await laptop.playAs("jin");
+        for (const writing of ["{", "[1]", JSON.stringify(five.map(a => ({ ...a, score: 12 })))]) {
+          await laptop.take("jin", { days: "", day, writing });
+          expect(laptop.saved.attempts).toEqual([]);
+        }
+      });
     });
     it("isn't reset by signing out, but the next account on the device gets its own", async () => {
       const d = open(new Map());

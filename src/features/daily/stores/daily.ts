@@ -2,6 +2,8 @@ import { defineStore } from "pinia";
 import { computed, reactive, ref } from "vue";
 import { track, trackError, type Events } from "../../../lib/analytics";
 import { COUNT, bonusOpen, dailyKey, levelOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
+import { decodeDays, encodeDays, type DailyCopy } from "../../../lib/sync";
+import { attemptFor, readWriting } from "../attempt";
 
 const WAITS = [1000, 3000];   // ms before a second and a third try
 const PATIENCE = 15000;       // ms after which it stops trying by itself
@@ -22,7 +24,7 @@ interface Saved {
   added: boolean;              // the trickiest words went to practice
   looked: boolean;             // has opened a word on home to see the writing, so needn't be told how
   result: DailyResult | null;
-  past: { day: string; match: number; points: number; level?: number }[];
+  past: { day: string; level?: number }[];
 }
 
 const KEY = "xiexie:daily";
@@ -47,6 +49,7 @@ async function idOf(uid: string): Promise<string | null> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("xiexie-daily:" + uid));
   return [...new Uint8Array(hash)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
 }
+const MAX_WRITING = 200_000;   // characters. A round is about 20,000, and an account's document holds a million
 const NOTHING_YET = { attempts: [], passed: false, counted: false, added: false, result: null, by: "", claim: false };
 
 /** Today's five words, what has been written of them, and the result. Kept on the device, so a reload carries on. */
@@ -71,6 +74,8 @@ export const useDailyStore = defineStore("daily", () => {
   /** Every word that is going to be written has been. */
   const finished = computed(() => saved.attempts.length > COUNT || (saved.attempts.length === COUNT && !canBonus.value));
   const done = computed(() => !!saved.result);
+  /** Goes up when there may be something to sync with the account. */
+  const rev = ref(0);
 
   /**
    * Asks the server, and again if it is unreachable or stopped: a server that has just started can run out of time, and
@@ -114,7 +119,39 @@ export const useDailyStore = defineStore("daily", () => {
   function keep(result: DailyResult) {
     saved.result = result;
     saved.by = saved.player;
-    saved.past = [...saved.past.filter(p => p.day !== result.day), { day: result.day, match: result.match, points: result.points, level: levelOf(result) }].slice(-KEEP);
+    const level = levelOf(result), known = saved.past.find(p => p.day === result.day)?.level === level && !missing();
+    saved.past = [...saved.past.filter(p => p.day !== result.day), { day: result.day, level }].slice(-KEEP);
+    save();
+    if (!known) rev.value++;
+  }
+
+  /** The round that counts was written somewhere else. */
+  const missing = () => !!saved.result && attemptFor(saved.result, saved.attempts, 0) === "elsewhere";
+
+  /** What the account keeps of the daily (see lib/sync.ts), or null while this device isn't playing as that account. */
+  async function copyFor(uid: string): Promise<{ copy: DailyCopy; today: string } | null> {
+    const id = await idOf(uid);
+    if (!id || saved.player !== id || !saved.daily) return null;
+    const today = saved.daily.day;
+    const writing = saved.result && !missing() ? JSON.stringify(saved.attempts.map(({ ink, wrong, skipped, marks, score }) => ({ ink, wrong, skipped, marks, score }))) : "";
+    const fits = !!writing && writing.length <= MAX_WRITING;
+    const days = encodeDays(saved.past.flatMap(({ day, level }) => level ? [{ day, level }] : []));
+    return { today, copy: { days, day: fits ? today : "", writing: fits ? writing : "" } };
+  }
+  /** Takes in the account's copy, with what other devices added to it. */
+  async function take(uid: string, copy: DailyCopy | null) {
+    if (!copy || saved.player !== await idOf(uid)) return;
+    const theirs = decodeDays(copy.days);
+    saved.past = [...saved.past.filter(p => !theirs.some(t => t.day === p.day)), ...theirs].sort((a, b) => a.day < b.day ? -1 : 1).slice(-KEEP);
+    if (copy.day === saved.daily?.day && missing()) {
+      const attempts = readWriting(copy.writing);
+      if (attempts && attemptFor(saved.result!, attempts, 0) !== "elsewhere") saved.attempts = attempts;
+    }
+    save();
+  }
+  /** Drops this device's week, when the learner picks the account's progress over what is here. Today's go still counts. */
+  function forgetWeek() {
+    saved.past = saved.past.filter(p => p.day === saved.daily?.day);
     save();
   }
 
@@ -146,13 +183,14 @@ export const useDailyStore = defineStore("daily", () => {
     if (id === saved.player) return;
     if (id === saved.guest) {
       // Signed out. Today's result stays, so signing out isn't a second go; the rest of the week was the account's.
-      saved.past = saved.past.filter(p => p.day === saved.daily?.day);
+      forgetWeek();
     } else if (saved.by && saved.by !== saved.guest && saved.by !== id) {
       Object.assign(saved, NOTHING_YET, { attempts: [], past: [] });   // someone else's go on a shared device
     } else if (saved.result && saved.by === saved.guest) saved.claim = true;
     saved.player = id;
     save();
     await load(true);
+    rev.value++;
   }
   /** On coming back to the app: an account may have had its go on another device since. */
   const catchUp = () => load(saved.player !== saved.guest && !saved.result);
@@ -175,5 +213,5 @@ export const useDailyStore = defineStore("daily", () => {
     } catch { return "failed"; }
   }
 
-  return { saved, status, unplugged, words, chars, canBonus, finished, done, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, markLooked, send };
+  return { saved, status, unplugged, words, chars, canBonus, finished, done, rev, copyFor, take, forgetWeek, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, markLooked, send };
 });

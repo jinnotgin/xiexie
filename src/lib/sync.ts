@@ -17,18 +17,27 @@
                count is from this week
      streak    { streak, lastDay }, merged as day ranges
      settings  { levels, relaxed, at }, newest wins
+     daily     { days, day, writing }: only what home shows of the
+               daily. Trimmed on every sync, so it never grows
    ========================================================= */
 import type { Counts, Grade, Meta, ProgressRec, SyncState } from "../types";
 import { DAY, migrateLevels, weekKey, writtenThisWeek, type ProgressMap } from "./srs";
 
 export interface Streak { streak: number; lastDay: string | null }
 export interface Settings { levels: string[]; relaxed: boolean; at: number }
+/** What home shows of the daily, and no more. */
+export interface DailyCopy {
+  days: string;      // the past week's levels: "2027-01-01:2,2027-01-02:3"
+  day: string;       // the day `writing` is from
+  writing: string;   // that day's attempts as JSON (Firestore can't hold lists of lists), or "" once the day is over
+}
 export interface CloudDoc {
   epoch: string;
   progress: Record<string, string>;
   counters: Record<string, Counts>;
   streak: Streak;
   settings: Settings | null;
+  daily: DailyCopy | null;
 }
 export type CloudPatch = Partial<CloudDoc>;
 
@@ -39,7 +48,7 @@ export const freshSync = (own: Counts = { written: 0 }): SyncState =>
   ({ uid: null, epoch: null, contrib: newId(), own: { ...own }, others: { written: 0 }, settingsAt: 0 });
 
 export const emptyCloud = (epoch: string): CloudDoc =>
-  ({ epoch, progress: {}, counters: {}, streak: { streak: 0, lastDay: null }, settings: null });
+  ({ epoch, progress: {}, counters: {}, streak: { streak: 0, lastDay: null }, settings: null, daily: null });
 
 /** Fills in anything missing or malformed in a document read from Firestore. */
 /* eslint-disable @typescript-eslint/no-explicit-any -- untrusted data, checked field by field below */
@@ -51,13 +60,14 @@ export function normalizeCloud(d: any): CloudDoc {
     counters[k] = { written: num(c?.written) };
     if (typeof c?.week === "string") Object.assign(counters[k], { week: c.week, weekWritten: num(c.weekWritten) });
   }
-  const s = d?.settings;
+  const s = d?.settings, daily = d?.daily, str = (v: unknown) => (typeof v === "string" ? v : "");
   return {
     epoch: typeof d?.epoch === "string" ? d.epoch : "",
     progress: Object.fromEntries(Object.entries(obj(d?.progress)).filter(([, v]) => typeof v === "string")),
     counters,
     streak: { streak: num(d?.streak?.streak), lastDay: typeof d?.streak?.lastDay === "string" ? d.streak.lastDay : null },
     settings: s && Array.isArray(s.levels) ? { levels: s.levels, relaxed: !!s.relaxed, at: num(s.at) } : null,
+    daily: daily && typeof daily === "object" ? { days: str(daily.days), day: str(daily.day), writing: str(daily.writing) } : null,
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -99,6 +109,29 @@ export function mergeStreak(a: Streak, b: Streak): Streak {
 
 const sameStreak = (a: Streak, b: Streak) => a.streak === b.streak && a.lastDay === b.lastDay;
 
+/* ---------- The daily ---------- */
+
+const WEEK = 7;
+export const encodeDays = (days: { day: string; level: number }[]) => days.map(d => `${d.day}:${d.level}`).join();
+export const decodeDays = (s: string) => s.split(",").flatMap(x => {
+  const [day, level] = x.split(":");
+  return /^\d{4}-\d\d-\d\d$/.test(day) && Number(level) > 0 ? [{ day, level: Number(level) }] : [];
+});
+
+/**
+ * Two copies of the daily as one, cut down to what is needed on `today`: the week up to it, and writing only from that
+ * day. Both copies are of the one round a day an account gets, so for the same day either would do: the cloud's stays.
+ */
+export function mergeDaily(mine: DailyCopy, cloud: DailyCopy | null, today: string): DailyCopy {
+  const levels = new Map<string, number>();
+  for (const { day, level } of [...decodeDays(mine.days), ...decodeDays(cloud?.days ?? "")]) levels.set(day, Math.max(level, levels.get(day) ?? 0));
+  const last = [today, ...levels.keys()].sort().at(-1)!;   // another device may already be on the next day
+  const days = [...levels].filter(([day]) => dayNo(day) > dayNo(last) - WEEK).sort(([a], [b]) => a < b ? -1 : 1).map(([day, level]) => ({ day, level }));
+  const from = [cloud, mine].find(c => c?.writing && c.day === last);
+  return { days: encodeDays(days), day: from?.day ?? "", writing: from?.writing ?? "" };
+}
+const sameDaily = (a: DailyCopy, b: DailyCopy | null) => !!b && a.days === b.days && a.day === b.day && a.writing === b.writing;
+
 /* ---------- Linking a device to an account ---------- */
 
 export type LinkAction =
@@ -129,7 +162,7 @@ export function sumCounts(counters: Record<string, Counts>, except?: string, now
 /* ---------- Syncing ---------- */
 
 /** What to merge into the cloud document so it has everything this device has. Null when it already does. */
-export function pushPatch(progress: ProgressMap, meta: Meta, sync: SyncState, cloud: CloudDoc | null): CloudPatch | null {
+export function pushPatch(progress: ProgressMap, meta: Meta, sync: SyncState, cloud: CloudDoc | null, daily: { copy: DailyCopy; today: string } | null = null): CloudPatch | null {
   const base = cloud || emptyCloud(sync.epoch!);
   const patch: CloudPatch = {};
 
@@ -150,6 +183,11 @@ export function pushPatch(progress: ProgressMap, meta: Meta, sync: SyncState, cl
 
   if (sync.settingsAt > (base.settings?.at ?? -1)) patch.settings = { levels: [...meta.levels], relaxed: meta.relaxed, at: sync.settingsAt };
 
+  if (daily) {
+    const merged = mergeDaily(daily.copy, base.daily, daily.today);
+    if (!sameDaily(merged, base.daily)) patch.daily = merged;
+  }
+
   if (!cloud) patch.epoch = sync.epoch!;
   return Object.keys(patch).length ? patch : null;
 }
@@ -164,6 +202,7 @@ export function applyPatch(cloud: CloudDoc | null, patch: CloudPatch | null, epo
     counters: { ...c.counters, ...patch.counters },
     streak: patch.streak ?? c.streak,
     settings: patch.settings ?? c.settings,
+    daily: patch.daily ?? c.daily,
   };
 }
 
