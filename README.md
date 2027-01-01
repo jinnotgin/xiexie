@@ -60,7 +60,7 @@ The original generation script is not in this repository, so edit `src/data/word
 
 - **Assigning levels:** place each word at the highest level of any character in it. A character's level is the first year it appears in the syllabus, whether as 识读字 (reading) or 识写字 (writing).
 - **Safe edits:** progress is keyed by the word string itself, so updating a word's level, pinyin or English meaning preserves existing progress.
-- **After editing:** run `node scripts/daily-medians.mjs` to regenerate the stroke data (`server/medians.json`) used by the daily server.
+- **New characters:** if `chardata.json.gz` changes too, run `node scripts/daily-medians.mjs` to regenerate the stroke data (`server/medians.json`) used by the daily server.
 
 ---
 
@@ -69,6 +69,8 @@ The original generation script is not in this repository, so edit `src/data/word
 Everyone gets the same five words each day (P2 to P6, easiest first), resetting at midnight Singapore time (UTC+8). It is a one-try test with no hints; getting all five right unlocks a secret sixth word from Sec 1, and each round produces a level for that day alone alongside anonymous distribution bars (no usernames or leaderboard).
 
 Scoring rules live in `src/lib/daily.ts` and the Cloudflare Pages Function + D1 backend lives in `functions/api/daily.ts` (`migrations/`). Daily words are derived deterministically from the date and a private `DAILY_SEED` secret (`server/dailyWords.ts`), then saved by the first visitor of the day so deploys cannot change them mid-day. Without the backend, Daily is hidden and the rest of the app works normally.
+
+The server marks the ink itself (`server/marking.ts`), with the same code and model as the app, and keeps only the points. The app shows its own marks straight away and sends each character in the background; the first answer for each one counts. After changing the handwriting model or `wasm/relaxed-kernels`, run `node scripts/build-rust-wasm.mjs --server` (needs Rust with the `wasm32-unknown-unknown` target). See [docs/deployment.md](docs/deployment.md) for the CPU limits behind this.
 
 To run the daily locally:
 

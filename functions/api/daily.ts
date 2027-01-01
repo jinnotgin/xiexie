@@ -2,17 +2,19 @@
    The daily five's server: a Cloudflare Pages Function over D1.
      GET  /api/daily            today's words
      GET  /api/daily?player=id  the same, with that player's result so far
-     POST /api/daily            one player's ink for the day; replies with their result
-                                with `was` instead of ink: hands today's go from a guest to the account they signed in to
-   Scores are worked out here from the ink, which is then dropped: only points are kept. Which characters are wrong is
-   taken from the app: telling means comparing the ink with every other character, too much work for here.
+     POST /api/daily            by what it carries:
+       char       one character's ink, marked and kept until the round is finished
+       attempts   the finished round; replies with the player's result, or with the characters still `missing`
+       was        hands today's go from a guest to the account they signed in to
+   Everything is marked here from the ink, which is then dropped: only points are kept. A round can carry its ink too,
+   for any character not sent before. Marking all of a round at once takes about 45 ms of CPU, past the free plan's 10,
+   so the app sends characters one at a time (WHOLE_ROUND in src/features/daily/stores/daily.ts).
    ========================================================= */
-import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
-import { closeness } from "../../src/features/practice/lib/closeness";
+import { markOf } from "../../server/marking";
 import {
-  COUNT, bonusOpen, dailyKey, isInk, matchOf, standingOf, timeOf, totals, wordScore,
-  type Attempt, type DailyResult, type DailyWord, type Ink,
+  COUNT, bonusOpen, dailyKey, isInk, standingOf, timeOf, totals, wordScore,
+  type DailyResult, type DailyWord, type Ink,
 } from "../../src/lib/daily";
 
 interface Statement { bind(...v: unknown[]): Statement; first<T>(): Promise<T | null>; all<T>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
@@ -54,8 +56,12 @@ async function answer(c: Context, how: (c: Context) => Promise<Response>): Promi
 export const onRequestGet = (c: Context) => answer(c, today);
 export const onRequestPost = (c: Context) => answer(c, submit);
 
+/** The last day read. Its words can't change, and every character sent needs them. */
+let known: { db: Env["DB"]; day: string; words: DailyWord[] } | null = null;
+
 /** A day's six words. The first visitor of the day saves them, so an update to the app can't change them mid-day. */
 async function wordsOf(env: Env, day: string): Promise<DailyWord[] | null> {
+  if (known?.db === env.DB && known.day === day) return known.words;
   const saved = () => env.DB.prepare("SELECT words FROM daily WHERE day = ?").bind(day).first<{ words: string }>();
   let row = await saved();
   if (!row && env.DAILY_SEED) {
@@ -63,9 +69,10 @@ async function wordsOf(env: Env, day: string): Promise<DailyWord[] | null> {
       .bind(day, JSON.stringify(await wordsFor(day, env.DAILY_SEED))).run();
     row = await saved();
   }
-  return row && JSON.parse(row.words);
+  if (!row) return null;
+  known = { db: env.DB, day, words: JSON.parse(row.words) };
+  return known.words;
 }
-const strokesOf = (c: string): Ink => JSON.parse((medians as Record<string, string>)[c]);
 
 async function today({ request, env }: Context): Promise<Response> {
   const day = dailyKey();
@@ -84,7 +91,7 @@ async function reply(env: Env, day: string, all: DailyWord[], player: unknown) {
 async function submit({ request, env }: Context): Promise<Response> {
   const text = await request.text();
   if (text.length > MAX_BODY) return refuse("too-big", 413);
-  let body: { day?: unknown; player?: unknown; attempts?: unknown; was?: unknown };
+  let body: { day?: unknown; player?: unknown; attempts?: unknown; char?: unknown; was?: unknown };
   try { body = JSON.parse(text) ?? {}; } catch { return refuse("bad-json"); }
   const { day, player } = body;
   if (!isPlayer(player)) return refuse("bad-player");
@@ -99,29 +106,56 @@ async function submit({ request, env }: Context): Promise<Response> {
     await env.DB.prepare("UPDATE OR IGNORE scores SET player = ? WHERE day = ? AND player = ?").bind(player, day, body.was).run();
     return reply(env, day, words, player);
   }
+  if (body.char !== undefined) return markChar(env, day, player, words, body.char);
+
   const attempts = readAttempts(body.attempts, words);
   if (!attempts) return refuse("bad-attempts");
-
-  const scores = attempts.map((a, i) => wordScore(a.ink.map((ink, k) => matchOf(closeness(ink, strokesOf([...words[i].w][k])))), a));
-  if (scores.length > COUNT && !bonusOpen(scores)) return refuse("bad-attempts");
+  const row = await env.DB.prepare("SELECT marks FROM marks WHERE day = ? AND player = ?").bind(day, player).first<{ marks: string }>();
+  const kept: Record<string, number> = row ? JSON.parse(row.marks) : {};
+  const missing: [number, number][] = [];
+  const all = attempts.map((a, i) => wordScore([...words[i].w].map((ch, k) => {
+    const mark = kept[`${i}-${k}`] ?? (a.skipped ? 0 : a.ink && markOf(a.ink[k], ch));   // the first answer counts
+    if (mark === undefined) missing.push([i, k]);
+    return mark ?? 0;
+  })));
+  if (missing.length) return json({ error: "missing", missing }, 409);
+  // A sixth word the app opened but these marks don't is left out, rather than losing the player their round.
+  const scores = bonusOpen(all) ? all : all.slice(0, COUNT);
   const t = totals(scores);
   // Sending twice (a lost reply, a second tab) keeps the first score.
   await env.DB.prepare("INSERT INTO scores (day, player, points, words, at, times) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
-    .bind(day, player, t.points, JSON.stringify(scores), now, JSON.stringify(attempts.map(a => a.ms ?? null))).run();
+    .bind(day, player, t.points, JSON.stringify(scores), now, JSON.stringify(scores.map((_, i) => attempts[i].ms ?? null))).run();
   return json({ result: await resultFor(env, day, player) });
 }
 
+/** Marks one character. The first answer stays: sending it again, from any device, changes nothing. */
+async function markChar(env: Env, day: string, player: string, words: DailyWord[], v: unknown): Promise<Response> {
+  const { at, k, ink } = (v ?? {}) as { at?: unknown; k?: unknown; ink?: unknown };
+  const ch = Number.isInteger(at) && Number.isInteger(k) && [...words[at as number]?.w ?? ""][k as number];
+  if (!ch || !isInk(ink)) return refuse("bad-char");
+  const key = `${at}-${k}`, mark = markOf(ink, ch);
+  await env.DB.prepare("INSERT INTO marks (day, player, marks) VALUES (?1, ?2, json_object(?3, ?4)) ON CONFLICT DO UPDATE SET marks = json_insert(marks, '$.\"' || ?3 || '\"', ?4)")
+    .bind(day, player, key, mark).run();
+  return json({ ok: true });
+}
+
+/** A finished word: with its ink, or without when its characters were sent as they were written. */
+interface Finished { ink?: Ink[]; skipped: boolean; ms?: number }
+
 /** The attempts, if they are ones today's words could have. */
-function readAttempts(v: unknown, words: DailyWord[]): Attempt[] | null {
+function readAttempts(v: unknown, words: DailyWord[]): Finished[] | null {
   if (!Array.isArray(v) || (v.length !== COUNT && v.length !== COUNT + 1)) return null;
-  const out: Attempt[] = [];
+  const out: Finished[] = [];
   for (const [i, a] of v.entries()) {
-    const skipped = a?.skipped === true, wrong = Array.isArray(a?.wrong) ? a.wrong : [], ink = skipped ? [] : a?.ink;
-    if (!Array.isArray(ink) || (!skipped && ink.length !== [...words[i].w].length) || !ink.every(isInk)) return null;
-    if (!skipped && !ink.some(d => d.length)) return null;   // one character can be left blank, not the whole word
+    const skipped = a?.skipped === true, ink = skipped ? undefined : a?.ink;
+    if (!a || typeof a !== "object") return null;
+    if (ink !== undefined) {
+      if (!Array.isArray(ink) || ink.length !== [...words[i].w].length || !ink.every(isInk)) return null;
+      if (!ink.some(d => d.length)) return null;   // one character can be left blank, not the whole word
+    }
     // The time is the app's word for it, and missing from copies that haven't updated yet. It scores nothing.
     const ms = !skipped && Number.isFinite(a?.ms) && a.ms >= 0 && a.ms <= MAX_MS ? Math.round(a.ms) : undefined;
-    out.push({ ink, wrong, skipped, ms });
+    out.push({ ink, skipped, ms });
   }
   return out;
 }

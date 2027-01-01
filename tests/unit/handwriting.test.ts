@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agreedRival, parseCandidates, toRequestInk } from "../../src/features/practice/lib/handwriting";
+import { parseCandidates, toRequestInk } from "../../src/features/practice/lib/handwriting";
+import { agreedRival } from "../../src/features/practice/lib/inkCheck";
 import type { Pt } from "../../src/features/practice/lib/relaxed";
 
 describe("toRequestInk", () => {

@@ -56,13 +56,13 @@ export interface Events {
   /** The first-round warm-up: the writing style picked from the two demos, and how long it took. */
   onboarding_warmup: { chosen: Mode; seconds: number };
   daily_started: Record<string, never>;
-  daily_completed: { match: number; points: number; bonus_written: boolean };
+  daily_completed: { match: number; points: number; bonus_written: boolean; differs: number };
   daily_word_marked: { word: string; wrong: number; matches: number[] };
   /** The round reached the server, and how many tries that took. */
   daily_sent: { tries: number; ms: number };
-  /** One try at reaching the daily's server that didn't work. The last one is also reported as an error. */
+  /** One try at reaching the daily's server that didn't work, apart from those in the background. The last one is also reported as an error. */
   daily_request_failed: {
-    request: "load" | "send"; try: number; will_retry: boolean; ms: number;
+    request: "load" | "mark" | "send"; try: number; will_retry: boolean; ms: number;
     // "blocked": no answer the app may read. On xiexie.web.app that includes Cloudflare stopping the server.
     reason: "offline" | "timeout" | "blocked" | "refused";
     status: number;   // 0 without an answer

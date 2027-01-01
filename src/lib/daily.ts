@@ -66,7 +66,7 @@ export const isFar = (match: number) => match < FAR;
 const worth = (match: number) => isFar(match) ? 0 : Math.max(HALF + 1, match);
 
 /** A word's score: its characters' average, a wrong one being worth nothing. Nothing at all for a skip. */
-export function wordScore(matches: number[], a: Pick<Attempt, "wrong" | "skipped">): number {
+export function wordScore(matches: number[], a: Pick<Attempt, "wrong" | "skipped"> = { wrong: [], skipped: false }): number {
   if (a.skipped || !matches.length) return 0;
   return Math.round(matches.reduce((sum, n, i) => sum + (a.wrong.includes(i) ? 0 : worth(n)), 0) / matches.length);
 }

@@ -3,12 +3,22 @@ import { computed, reactive, ref } from "vue";
 import { track, trackError, type Events } from "../../../lib/analytics";
 import { COUNT, bonusOpen, dailyKey, levelOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
 
+/**
+ * How ink reaches the server, which marks it again. False: each character goes by itself as soon as its word is handed
+ * in, and the round ends with a request that only adds up, which keeps each one within the free plan's 10 ms of CPU.
+ * True: the whole round goes in one request at the end, about 45 ms, which needs the paid plan. The server takes both,
+ * so this is the only thing to change.
+ */
+const WHOLE_ROUND = false;
+
 const WAITS = [1000, 3000];   // ms before a second and a third try
 const PATIENCE = 15000;       // ms after which it stops trying by itself
-interface Answer { status: number; body: { daily?: Daily; result?: DailyResult | null; error?: string } | null }
+interface Answer { status: number; body: { daily?: Daily; result?: DailyResult | null; error?: string; ok?: boolean; missing?: Place[] } | null }
 
 /** A word as written on this device, with the scores shown along the way (the server works out its own). */
 export interface Written extends Attempt { score: number }
+/** Which word, and which of its characters. */
+type Place = [number, number];
 
 interface Saved {
   guest: string;               // a random id for this browser; it says nothing about who this is
@@ -72,9 +82,9 @@ export const useDailyStore = defineStore("daily", () => {
   /**
    * Asks the server, and again if it is unreachable or stopped: a server that has just started can run out of time, and
    * is quicker the next time. Asking twice is safe, since the first round to arrive counts. Throws when it gives up.
-   * `quiet` is one try that isn't reported, for checking again in the background after that.
+   * `quiet` is one try that isn't reported, for what is done in the background and asked for again later.
    */
-  async function ask(request: "load" | "send", init?: RequestInit, quiet = false): Promise<Answer> {
+  async function ask(request: Events["daily_request_failed"]["request"], init?: RequestInit, quiet = false): Promise<Answer> {
     const start = performance.now();
     for (let n = 1; ; n++) {
       let status = 0, code = "", reason: Events["daily_request_failed"]["reason"] = "refused";
@@ -87,7 +97,7 @@ export const useDailyStore = defineStore("daily", () => {
         code = body?.error ?? /error[ -]code\D{0,3}(\d{4})/i.exec(text)?.[1] ?? "";
         if (status < 500 && status !== 429) {
           if (request === "send" && body?.result) track("daily_sent", { tries: n, ms: Math.round(performance.now() - start) });
-          else if (request === "send" && status !== 410) report(false);
+          else if (request !== "load" && !body?.ok && !body?.missing && status !== 410) report(false);
           return { status, body };
         }
       } catch (e) {
@@ -154,21 +164,48 @@ export const useDailyStore = defineStore("daily", () => {
   /** On coming back to the app: an account may have had its go on another device since. */
   const catchUp = () => load(saved.player !== saved.guest && !saved.result);
 
-  function add(a: Written) { saved.attempts.push(a); saved.by = saved.player; save(); }
+  function add(a: Written) {
+    const at = saved.attempts.push(a) - 1;
+    saved.by = saved.player;
+    save();
+    if (!WHOLE_ROUND) handIn([...words.value[at].w].map((_, k): Place => [at, k]));
+  }
   function passBonus() { saved.passed = true; save(); }
   function markCounted() { saved.counted = true; save(); }
   function markAdded() { saved.added = true; save(); }
 
-  /** Sends the day's ink. "late" means the day is over and it can no longer count. */
-  async function send(): Promise<"ok" | "failed" | "late"> {
+  // Sent as plain text: JSON would make browsers on the old address ask permission first, with a request of its own.
+  const post = (request: "mark" | "send", more: object, quiet = false, day = saved.daily!.day, player = saved.player) =>
+    ask(request, { method: "POST", body: JSON.stringify({ day, player, ...more }) }, quiet);
+
+  // Blanks and skips go too: seeing the answer uses up the go.
+  const charsAt = (places: Place[]) => places.map(([at, k]) => ({ at, k, ink: saved.attempts[at]?.ink[k] ?? [] }));
+  /** Has characters marked, one at a time, stopping at one the server won't take. Throws when it can't be reached. */
+  async function mark(chars: ReturnType<typeof charsAt>, quiet = false, day = saved.daily!.day, player = saved.player) {
+    for (const char of chars) if ((await post("mark", { char }, quiet, day, player)).status !== 200) return;
+  }
+
+  let handing: Promise<void> = Promise.resolve();
+  /** Sends a word's characters while the player carries on. What doesn't arrive is asked for at the end. */
+  function handIn(places: Place[]) {
+    const { day } = saved.daily!, { player } = saved, chars = charsAt(places);
+    handing = handing.then(() => mark(chars, true, day, player)).catch(() => { /* asked for at the end */ });
+  }
+
+  /** Finishes the round. "late" means the day is over and it can no longer count. */
+  async function send(whole = WHOLE_ROUND): Promise<"ok" | "failed" | "late"> {
     if (saved.result) return "ok";
-    const attempts = saved.attempts.map(({ ink, wrong, skipped, ms }) => ({ ink, wrong, skipped, ms }));
     try {
-      // Sent as plain text: JSON would make browsers on the old address ask permission first, with a request of its own.
-      const { status: code, body } = await ask("send", { method: "POST", body: JSON.stringify({ day: saved.daily!.day, player: saved.player, attempts }) });
-      if (body?.result) { keep(body.result); return "ok"; }
-      return code === 410 ? "late" : "failed";
-    } catch { return "failed"; }
+      await handing;
+      for (let tries = 0; tries < 3; tries++) {
+        const attempts = saved.attempts.map(({ ink, skipped, ms }) => ({ ink: whole ? ink : undefined, skipped, ms }));
+        const { status: code, body } = await post("send", { attempts });
+        if (body?.result) { keep(body.result); return "ok"; }
+        if (!body?.missing) return code === 410 ? "late" : "failed";
+        await mark(charsAt(body.missing));
+      }
+    } catch { /* unreachable */ }
+    return "failed";
   }
 
   return { saved, status, unplugged, words, canBonus, finished, done, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, send };

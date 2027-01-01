@@ -6,6 +6,10 @@ import { gunzipSync } from "node:zlib";
 import { clockTime, timeOf, isFar, isRight, dailyNumber, dateInChinese, levelName, levelOf, type Attempt, type DailyResult, type Ink, type Point, bonusOpen, dailyKey, endOfDaily, matchOf, neatness, packInk, shareText, standingLine, standingOf, totals, upTo, TOP, wordScore } from "../../src/lib/daily";
 import { wordsFor } from "../../server/dailyWords";
 import { useDailyStore } from "../../src/features/daily/stores/daily";
+import { markOf } from "../../server/marking";
+import { markInk } from "../../src/features/practice/lib/mark";
+import { makeChecker } from "../../src/features/practice/lib/relaxed";
+import { readRelaxedModel } from "../fixtures/relaxedModel";
 import medians from "../../server/medians.json";
 import words from "../../src/data/words.json";
 import { type Env, onRequestGet, onRequestPost } from "../../functions/api/daily";
@@ -109,11 +113,10 @@ describe("daily words", () => {
       expect(gap).toBeGreaterThan(100);
     }
   });
-  it("can be scored with the server's stroke data (if not: node scripts/daily-medians.mjs)", () => {
+  it("can be marked with the server's stroke data, which has every character (if not: node scripts/daily-medians.mjs)", () => {
     const own = medians as Record<string, string>;
-    for (const c of new Set(words.filter(w => [...w.w].length === 2).flatMap(w => [...w.w]))) {
-      expect(own[c], c).toBe(DATA[c] && JSON.stringify(DATA[c].medians));
-    }
+    expect(Object.keys(own).length).toBe(Object.keys(DATA).length);
+    for (const c of Object.keys(DATA)) if (own[c] !== JSON.stringify(DATA[c].medians)) expect.fail(c);
   });
 });
 
@@ -129,6 +132,24 @@ function database(): Env["DB"] & { raw: DatabaseSync } {
   });
   return { raw, prepare };
 }
+
+describe("the server's marking", () => {
+  const app = makeChecker(DATA, readRelaxedModel("rsimd"));
+  const inApp = (ink: Ink, ch: string) => { const { right, match } = markInk(app, ink, ch); return right ? match : 0; };
+  const PAIRS = Number(process.env.PAIRS) || 60;
+  it("agrees with the app's (if not: node scripts/build-rust-wasm.mjs --server)", () => {
+    const chars = [...new Set(words.filter(w => w.w.length === 2).filter((_, i, all) => i % Math.ceil(all.length / PAIRS) === 0).flatMap(w => [...w.w]))];
+    let wrong = 0;
+    chars.forEach((c, i) => {
+      const ink = asInk(c), wobbly = ink.map(s => s.map(([x, y], n): Point => [x + 25 * Math.sin(n * 5 + i), y + 25 * Math.cos(n * 3 + i)]));
+      for (const [d, as] of [[ink, c], [wobbly, c], [ink.slice(0, -1), c], [ink, chars[(i + 1) % chars.length]]] as const) {
+        expect(markOf(d, as), `${c} as ${as}`).toBe(inApp(d, as));
+        if (!markOf(d, as)) wrong++;
+      }
+    });
+    expect(wrong).toBeGreaterThan(chars.length);   // the cut and mistaken ones: both sides of the line are compared
+  }, 600000);
+});
 
 describe("daily server", () => {
   let env: Env & { DB: ReturnType<typeof database> };
@@ -172,9 +193,45 @@ describe("daily server", () => {
     }
     expect((await send([{ ink: [[], []], wrong: [0, 1], skipped: false }, ...rest])).error).toBe("bad-attempts");
   });
-  it("refuses a bonus that wasn't earned, and nonsense", async () => {
+  it("decides what is right itself, and leaves out a bonus that wasn't earned", async () => {
+    const [a, b, c, d, e, f] = WORDS;
+    const { result } = await send([wrote(a, { wrong: [0, 1] }), wrote(b), wrote(c), wrote(d), { ...wrote(d), wrong: [] }, wrote(f)]);
+    expect(result).toMatchObject({ words: [100, 100, 100, 100, 0], bonus: null, points: 400 });
+    expect((await send([a, b, c, d, e, f].map(w => wrote(w)), "e".repeat(20))).result.bonus).toBe(100);
+  });
+  describe("a character at a time", () => {
+    const post = async (more: object, player = me) => {
+      const res = await onRequestPost({ env, request: new Request("http://x/api/daily", { method: "POST", body: JSON.stringify({ day, player, ...more }) }) });
+      return { status: res.status, ...(await res.json()) as { result?: DailyResult; error?: string; missing?: number[][] } };
+    };
+    const char = (at: number, k: number, ink: unknown = asInk([...WORDS[at]][k]), player = me) => post({ char: { at, k, ink } }, player);
+    const done = { attempts: WORDS.slice(0, 5).map(() => ({ skipped: false, ms: 1000 })) };
+    it("adds up to the same result, once every character is in", async () => {
+      for (let at = 0; at < 5; at++) for (const k of [0, 1]) if (at !== 3 || k) expect((await char(at, k)).status).toBe(200);
+      expect(await post(done)).toMatchObject({ status: 409, missing: [[3, 0]] });
+      await char(3, 0);
+      const { result } = await post(done);
+      expect(result).toEqual((await send(WORDS.slice(0, 5).map(w => wrote(w, { ms: 1000 })), "w".repeat(20))).result);
+      expect(result!.points).toBe(500);
+    });
+    it("keeps the first answer, even over ink sent with the round", async () => {
+      await char(0, 0, []);
+      await char(0, 0);
+      await char(0, 1, asInk("水"));
+      expect((await send(WORDS.slice(0, 5).map(w => wrote(w)))).result.words).toEqual([0, 100, 100, 100, 100]);
+      await char(0, 0, undefined, "z".repeat(20));
+      const { marks } = env.DB.raw.prepare("SELECT marks FROM marks WHERE player = ?").get("z".repeat(20))!;
+      expect(JSON.parse(marks as string)).toEqual({ "0-0": 100 });
+    });
+    it("refuses nonsense", async () => {
+      for (const [at, k, ink] of [[6, 0], [0, 2], ["x", 0], [0, "length"], [-1, 0], [0, 0, [[["x"]]]], [0, 0, null]] as [never, never, unknown][]) {
+        expect((await post({ char: { at, k, ink: ink === undefined ? [] : ink } })).error).toBe("bad-char");
+      }
+      expect((await post({ char: null })).error).toBe("bad-char");
+    });
+  });
+  it("refuses nonsense", async () => {
     const five = WORDS.slice(0, 5).map(w => wrote(w));
-    expect((await send([...five.slice(0, 4), wrote("距离", { wrong: [0] }), wrote("翠绿")])).error).toBe("bad-attempts");
     expect((await send(five.slice(1))).error).toBe("bad-attempts");
     expect((await send([{ ink: [[["x"]]] }, ...five.slice(1)])).error).toBe("bad-attempts");
     expect((await send([null, ...five.slice(1)])).error).toBe("bad-attempts");
@@ -243,6 +300,36 @@ describe("daily server", () => {
     const play = async (d: ReturnType<typeof useDailyStore>) => { five.forEach(a => d.add(a)); d.passBonus(); return d.send(); };
     const players = () => env.DB.raw.prepare("SELECT COUNT(*) AS n FROM scores").get()!.n;
 
+    it("sends each character as its word is handed in, and at the end only what got lost", async () => {
+      const d = open(new Map()), sent: string[] = [], real = fetch;
+      let down = 0;
+      vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+        const b = init?.body ? JSON.parse(init.body as string) : null;
+        if (b) sent.push(b.char ? `${b.char.at}-${b.char.k}` : b.attempts.some((a: Attempt) => a.ink) ? "round with ink" : "round");
+        return down-- > 0 ? Promise.reject(new Error("offline")) : real(url, init);
+      });
+      await d.load();
+      d.add(five[0]);
+      await vi.waitFor(() => expect(sent).toEqual(["0-0", "0-1"]));
+      down = 1;   // the second word's first character gets lost, and the rest of that word waits
+      five.slice(1).forEach(a => d.add(a));
+      d.passBonus();
+      expect(await d.send()).toBe("ok");
+      expect(sent.slice(2)).toEqual(["1-0", "2-0", "2-1", "3-0", "3-1", "4-0", "4-1", "round", "1-0", "1-1", "round"]);
+      expect(d.saved.result?.points).toBe(500);
+    });
+    it("can send the whole round at once instead", async () => {
+      const d = open(new Map());
+      await d.load();
+      const real = fetch, bodies: string[] = [];
+      vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+      five.forEach(a => d.add(a)); d.passBonus();
+      expect(await d.send(true)).toBe("failed");
+      vi.stubGlobal("fetch", (url: string, init?: RequestInit) => { bodies.push(init?.body as string); return real(url, init); });
+      expect(await d.send(true)).toBe("ok");
+      expect(bodies).toHaveLength(1);
+      expect(d.saved.result?.points).toBe(500);
+    });
     it("holds in one browser after a reload, for a guest", async () => {
       const browser = new Map<string, string>();
       const d = open(browser);

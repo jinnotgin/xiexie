@@ -24,6 +24,13 @@ Xiě Xiě runs at two addresses, with Cloudflare serving the daily (听写) back
 
 Cloudflare's free tier includes **100,000 requests/day**, **5 million D1 row reads/day**, and **10 ms CPU/request**. Exceeding a limit pauses the daily until 00:00 UTC without incurring charges.
 
+### Marking within 10 ms of CPU
+
+The server marks every character itself (`server/marking.ts`). One takes about 6 ms once a server has warmed up, so the app sends them one at a time: 11 to 13 requests a round, or about 7,000 rounds a day.
+
+- **Cold servers go over:** the first character on a new server takes 20–30 ms and the next few about 10 ms. Cloudflare let all of them through in tests on 31 December 2026 but doesn't promise to. A character it refuses (error 1102) is sent again when the round ends.
+- **On the paid plan:** a whole round fits in one request of about 45 ms. Set `WHOLE_ROUND` to `true` in `src/features/daily/stores/daily.ts` and release the app. The server accepts both, so copies that haven't updated keep working.
+
 ### Cross-origin wiring
 
 `npm run build:firebase` builds to `dist-firebase/` with `VITE_CLOUDFLARE_HOST=https://xiexie.itsjin.com`. That causes `xiexie.web.app` to fetch large assets from Cloudflare with automatic fallback to Firebase's copy (`src/lib/hosted.ts`, `src/sw.js`) and send `/api/daily` requests to Cloudflare (`src/features/daily/stores/daily.ts`).
@@ -128,6 +135,7 @@ Then open both `xiexie.web.app` and `xiexie.itsjin.com`—once in a fresh browse
 When daily requests fail after retries, check **PostHog**:
 
 - **Error tracking:** `Daily send failed: ...` / `Daily load failed: ...` (logged once retries are exhausted).
+- **Characters sent while writing** are tried once and not reported, since the end of the round asks for any that are missing. Failures there are reported as `Daily mark failed: ...`.
 - **Events:** `daily_request_failed` (per failed attempt) and `daily_sent` (includes attempt count). Offline failures are logged as events only and flush if the app remains open when connectivity returns.
 - **CPU limit (`code` 1102):** means the Cloudflare Worker exceeded the free-tier 10 ms CPU budget (fixed by upgrading to the paid plan). On `xiexie.web.app`, the browser hides Cloudflare's error page behind a CORS failure, so it appears in PostHog as `reason: "blocked"` with `status: 0`—cross-check against exceeded-CPU metrics in the Cloudflare dashboard.
 

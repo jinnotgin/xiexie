@@ -47,6 +47,17 @@ describe("reaching the daily's server", () => {
     expect(track).toHaveBeenCalledWith("daily_sent", expect.objectContaining({ tries: 3 }));
     expect(trackError).not.toHaveBeenCalled();
   });
+  it("tries a character once while the player writes, and again with reports only when the round needs it", async () => {
+    const OK = json({ ok: true }), MISSING = json({ error: "missing", missing: [[0, 0], [0, 1]] }, 409);
+    const d = await played(STOPPED, MISSING, OK, STOPPED, OK, DONE);
+    d.add({ ink: [[[[1, 1]]], [[[2, 2]]]], wrong: [], skipped: false, score: 100 });
+    await vi.runAllTimersAsync();
+    expect([asked, track.mock.calls.length]).toEqual([1, 0]);
+    expect(await run(d.send())).toBe("ok");
+    expect(asked).toBe(6);
+    expect(failures()).toMatchObject([{ request: "mark", try: 1, will_retry: true, code: "1102" }]);   // not the 409, nor the ones that worked
+    expect(trackError).not.toHaveBeenCalled();
+  });
   it("gives up after three, with one error", async () => {
     const d = await played(STOPPED, STOPPED, STOPPED);
     expect(await run(d.send())).toBe("failed");

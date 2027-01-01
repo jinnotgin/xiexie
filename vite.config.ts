@@ -22,6 +22,13 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     {
+      // The server imports its model as a compiled module, the way Cloudflare gives it. Only tests need this.
+      name: "wasm-module",
+      apply: () => !!process.env.VITEST,
+      enforce: "pre",
+      load: id => id.endsWith(".wasm") ? `import { readFileSync } from "node:fs";\nexport default new WebAssembly.Module(readFileSync(${JSON.stringify(id)}));` : null,
+    },
+    {
       name: "build-commit-meta",
       transformIndexHtml: () => [
         { tag: "meta", attrs: { name: "build-commit", content: commit }, injectTo: "head" },
