@@ -92,7 +92,44 @@ const HYBRID_GEOM_TIE_MAX = 0.115;
 // It learnt from pen on paper only and doubts finished phone writing, so it can't outvote a full count.
 const UNF_PCOMP_MAX = 0.85;        // run it when CNN pComplete is below this
 const UNF_PROB_THRESH = 0.60;      // its unfinished-probability cutoff
-const JOINED = 2 / 3;              // `finished` is only for ink joined up this much. With nearly every stroke apart, one short is more likely a stroke left out
+const JOINED = 2 / 3;              // `finished`, and splitting at turns, are only for ink joined up this much. With nearly every stroke apart, one short is more likely a stroke left out
+
+const TURN_REACH = 0.1;            // a turn is measured between headings this share of the ink's size either side of it
+const TURN_COS = Math.cos(50 * Math.PI / 180); // the gentlest turn a joined stroke is split at
+const SPLIT_PCOMP_MIN = 0.92;      // joined ink is only split when the CNN finds it this likely to be complete
+
+/** The ink with one stroke split at a sharp turn, once for each such turn. */
+function splitAtTurns(strokes: Pt[][]): { strokes: Pt[][]; at: number }[] {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of strokes) for (const [x, y] of s) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const reach = TURN_REACH * Math.max(x1 - x0, y1 - y0);
+  if (!(reach > 0)) return [];
+  return strokes.flatMap((st, at) => {
+    const cum = [0];
+    for (let i = 1; i < st.length; i++) cum.push(cum[i - 1] + dist(st[i - 1], st[i]));
+    const end = cum[cum.length - 1], turns: number[] = [];
+    let best = -1, bestCos = TURN_COS;
+    for (let i = 1, a = 0, b = 0; i < st.length - 1; i++) {
+      if (cum[i] < reach || end - cum[i] < reach) continue;
+      while (cum[i] - cum[a + 1] >= reach) a++;
+      while (cum[b] - cum[i] < reach) b++;
+      const ax = st[i][0] - st[a][0], ay = st[i][1] - st[a][1], bx = st[b][0] - st[i][0], by = st[b][1] - st[i][1];
+      const cos = (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1);
+      if (best >= 0 && cum[i] - cum[best] > reach) { turns.push(best); best = -1; bestCos = TURN_COS; }
+      if (cos < bestCos) { best = i; bestCos = cos; }
+    }
+    if (best >= 0) turns.push(best);
+    return turns.map(i => ({ strokes: [...strokes.slice(0, at), st.slice(0, i + 1), st.slice(i), ...strokes.slice(at + 1)], at }));
+  });
+}
+
+/** Whether the ink's strokes `at` and `at + 1`, once one, run opposite ways round to fit the reference. */
+function turnsBack(strokes: Pt[][], at: number, ref: Shape): boolean {
+  const split = normalize(strokes, true), { strokes: sorted } = canonicalize(split, split.map(sampleStroke), ref.samples);
+  return sorted.includes(split[at]) !== sorted.includes(split[at + 1]); // a stroke turned round is a new array
+}
 
 /** Whether the completeness model reads the ink as unfinished. */
 function looksUnfinished(
@@ -963,7 +1000,24 @@ export function makeChecker(data: Record<string, CharMedians>, model?: FreehandM
     return { ok, okAsFinal, rank, score, geom: geomTarget, best, bestScore, rival, rivalScore, incomplete, finished, clean };
   }
 
+  /**
+   * Checks the ink as written. Joined-up ink that fails may have a stroke running backwards after a turn
+   * (the middle 横 of 已, written straight on from the 横折), which can't be turned round while it is part
+   * of another. So when the CNN reads well joined-up ink as the whole character, it is checked again split at each such turn.
+   */
   function checkWithCnn(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean, finishedLimit = -1): Verdict {
+    const v = checkOnce(strokes, target, cnn, needClean, finishedLimit);
+    if (v.ok || cnn.best !== target || cnn.pComplete < SPLIT_PCOMP_MIN || strokes.length > data[target].medians.length * JOINED) return v;
+    let best = v;
+    for (const split of splitAtTurns(strokes)) {
+      if (!turnsBack(split.strokes, split.at, ref(target).shape)) continue;
+      const again = checkOnce(split.strokes, target, cnn, needClean, finishedLimit);
+      if (again.ok && (!best.ok || again.score < best.score)) best = again;
+    }
+    return best;
+  }
+
+  function checkOnce(strokes: Pt[][], target: string, cnn: CnnPrediction, needClean: boolean, finishedLimit: number): Verdict {
     const wasmRes = checkWithCnnWasm(strokes, target, cnn, needClean, finishedLimit);
     if (wasmRes) return wasmRes;
     const shape = shapeOf(normalize(strokes, true), false, false);
