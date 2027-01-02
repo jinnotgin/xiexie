@@ -1,4 +1,4 @@
-import { CURSIVE_ZI, XI, TA, dense } from "../fixtures/freehand";
+import { CURSIVE_ZI, XI, TA, YI, dense } from "../fixtures/freehand";
 import { freehandHint } from "../../src/features/practice/lib/freehandHint";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -28,6 +28,13 @@ describe.each(ENGINES)("freehand checker on %s", engine => {
       expect(on.check(ink, char === "国" ? "字" : "国").ok, char).toBe(false);
     }
     expect(on.check(CURSIVE_ZI, "字").ok).toBe(true);
+  });
+
+  it("accepts a stroke joined on backwards after a turn, but not as a look-alike or unfinished", () => {
+    const ink = YI.map(dense);
+    expect(on.check(ink, "已")).toMatchObject({ ok: true, rank: 1, incomplete: false });
+    for (const c of "己巳") expect(on.check(ink, c).ok, c).toBe(false);
+    for (const stroke of ink) expect(on.check([stroke], "已").ok).toBe(false);
   });
 });
 
