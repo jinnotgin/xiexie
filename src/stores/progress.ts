@@ -6,7 +6,6 @@ import { Store } from "../lib/storage";
 import { loadCharData } from "../lib/chardata";
 import { loadBrushFont } from "../lib/brushFont";
 import { loadFreehandModel } from "../lib/freehandModel";
-import { bothNames, savedFreehand } from "../lib/legacyFreehand";
 import { DEFAULT_META, addWritten, applyWritten, fromPractice, migrateLevels, missedProgress, nextProgress, reviewQueue, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
 import type { Growth } from "../lib/world";
@@ -70,13 +69,13 @@ export const useProgressStore = defineStore("progress", () => {
   /** (Re)reads everything from IndexedDB, e.g. after another tab signed in or out. */
   async function load() {
     const recs = await Store.allProgress();
-    const saved = await Store.getMeta();
+    const saved: Partial<Meta> & { relaxed?: boolean } | null = await Store.getMeta();
     progress.clear();
     recs.forEach(p => progress.set(p.id, p));
     // Freehand is only the default for someone new: whoever has practised keeps the mode they had, even if it was
     // never saved, which meant stroke by stroke.
-    replaceMeta({ ...saved, freehand: practised() || saved?.warmedUp ? !!savedFreehand(saved) : true });
-    delete (meta as Partial<Meta> & { relaxed?: boolean }).relaxed; // freehand's old name
+    replaceMeta({ ...saved, freehand: practised() || saved?.warmedUp ? !!(saved?.freehand ?? saved?.relaxed) : true });
+    delete (meta as Partial<Meta> & { relaxed?: boolean }).relaxed; // freehand's name until January 2027, still on devices not opened since
     delete (meta as Partial<Meta> & { id?: string }).id;
     delete (meta as Partial<Meta> & { tracing?: boolean }).tracing; // retired setting
     delete (meta as Partial<Meta> & { xp?: number }).xp;            // retired XP counter
@@ -85,7 +84,7 @@ export const useProgressStore = defineStore("progress", () => {
     if (!meta.sync) meta.sync = freshSync({ written: meta.written });
   }
 
-  const saveMeta = () => Store.putMeta({ ...meta, ...bothNames(meta.freehand) });
+  const saveMeta = () => Store.putMeta(meta);
   const changed = () => { rev.value++; };
 
   async function setLevel(id: string) {

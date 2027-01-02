@@ -50,7 +50,7 @@ describe("progress store", () => {
     expect(await open({ freehand: true }, true)).toBe(true);
   });
 
-  it("keeps a mode saved under its old name, and saves it under both", async () => {
+  it("keeps a mode saved on this device under its old name, and saves it under the new one", async () => {
     for (const relaxed of [true, false]) {
       setActivePinia(createPinia());
       await Store.reset();
@@ -58,13 +58,9 @@ describe("progress store", () => {
       const learner = useProgressStore();
       await learner.load();
       expect(learner.meta.freehand).toBe(relaxed);
-      expect(learner.meta).not.toHaveProperty("relaxed");
       await learner.setLevel("p2");
-      expect(await Store.getMeta()).toMatchObject({ freehand: relaxed, relaxed });
-      await learner.setStrict(relaxed);   // the other mode
-      expect(await Store.getMeta()).toMatchObject({ freehand: !relaxed, relaxed: !relaxed });
-      await learner.load();
-      expect(learner.meta.freehand).toBe(!relaxed);
+      expect(await Store.getMeta()).toMatchObject({ freehand: relaxed });
+      expect(await Store.getMeta()).not.toHaveProperty("relaxed");
     }
   });
 

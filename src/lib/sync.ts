@@ -16,13 +16,11 @@
                in. This week's total only sums devices whose
                count is from this week
      streak    { streak, lastDay }, merged as day ranges
-     settings  { levels, freehand, at }, newest wins. Also holds
-               freehand's old name for now (see legacyFreehand.ts)
+     settings  { levels, freehand, at }, newest wins
      daily     { days, day, writing }: only what home shows of the
                daily. Trimmed on every sync, so it never grows
    ========================================================= */
 import type { Counts, Grade, Meta, ProgressRec, SyncState } from "../types";
-import { bothNames, savedFreehand } from "./legacyFreehand";
 import { DAY, migrateLevels, weekKey, writtenThisWeek, type ProgressMap } from "./srs";
 
 export interface Streak { streak: number; lastDay: string | null }
@@ -68,7 +66,7 @@ export function normalizeCloud(d: any): CloudDoc {
     progress: Object.fromEntries(Object.entries(obj(d?.progress)).filter(([, v]) => typeof v === "string")),
     counters,
     streak: { streak: num(d?.streak?.streak), lastDay: typeof d?.streak?.lastDay === "string" ? d.streak.lastDay : null },
-    settings: s && Array.isArray(s.levels) ? { levels: s.levels, freehand: !!savedFreehand(s), at: num(s.at) } : null,
+    settings: s && Array.isArray(s.levels) ? { levels: s.levels, freehand: !!s.freehand, at: num(s.at) } : null,
     daily: daily && typeof daily === "object" ? { days: str(daily.days), day: str(daily.day), writing: str(daily.writing) } : null,
   };
 }
@@ -183,7 +181,7 @@ export function pushPatch(progress: ProgressMap, meta: Meta, sync: SyncState, cl
   const streak = mergeStreak({ streak: meta.streak, lastDay: meta.lastDay }, base.streak);
   if (!sameStreak(streak, base.streak)) patch.streak = streak;
 
-  if (sync.settingsAt > (base.settings?.at ?? -1)) patch.settings = { levels: [...meta.levels], ...bothNames(meta.freehand), at: sync.settingsAt };
+  if (sync.settingsAt > (base.settings?.at ?? -1)) patch.settings = { levels: [...meta.levels], freehand: meta.freehand, at: sync.settingsAt };
 
   if (daily) {
     const merged = mergeDaily(daily.copy, base.daily, daily.today);

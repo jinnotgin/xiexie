@@ -109,28 +109,6 @@ firebase deploy --only hosting       # runs npm run build:firebase automatically
 - **Database migrations** run before the new server deploys, so every migration must remain compatible with the currently running server.
 - **Older clients** (open tabs and installed PWAs) continue calling the API until they update, so the server must keep accepting payloads from the previous version.
 
-### Temporary: `relaxed` is becoming `freehand`
-
-The writing mode was saved as `relaxed` until January 2027. `src/lib/legacyFreehand.ts` reads either name and saves both, so releasing needs no data change, older open copies keep working, and a rollback loses nothing. Firestore's rules and indexes don't mention the field.
-
-To remove the old name later, once PostHog shows hardly any `practice_relaxed_check` events (only older versions send them):
-
-1. Copy the old name to the new one in every account. Without `--apply` the script only counts.
-   ```bash
-   gcloud auth login            # an account that can edit the Firebase project
-   node scripts/migrate-freehand.mjs --project <id>
-   node scripts/migrate-freehand.mjs --project <id> --apply
-   ```
-2. Release a version without `legacyFreehand.ts`. Never run step 1 again after this: the old name is out of date from here on.
-3. Delete the old name, after a dry run without `--apply`:
-   ```bash
-   node scripts/migrate-freehand.mjs --project <id> --drop-old --apply
-   ```
-
-The script can't reach progress saved on a device. Anyone who practised before the rename and hasn't opened the app since would be put in stroke by stroke by step 2, so leave it a few months, or keep reading the old name in `src/stores/progress.ts` for longer.
-
-**PostHog:** `practice_relaxed_check` and `practice_relaxed_stall` are now `practice_freehand_check` and `practice_freehand_stall`, and the `mode` property says `freehand` instead of `relaxed`. Past events keep their old names, so saved insights need both.
-
 ### Post-release verification
 
 Check the response and live commit without playing a round on production (a test round would pollute everyone's comparison pool):
@@ -144,6 +122,12 @@ curl -s https://xiexie.web.app | grep -o 'build-commit" content="[^"]*'
 ```
 
 Then open both `xiexie.web.app` and `xiexie.itsjin.com`—once in a fresh browser tab and once as an installed PWA—and verify Google sign-in.
+
+---
+
+## PostHog event names
+
+Until January 2027 `practice_freehand_check` and `practice_freehand_stall` were sent as `practice_relaxed_check` and `practice_relaxed_stall`, and the `mode` property said `relaxed` instead of `freehand`. Insights that reach back before then need both names.
 
 ---
 
