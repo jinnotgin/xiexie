@@ -175,7 +175,7 @@ function renderCard() {
     skippedWord.value = result.skipped;
     verdict.value = true;
     replayHidden.value = false;
-    setMomo("happy", `You've finished this word. ${canRewrite.value ? "Write it again" : "Watch it"} or keep going.`);
+    setMomo("happy", `You've finished this word. ${canRewrite.value ? "Write again" : "Watch it"} or keep going.`);
     return;
   }
   phase.value = "writing";
@@ -555,7 +555,7 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
       </div>
       <div class="actions" id="next-wrap" :hidden="phase !== 'done'">
         <button class="btn primary" id="next" ref="nextBtn" @click="next">Next</button>
-        <button v-if="canRewrite" class="quiet" id="rewrite" @click="writeAgain">Write it again</button>
+        <button v-if="canRewrite" class="quiet" id="rewrite" @click="writeAgain">Write again</button>
         <button v-else class="quiet" id="replay" :hidden="replayHidden" :disabled="replayBusy" @click="replay">Watch it written</button>
       </div>
     </div>
