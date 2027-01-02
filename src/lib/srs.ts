@@ -39,7 +39,7 @@ export function statusOf(progress: ProgressMap, id: string): Status {
   return p.box >= MASTERED_BOX ? "mastered" : "learning";
 }
 
-/** Words whose review is due, from every level: changing level must not hide what was already learnt. */
+/** Words whose review is due. Given every level's words, so changing level doesn't hide what was already learnt. */
 export function dueWords(words: Word[], progress: ProgressMap, now = Date.now()) {
   return words.filter(w => {
     const p = progress.get(w.id); return p && p.seen && p.due <= now;
@@ -52,16 +52,34 @@ export function shuffle<T>(a: T[], rand: () => number = Math.random) {
 }
 
 /**
- * Due reviews first (longest overdue first, from every level), then new words from the chosen levels, then anything
- * else in them. Reviews fill up to 60% of a round, or all of it once a whole round's worth is waiting.
+ * Due words in the order to review them: longest overdue first, with any just skipped at the back. The same word can
+ * have separate school and business records; only the older one is kept.
+ */
+export function reviewQueue(words: Word[], progress: ProgressMap, now = Date.now(), skipped: ReadonlySet<string> = new Set()) {
+  const due = dueWords(words, progress, now).sort((a, b) =>
+    Number(skipped.has(a.id)) - Number(skipped.has(b.id)) || progress.get(a.id)!.due - progress.get(b.id)!.due);
+  const seen = new Set<string>();
+  return due.filter(w => !seen.has(w.w) && seen.add(w.w));
+}
+
+/** A round of nothing but due words, from every level. */
+export function buildReview(
+  words: Word[], progress: ProgressMap, n = 10,
+  rand: () => number = Math.random, now = Date.now(), skipped: ReadonlySet<string> = new Set(),
+) {
+  return shuffle(reviewQueue(words, progress, now, skipped).slice(0, n), rand);
+}
+
+/**
+ * A round from the chosen levels only: their due reviews first, up to 60% of it, then new words, then whatever else is
+ * in them. Reviews from other levels have a round of their own (see buildReview).
  */
 export function buildSession(
   words: Word[], progress: ProgressMap, levels: string[], n = 10,
   rand: () => number = Math.random, now = Date.now(), skipped: ReadonlySet<string> = new Set(),
 ) {
   const pool = words.filter(w => levels.includes(w.l));
-  const due = dueWords(words, progress, now).sort((a, b) => progress.get(a.id)!.due - progress.get(b.id)!.due);
-  // The same word can have separate school and business records. Keep the oldest due one.
+  const due = reviewQueue(pool, progress, now, skipped);
   const picked = new Map<string, Word>();
   function take(candidates: Word[], limit = n) {
     for (const w of candidates) {
@@ -69,14 +87,12 @@ export function buildSession(
       if (!picked.has(w.w)) picked.set(w.w, w);
     }
   }
-  // Defer a skip within its group, preserving review priority even with a full backlog.
-  const dueCount = new Set(due.map(w => w.w)).size;
-  const quota = dueCount >= n ? n : Math.ceil(n * 0.6);
-  take(due.filter(w => !skipped.has(w.id)), quota);
-  take(due, quota);
+  take(due, Math.ceil(n * 0.6));
   const reviewCount = picked.size;
+  // A word just skipped gives way to other new ones.
   take(pool.filter(w => !skipped.has(w.id) && statusOf(progress, w.id) === "new"));
-  if (picked.size < n) take(pool.filter(w => statusOf(progress, w.id) === "new"));
+  take(pool.filter(w => statusOf(progress, w.id) === "new"));
+  take(due);
   if (picked.size < n) take(shuffle(pool, rand));
   const cards = [...picked.values()];
   return [...shuffle(cards.slice(0, reviewCount), rand), ...shuffle(cards.slice(reviewCount), rand)];

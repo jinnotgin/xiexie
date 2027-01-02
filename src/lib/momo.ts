@@ -62,7 +62,7 @@ export const LINES = {
   due: [
     "Some words miss you. Let's say hello again.",
     "Let's see which ones you still remember.",
-    "Old friends first today, then new ones.",
+    "Old friends today, or new ones?",
     "Like revision, but nobody's marking.",
   ],
   // Home, with today's five still to write, and once they're written.

@@ -51,7 +51,9 @@ function reason(r: Result): string | null {
 
 // A round picked from the library offers the same words again and a way back to them.
 const fromLibrary = computed(() => router.resolve(session.returnTo).name === "library");
-const again = () => fromLibrary.value ? startSession(session.queue.slice(0, session.total)) : startSession();
+// A review leads on to the rest of the due words, then back to the level.
+const reviewsLeft = computed(() => session.review ? learner.due().length : 0);
+const again = () => fromLibrary.value ? startSession(session.queue.slice(0, session.total)) : startSession(reviewsLeft.value ? "review" : undefined);
 
 
 // What this round did to the valley: it opens as it was when the round began, then the new colour washes in
@@ -102,7 +104,7 @@ onBeforeUnmount(() => burst?.remove());
       </div>
       <div class="foot">
       <div class="dock">
-        <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : "Another round" }}</button>
+        <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : reviewsLeft ? `Review ${reviewsLeft} more` : "Another round" }}</button>
         <button v-if="fromLibrary" class="quiet" id="back-btn" @click="router.push(session.returnTo)">Back to words</button>
         <button v-else class="quiet" id="home-btn" @click="router.push({ name: 'home' })">Done</button>
       </div>

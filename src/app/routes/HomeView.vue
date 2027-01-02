@@ -78,7 +78,7 @@ async function back() {
 const clock = setInterval(tick, 30000);
 onMounted(() => { back(); document.addEventListener("visibilitychange", back); });
 onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", back); });
-/** The two lowest of today's five, to offer for practice. */
+/** The two lowest of today's five, to offer for review. */
 const tricky = computed(() => {
   const r = daily.saved.result;
   if (!r || daily.saved.added) return [];
@@ -90,7 +90,7 @@ async function addTricky() {
   daily.markAdded();
   await learner.reviewSoon(words);
   track("daily_words_added", { word_count: words.length });
-  react(["Added. They'll be first in your next round."]);
+  react(["Added. They're with your reviews now."]);
 }
 /** The daily is done and there's been no practice today. */
 const practiceNext = computed(() => daily.status === "ready" && daily.done && !learner.practisedSince(endOfDaily(daily.saved.daily!.day) - DAY));
@@ -105,7 +105,7 @@ const classLines = computed(() => {
 });
 // Momo greets each visit, and answers a tap. `said` is a passing remark over the greeting.
 const said = ref("");
-const greeting = computed(() => pick(tab.value === "daily" ? (daily.done ? LINES.dailyDone : classLines.value) : learner.isEmpty() ? LINES.hello : learner.due().length ? LINES.due : LINES.home));
+const greeting = computed(() => pick(tab.value === "daily" ? (daily.done ? LINES.dailyDone : classLines.value) : learner.isEmpty() ? LINES.hello : due.value.length ? LINES.due : LINES.home));
 const speech = computed(() => said.value || greeting.value);
 // Back home after a finished round or daily, Momo may offer to go on the home screen.
 const offer = ref(askDue());
@@ -151,7 +151,10 @@ const growth = computed(() => learner.growth());
 const shares = computed(() => sharesFor(growth.value));
 const coming = computed(() => nextPart(growth.value));
 const streak = computed(() => streakLive(learner.meta) ? learner.meta.streak : 0);
-const dueCount = computed(() => learner.due().length);
+// Looked at again as the clock ticks: words come due while the app stays open.
+const due = computed(() => now.value ? learner.due() : []);
+/** The next words to review, as many as fit beside the button. */
+const dueShown = computed(() => due.value.slice(0, (due.value[0]?.w + (due.value[1]?.w ?? "")).length > 5 ? 1 : 2));
 
 // Everything that isn't "write" lives in a sheet: the two choices behind a round, and progress.
 const sheet = ref<"level" | "mode" | "you" | "install" | null>(null);
@@ -339,7 +342,8 @@ async function signOut() {
       </template>
 
       <template v-else>
-        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to practice</button></div>
+        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to review</button></div>
+        <div v-if="due.length" class="tricky" id="due"><span><small>{{ due.length }} to review</small><span class="han"><b v-for="w in dueShown" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="review" :aria-label="`Review ${due.length} due word${due.length === 1 ? '' : 's'}`" @click="startSession('review')">Review</button></div>
         <div class="setup">
           <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
             <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />
@@ -348,7 +352,7 @@ async function signOut() {
             <small>How to write</small><strong>{{ strict ? "Stroke by stroke" : "Freehand" }}</strong><span class="more">{{ strict ? "In textbook order" : "Any order, joined up" }}</span><Icon name="down" />
           </button>
         </div>
-        <button class="btn primary big" id="start" @click="startSession()">{{ dueCount >= 10 ? "Review 10 words" : "Write 10 words" }}</button>
+        <button class="btn primary big" id="start" @click="startSession()">Write 10 words</button>
         <button class="quiet" id="open-library" @click="router.push({ name: 'library' })"><Icon name="words" />Browse all words</button>
       </template>
     </div>
@@ -369,7 +373,7 @@ async function signOut() {
           <div><dt>Day streak</dt><dd>{{ streak }}</dd></div>
           <div><dt>This week</dt><dd>{{ writtenThisWeek(learner.meta) }}</dd></div>
           <div><dt>Mastered</dt><dd>{{ learner.mastered() }}</dd></div>
-          <div><dt>To review</dt><dd>{{ dueCount }}</dd></div>
+          <div><dt>To review</dt><dd>{{ due.length }}</dd></div>
         </dl>
         <section class="next-up" aria-labelledby="level-name">
           <header><h3 id="level-name">{{ levelTitle }}</h3><span id="level-mastered">{{ growth.mastered }} of {{ growth.total }} mastered</span></header>

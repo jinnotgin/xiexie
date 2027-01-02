@@ -16,7 +16,7 @@ Many Singaporeans study Chinese for ten years or more but rarely write by hand a
 
 - **Structured levels.** P1 to P6 follow the MOE 欢乐伙伴 character lists. Sec 1 to Sec 4 group the remaining characters from China's 3,500 everyday characters by frequency. Business covers words used at work.
 - **Forgiving handwriting checks.** Stroke-by-stroke mode allows small mistakes. Freehand mode accepts strokes in any order or direction, including joined strokes, and passes your answer when the character is close enough.
-- **Spaced repetition.** Reviews are scheduled over time across every level you have practised and appear first in each round.
+- **Spaced repetition.** Reviews are scheduled over time across every level you have practised. They get a round of their own, so a level's round only has words from that level.
 - **Living landscapes.** Each level is a misty scene; new words raise the sun and bring back colour (`src/lib/world.ts`).
 - **Daily (听写).** Five shared words a day, scored like a quick spelling test, with a secret sixth word if you get part of all five.
 - **No account required.** Progress is saved locally on your device, with optional Google sign-in to sync across devices.
