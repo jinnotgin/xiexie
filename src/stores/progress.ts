@@ -7,7 +7,7 @@ import { loadCharData } from "../lib/chardata";
 import { loadBrushFont } from "../lib/brushFont";
 import { loadFreehandModel } from "../lib/freehandModel";
 import { bothNames, savedFreehand } from "../lib/legacyFreehand";
-import { DEFAULT_META, addWritten, applyWritten, migrateLevels, nextProgress, reviewQueue, statusOf } from "../lib/srs";
+import { DEFAULT_META, addWritten, applyWritten, fromPractice, migrateLevels, missedProgress, nextProgress, reviewQueue, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
 import type { Growth } from "../lib/world";
 import { trackError } from "../lib/analytics";
@@ -43,7 +43,9 @@ export const useProgressStore = defineStore("progress", () => {
   /** Words mastered across every level. */
   const mastered = () => WORDS.filter(w => statusOf(progress, w.id) === "mastered").length;
   const sync = () => meta.sync!;
-  const isEmpty = () => !progress.size && !meta.written;
+  /** Whether any word was ever practised. Words only missed in the daily have a record too. */
+  const practised = () => [...progress.values()].some(p => p.seen);
+  const isEmpty = () => !practised() && !meta.written;
 
   async function init() {
     const font = loadBrushFont();
@@ -73,7 +75,7 @@ export const useProgressStore = defineStore("progress", () => {
     recs.forEach(p => progress.set(p.id, p));
     // Freehand is only the default for someone new: whoever has practised keeps the mode they had, even if it was
     // never saved, which meant stroke by stroke.
-    replaceMeta({ ...saved, freehand: progress.size || saved?.warmedUp ? !!savedFreehand(saved) : true });
+    replaceMeta({ ...saved, freehand: practised() || saved?.warmedUp ? !!savedFreehand(saved) : true });
     delete (meta as Partial<Meta> & { relaxed?: boolean }).relaxed; // freehand's old name
     delete (meta as Partial<Meta> & { id?: string }).id;
     delete (meta as Partial<Meta> & { tracing?: boolean }).tracing; // retired setting
@@ -121,20 +123,20 @@ export const useProgressStore = defineStore("progress", () => {
    * choice, so it doesn't count as one when syncing: a level picked on another device still wins.
    */
   async function suggestLevel(id: string) {
-    if (progress.size || meta.warmedUp || sync().settingsAt) return;
+    if (practised() || meta.warmedUp || sync().settingsAt) return;
     meta.levels = [id];
     await saveMeta(); changed();
   }
-  /** Makes words due for review now. */
-  async function reviewSoon(words: Word[]) {
-    const recs = words.map(w => nextProgress(progress.get(w.id), w.id, "again"));
+  /** Puts words got wrong in the daily first in line for review. */
+  async function recordMissed(words: Word[]) {
+    const recs = words.map(w => missedProgress(progress.get(w.id), w.id));
     recs.forEach(p => progress.set(p.id, p));
     await Store.putAllProgress(recs);
     changed();
   }
 
   /** Whether anything was practised since `from`. */
-  const practisedSince = (from: number) => [...progress.values()].some(p => (p.updatedAt ?? 0) >= from);
+  const practisedSince = (from: number) => [...progress.values()].some(p => fromPractice(p) && (p.updatedAt ?? 0) >= from);
 
   /** Clears everything on this device and starts a fresh, unlinked profile (a new cloud counter id too). */
   async function wipe(link: Pick<SyncState, "uid" | "epoch"> = { uid: null, epoch: null }) {
@@ -161,6 +163,6 @@ export const useProgressStore = defineStore("progress", () => {
 
   return {
     status, loaded, persistent, progress, meta, rev, statusOf: statusOfWord, due, growth, mastered, sync, isEmpty,
-    init, load, setLevel, setStrict, record, countDaily, reviewSoon, suggestLevel, practisedSince, wipe, applyPull, setLink,
+    init, load, setLevel, setStrict, record, countDaily, recordMissed, suggestLevel, practisedSince, wipe, applyPull, setLink,
   };
 });

@@ -148,7 +148,7 @@ export function linkAction(sync: SyncState, uid: string, cloud: CloudDoc | null,
   return "ask";
 }
 
-export const cloudEmpty = (c: CloudDoc) => !Object.keys(c.progress).length && !sumCounts(c.counters).written;
+export const cloudEmpty = (c: CloudDoc) => !summarizeCloud(c).words && !sumCounts(c.counters).written;
 
 /** Totals over devices; with `now`, also this week's (counts from earlier weeks add nothing). */
 export function sumCounts(counters: Record<string, Counts>, except?: string, now?: number): Counts {

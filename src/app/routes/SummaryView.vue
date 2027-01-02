@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import type { Grade, Result } from "../../types";
-import { noteKind } from "../../lib/srs";
+import { dueLabel, noteKind } from "../../lib/srs";
 import { confetti } from "../../lib/dom";
 import { LINES, pick } from "../../lib/momo";
 import { PARTS, grownSince, nextPart, partsFor } from "../../lib/world";
@@ -104,7 +104,7 @@ onBeforeUnmount(() => burst?.remove());
       </div>
       <div class="foot">
       <div class="dock">
-        <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : reviewsLeft ? `Review ${reviewsLeft} more` : "Another round" }}</button>
+        <button class="btn primary big" id="again" @click="again">{{ fromLibrary ? "Practise again" : reviewsLeft ? `Review ${dueLabel(reviewsLeft)} more` : "Another round" }}</button>
         <button v-if="fromLibrary" class="quiet" id="back-btn" @click="router.push(session.returnTo)">Back to words</button>
         <button v-else class="quiet" id="home-btn" @click="router.push({ name: 'home' })">Done</button>
       </div>

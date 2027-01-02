@@ -11,11 +11,11 @@ import { track } from "../../lib/analytics";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { LEVELS, STAGES } from "../../data/levels";
-import { WORDS, wordsIn } from "../../data/words";
+import { wordsIn } from "../../data/words";
 import { TOP, COUNT, dailyKey, endOfDaily, levelName, timeLeft } from "../../lib/daily";
 import { PARTS, nextPart, sharesFor } from "../../lib/world";
 import { LINES, pick } from "../../lib/momo";
-import { DAY, streakLive, writtenThisWeek } from "../../lib/srs";
+import { DAY, dueLabel, streakLive, writtenThisWeek } from "../../lib/srs";
 import { homeTab, openOnNew, showTab } from "../homeTab";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
@@ -78,20 +78,6 @@ async function back() {
 const clock = setInterval(tick, 30000);
 onMounted(() => { back(); document.addEventListener("visibilitychange", back); });
 onBeforeUnmount(() => { clearInterval(clock); document.removeEventListener("visibilitychange", back); });
-/** The two lowest of today's five, to offer for review. */
-const tricky = computed(() => {
-  const r = daily.saved.result;
-  if (!r || daily.saved.added) return [];
-  return r.words.map((score, i) => ({ score, w: daily.words[i].w })).filter(x => x.score < 90).sort((a, b) => a.score - b.score).slice(0, 2)
-    .flatMap(x => WORDS.find(w => w.w === x.w && w.l !== "biz") ?? []);
-});
-async function addTricky() {
-  const words = tricky.value;
-  daily.markAdded();
-  await learner.reviewSoon(words);
-  track("daily_words_added", { word_count: words.length });
-  react(["Added. They're with your reviews now."]);
-}
 /** The daily is done and there's been no practice today. */
 const practiceNext = computed(() => daily.status === "ready" && daily.done && !learner.practisedSince(endOfDaily(daily.saved.daily!.day) - DAY));
 
@@ -342,8 +328,7 @@ async function signOut() {
       </template>
 
       <template v-else>
-        <div v-if="tricky.length" class="tricky"><span><small>Trickiest today</small><span class="han"><b v-for="w in tricky" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="add-tricky" @click="addTricky">Add to review</button></div>
-        <div v-if="due.length" class="tricky" id="due"><span><small>{{ due.length }} to review</small><span class="han"><b v-for="w in dueShown" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="review" :aria-label="`Review ${due.length} due word${due.length === 1 ? '' : 's'}`" @click="startSession('review')">Review</button></div>
+        <div v-if="due.length" class="due" id="due"><span><small>{{ dueLabel(due.length) }} to review</small><span class="han"><b v-for="w in dueShown" :key="w.id">{{ w.w }}</b></span></span><button class="btn small" id="review" :aria-label="`Review ${dueLabel(due.length)} due word${due.length === 1 ? '' : 's'}`" @click="startSession('review')">Review</button></div>
         <div class="setup">
           <button id="open-level" aria-haspopup="dialog" @click="sheet = 'level'">
             <small>Level</small><strong>{{ levelTitle }}</strong><span class="more">{{ growth.written }} of {{ growth.total }} written</span><Icon name="down" />

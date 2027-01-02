@@ -42,7 +42,7 @@ export function statusOf(progress: ProgressMap, id: string): Status {
 /** Words whose review is due. Given every level's words, so changing level doesn't hide what was already learnt. */
 export function dueWords(words: Word[], progress: ProgressMap, now = Date.now()) {
   return words.filter(w => {
-    const p = progress.get(w.id); return p && p.seen && p.due <= now;
+    const p = progress.get(w.id); return p && p.due <= now;
   });
 }
 
@@ -61,6 +61,9 @@ export function reviewQueue(words: Word[], progress: ProgressMap, now = Date.now
   const seen = new Set<string>();
   return due.filter(w => !seen.has(w.w) && seen.add(w.w));
 }
+
+/** How many words are due, for showing. A long queue isn't counted out: the full number only puts people off. */
+export const dueLabel = (n: number) => n > 20 ? "20+" : String(n);
 
 /** A round of nothing but due words, from every level. */
 export function buildReview(
@@ -117,6 +120,19 @@ export function nextProgress(prev: ProgressRec | undefined, wordId: string, grad
   p.last = grade; p.updatedAt = now;
   return p;
 }
+
+/**
+ * The record of a word got wrong in the daily. It starts its reviews again, ahead of everything else due: `due` is 0,
+ * which practice never leaves. `seen` only counts practice, so a word never practised stays new to its level.
+ */
+export function missedProgress(prev: ProgressRec | undefined, wordId: string, now = Date.now()): ProgressRec {
+  const p: ProgressRec = { ...(prev ?? { id: wordId, seen: 0, perfect: 0 }), box: 0, due: 0, last: "again", updatedAt: now };
+  delete p.half;
+  return p;
+}
+
+/** Whether a record's last change was practice, not a miss in the daily. */
+export const fromPractice = (p: ProgressRec) => p.due > 0;
 
 /** Updates streak and characters-written on meta (in place) after a word is written. */
 export function applyWritten(meta: Meta, word: Pick<Word, "w">, now = Date.now()) {

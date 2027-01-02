@@ -21,7 +21,7 @@ interface Saved {
   attempts: Written[];
   passed: boolean;             // turned the bonus down
   counted: boolean;            // today is already in the streak
-  added: boolean;              // the trickiest words went to practice
+  added: boolean;              // the words got wrong went to review
   looked: boolean;             // has opened a word on home to see the writing, so needn't be told how
   result: DailyResult | null;
   past: { day: string; level?: number }[];
