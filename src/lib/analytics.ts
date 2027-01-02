@@ -39,7 +39,7 @@ interface StrictStallProps {
 
 /** Every event the app sends, with its properties. */
 export interface Events {
-  practice_session_started: { session_type: "single_word" | "recommended"; word_count: number; mode: Mode; counts_progress: boolean };
+  practice_session_started: { session_type: "single_word" | "recommended" | "review"; word_count: number; mode: Mode; counts_progress: boolean };
   practice_session_completed: { initial_word_count: number; completed_card_count: number; requeued_word_count: number };
   practice_session_abandoned: { initial_word_count: number; completed_card_count: number };
   practice_word_completed: {

@@ -6,7 +6,7 @@ import { Store } from "../lib/storage";
 import { loadCharData } from "../lib/chardata";
 import { loadBrushFont } from "../lib/brushFont";
 import { loadRelaxedModel } from "../lib/relaxedModel";
-import { DEFAULT_META, addWritten, applyWritten, dueWords, migrateLevels, nextProgress, statusOf } from "../lib/srs";
+import { DEFAULT_META, addWritten, applyWritten, migrateLevels, nextProgress, reviewQueue, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
 import type { Growth } from "../lib/world";
 import { trackError } from "../lib/analytics";
@@ -26,7 +26,8 @@ export const useProgressStore = defineStore("progress", () => {
   const rev = ref(0);
 
   const statusOfWord = (id: string) => statusOf(progress, id);
-  const due = () => dueWords(WORDS, progress);
+  /** Words to review from every level, longest overdue first. */
+  const due = () => reviewQueue(WORDS, progress);
   /** How far along a level is: what colours in the ink world (see lib/world.ts). */
   function growth(level = meta.levels[0]): Growth {
     const words = wordsIn(level);
@@ -122,7 +123,7 @@ export const useProgressStore = defineStore("progress", () => {
     meta.levels = [id];
     await saveMeta(); changed();
   }
-  /** Puts words at the front of the next practice round. */
+  /** Makes words due for review now. */
   async function reviewSoon(words: Word[]) {
     const recs = words.map(w => nextProgress(progress.get(w.id), w.id, "again"));
     recs.forEach(p => progress.set(p.id, p));

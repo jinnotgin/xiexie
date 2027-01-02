@@ -16,13 +16,14 @@ export const useSessionStore = defineStore("session", () => {
   const returnTo = ref("/");   // the page the round was started from, to go back to afterwards
   const relaxed = ref(false);  // this round's writing mode: the home setting, switchable mid-round in practice
   const counts = ref(true);    // false for practice picked from the library: nothing is recorded
+  const review = ref(false);   // a round of due words, rather than the chosen level's
 
   const before = ref<Growth | null>(null);   // the ink world when the round began, so the summary can show what changed
 
-  function start(words: Word[], from: string, opts: { relaxed: boolean; counts: boolean; before?: Growth }) {
+  function start(words: Word[], from: string, opts: { relaxed: boolean; counts: boolean; review?: boolean; before?: Growth }) {
     queue.value = [...words]; idx.value = 0; results.value = []; cards.value = [];
     requeued.value = new Set(); total.value = words.length; cur.value = null;
-    returnTo.value = from; relaxed.value = opts.relaxed; counts.value = opts.counts; before.value = opts.before ?? null;
+    returnTo.value = from; relaxed.value = opts.relaxed; counts.value = opts.counts; review.value = !!opts.review; before.value = opts.before ?? null;
   }
   const active = () => queue.value.length > 0;
   const completedCount = computed(() => results.value.filter(Boolean).length);
@@ -59,7 +60,7 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   return {
-    queue, idx, cards, results, requeued, total, cur, returnTo, relaxed, counts, before, completedCount,
+    queue, idx, cards, results, requeued, total, cur, returnTo, relaxed, counts, review, before, completedCount,
     start, active, beginCard, finishCard, advance,
   };
 });
