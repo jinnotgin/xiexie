@@ -345,7 +345,7 @@ async function finishWord(skipped = false) {
     backwards: `Correct! A stroke in ${chars} went the other way.`,
   }[kind];
   if (skipped) setMomo("happy", "Here's the word. Watch it written or move on.", { tone: "nudge" });
-  else setMomo(g === "perfect" ? "wow" : g === "again" ? "hmm" : "happy", noteLine || pick(resultLines(g, c, session.counts)), { tone: "nudge" });
+  else setMomo(g === "perfect" ? "wow" : "happy", noteLine || pick(resultLines(g, c, session.counts)), { tone: "nudge" });
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !freehand.value;
   await nextTick();
