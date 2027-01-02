@@ -431,7 +431,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .foot{--side:calc(50vw - 50%);position:sticky;bottom:0;align-self:stretch;display:grid;gap:12px;margin:0 calc(var(--side)*-1) calc(-24px - env(safe-area-inset-bottom,0px));padding:18px var(--side) calc(24px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,color-mix(in srgb,var(--water-on) 60%,var(--water)) 18px)}
 .dock{width:100%;display:flex;flex-direction:row-reverse;align-items:center;gap:8px}
 .dock .big{flex:1}
-.dock .quiet{flex:none;min-height:62px;white-space:nowrap}
+.dock .quiet{flex:none;min-height:62px;padding:0 22px;font:700 1.35rem/1 Gabarito,Figtree,sans-serif;white-space:nowrap}
 /* ---------- The daily ---------- */
 /* The test: a paper that fills up as it goes, and red kept for the teacher's pen. */
 .pen-mark{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--seal);stroke-width:5;stroke-linecap:round;pointer-events:none}
@@ -617,8 +617,6 @@ b.past.roll-enter-from{transform:translateY(190%)}
 .moment:not(#bonus):has(.moment-actions)::before{content:"";margin-top:auto}
 /* Keeps Done on the shortest screens. */
 #report .moment-actions{gap:14px}
-#report .dock .quiet{padding:0 22px;font:700 1.35rem/1 Gabarito,Figtree,sans-serif}
-@media (max-width:350px){#report .dock .quiet{font-size:1.15rem}}
 @media (max-height:620px){#report{gap:10px}#report .moment-actions{gap:10px}#report .btn.big{min-height:50px}#report .dock .quiet{min-height:46px}#report .dock .btn.big{min-height:46px}}
 #bonus > .note{margin-top:auto}
 .aside{display:flex;align-items:center;gap:14px;max-width:320px;font-weight:600;text-align:left}
@@ -802,7 +800,7 @@ b.past.roll-enter-from{transform:translateY(190%)}
   .mark img{width:28px;height:28px}
   .me{gap:6px}
   .pill{padding:0 8px;gap:4px;font-size:.98rem}
-  .btn.big{font-size:1.15rem}
+  .btn.big,.dock .quiet{font-size:1.15rem}
 }
 @media (orientation:landscape) and (max-height:500px){
   main:has(#practice){max-width:850px;padding-inline:max(16px,env(safe-area-inset-left),env(safe-area-inset-right))}
