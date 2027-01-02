@@ -1,13 +1,12 @@
 <script setup lang="ts">
-/** The day's level as a mark on the primary school years, further along its year the neater the writing. The secret word sends it off the end, where its dot turns into a glowing 密. */
+/** The day's level as a mark in the middle of its primary school year. The secret word sends it off the end, where its dot turns into a glowing 密. */
 import { computed, onMounted, ref, watch } from "vue";
 import { TOP } from "../../../lib/daily";
 import { reduceMotion } from "../../../lib/dom";
 
-const props = defineProps<{ level: number; neat: number }>();
+const props = defineProps<{ level: number }>();
 const YEARS = TOP - 1;
-// Primary 1 means nothing was right, so there's no neatness to go by: the middle of its year.
-const at = computed(() => props.level === TOP ? 1 : (props.level - .92 + .84 * (props.level === 1 ? .5 : props.neat)) / YEARS);
+const at = computed(() => props.level === TOP ? 1 : (props.level - .5) / YEARS);
 /** The bar and the dot's holder are both as long as the track, and slide back from its end. Only transforms: they don't lay the page out again. */
 const slide = (x: number) => `translateX(${((x - 1) * 100).toFixed(3)}%)`;
 
@@ -16,7 +15,7 @@ const PULL = 7, SETTLE_MS = 1100, FRAMES = 44;   // how hard a new level pulls t
 let long = 0;   // the bar's length, which going beyond changes
 onMounted(() => { long = fill.value!.offsetWidth; });
 let moving: Animation[] = [], path: ((t: number) => { x: number; v: number }) | undefined;
-/** Heads for a new level like a weight on a spring, keeping the speed it already has: scores that come one after another make one movement. */
+/** Heads for a new level like a weight on a spring, keeping the speed it already has: marks that come one after another make one movement. */
 watch(at, (to, from) => {
   if (reduceMotion) return;
   const running = moving[0]?.playState === "running", now = running && path ? path(Number(moving[0].currentTime) / 1000) : { x: from, v: 0 };

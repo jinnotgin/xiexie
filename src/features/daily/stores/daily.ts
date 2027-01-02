@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref } from "vue";
 import { track, trackError, type Events } from "../../../lib/analytics";
-import { COUNT, bonusOpen, dailyKey, levelOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
+import { COUNT, bonusOpen, dailyKey, levelOf, markOf, type Attempt, type Daily, type DailyResult } from "../../../lib/daily";
 import { decodeDays, encodeDays, type DailyCopy } from "../../../lib/sync";
 import { attemptFor, readWriting } from "../attempt";
 
@@ -9,7 +9,7 @@ const WAITS = [1000, 3000];   // ms before a second and a third try
 const PATIENCE = 15000;       // ms after which it stops trying by itself
 interface Answer { status: number; body: { daily?: Daily; result?: DailyResult | null; error?: string } | null }
 
-/** A word as written on this device, with the scores shown along the way (the server works out its own). */
+/** A word as written on this device, with its score by the same sum as the server's. */
 export interface Written extends Attempt { score: number }
 
 interface Saved {
@@ -22,7 +22,6 @@ interface Saved {
   passed: boolean;             // turned the bonus down
   counted: boolean;            // today is already in the streak
   added: boolean;              // the words got wrong went to review
-  looked: boolean;             // has opened a word on home to see the writing, so needn't be told how
   result: DailyResult | null;
   past: { day: string; level?: number }[];
 }
@@ -35,7 +34,7 @@ const URL = (import.meta.env.VITE_CLOUDFLARE_HOST || "") + "/api/daily";
 const newPlayer = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
 function read(): Saved {
   const guest = newPlayer();
-  const fresh: Saved = { guest, player: guest, by: "", claim: false, daily: null, attempts: [], passed: false, counted: false, added: false, looked: false, result: null, past: [] };
+  const fresh: Saved = { guest, player: guest, by: "", claim: false, daily: null, attempts: [], passed: false, counted: false, added: false, result: null, past: [] };
   try {
     const old = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     return { ...fresh, ...(old.player && !old.guest && { guest: old.player, by: old.player }), ...old };
@@ -70,6 +69,8 @@ export const useDailyStore = defineStore("daily", () => {
   const words = computed(() => saved.daily ? [...saved.daily.words, saved.daily.bonus] : []);
   /** Which characters so far are right, by word. */
   const chars = computed(() => saved.attempts.map(a => a.ink.map((ink, k) => ink.length > 0 && !a.wrong.includes(k))));
+  /** The mark each word so far got. */
+  const marks = computed(() => saved.attempts.map((a, i) => markOf(a.score, chars.value[i].length > 0 && chars.value[i].every(Boolean), chars.value[i])));
   const canBonus = computed(() => saved.attempts.length === COUNT && !saved.passed && bonusOpen(chars.value));
   /** Every word that is going to be written has been. */
   const finished = computed(() => saved.attempts.length > COUNT || (saved.attempts.length === COUNT && !canBonus.value));
@@ -198,7 +199,6 @@ export const useDailyStore = defineStore("daily", () => {
   function add(a: Written) { saved.attempts.push(a); saved.by = saved.player; save(); }
   function passBonus() { saved.passed = true; save(); }
   function markCounted() { saved.counted = true; save(); }
-  function markLooked() { saved.looked = true; save(); }
   function markAdded() { saved.added = true; save(); }
 
   /** Sends the day's ink. "late" means the day is over and it can no longer count. */
@@ -213,5 +213,5 @@ export const useDailyStore = defineStore("daily", () => {
     } catch { return "failed"; }
   }
 
-  return { saved, status, unplugged, words, chars, canBonus, finished, done, rev, copyFor, take, forgetWeek, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, markLooked, send };
+  return { saved, status, unplugged, words, chars, marks, canBonus, finished, done, rev, copyFor, take, forgetWeek, load, reload, catchUp, playAs, add, passBonus, markCounted, markAdded, send };
 });
