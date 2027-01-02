@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Meta, ProgressRec, Word } from "../../src/types";
 import { WORDS } from "../../src/data/words";
 import {
-  DAY, DEFAULT_META, INTERVALS, applyWritten, buildReview, buildSession, dueWords, gradeOf, migrateLevels,
+  DAY, DEFAULT_META, INTERVALS, applyWritten, buildReview, buildSession, dueLabel, dueWords, gradeOf, migrateLevels,
   nextProgress, statusOf, streakLive, todayKey, weekKey, writtenThisWeek,
 } from "../../src/lib/srs";
 
@@ -151,6 +151,10 @@ describe("buildReview", () => {
     const words = [word("一"), { ...word("一", "biz"), id: "biz:一" }, word("二")];
     expect(buildReview(words, due(words.slice(0, 2)), 10, seeded(), NOW).map(w => w.id)).toEqual(["biz:一"]);
   });
+});
+
+it("stops counting out a long review queue", () => {
+  expect([1, 20, 21, 143].map(dueLabel)).toEqual(["1", "20", "20+", "20+"]);
 });
 
 describe("gradeOf", () => {

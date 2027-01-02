@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useProgressStore } from "../../src/stores/progress";
 import { Store } from "../../src/lib/storage";
+import { WORDS } from "../../src/data/words";
 import type { Meta } from "../../src/types";
 import { writtenThisWeek } from "../../src/lib/srs";
 
@@ -81,6 +82,7 @@ describe("progress store", () => {
     const fresh = await after(l => l.countDaily("朋友"));
     expect(fresh.levels).toEqual(["p4"]);
     expect(fresh.sync!.settingsAt).toBe(0);   // so a level chosen on another device still wins
+    expect((await after(l => l.recordMissed([word]))).levels).toEqual(["p4"]);   // missing a word in the daily isn't practice
     expect((await after(l => l.setLevel("p2"))).levels).toEqual(["p2"]);
     expect((await after(l => l.setStrict(true))).levels).toEqual(["p1"]);
     expect((await after(l => l.record(word, "good"))).levels).toEqual(["p1"]);
@@ -93,8 +95,29 @@ describe("progress store", () => {
     const from = Date.now();
     await learner.countDaily("朋友");
     expect(learner.practisedSince(from)).toBe(false);   // the daily isn't practice
+    await learner.recordMissed([{ w: "小", p: "xiǎo", e: "small", l: "p1", id: "小" }]);
+    expect(learner.practisedSince(from)).toBe(false);
     await learner.record({ w: "大", p: "dà", e: "big", l: "p1", id: "大" }, "again");
     expect(learner.practisedSince(from)).toBe(true);
     expect(learner.practisedSince(Date.now() + 1000)).toBe(false);
+  });
+
+  it("puts words missed in the daily up for review without counting them as written", async () => {
+    await Store.reset();
+    const learner = useProgressStore();
+    await learner.load();
+    const [known, fresh, other] = WORDS.filter(w => w.l === "p1");
+    await learner.record(other, "again");
+    for (let i = 0; i < 3; i++) await learner.record(known, "perfect");
+    expect(learner.growth("p1")).toMatchObject({ written: 2, mastered: 1 });
+
+    await learner.recordMissed([known, fresh]);
+    expect(learner.due().map(w => w.id)).toEqual([known.id, fresh.id, other.id]);   // ahead of what was due already
+    expect(learner.growth("p1")).toMatchObject({ written: 2, mastered: 0 });
+    expect(learner.statusOf(fresh.id)).toBe("new");
+
+    await learner.record(fresh, "perfect");
+    expect(learner.due().map(w => w.id)).toEqual([known.id, other.id]);
+    expect(learner.growth("p1").written).toBe(3);
   });
 });

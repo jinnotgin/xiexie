@@ -15,6 +15,7 @@ import { speak, speechOk } from "../../lib/speech";
 import { showTab } from "../homeTab";
 import { roundFinished } from "../../lib/install";
 import { track } from "../../lib/analytics";
+import { WORDS } from "../../data/words";
 import { useProgressStore } from "../../stores/progress";
 import { useDailyStore } from "../../features/daily/stores/daily";
 import { useTimers, type Timer } from "../../composables/useTimers";
@@ -187,6 +188,13 @@ async function finish() {
   const { attempts } = daily.saved;
   const written = attempts.map((a, i) => [...daily.words[i].w].filter((_, k) => a.ink[k]?.length).join("")).join("");
   if (!daily.saved.counted && written) { daily.markCounted(); await learner.countDaily(written); }
+  if (!daily.saved.added) {
+    daily.markAdded();
+    // Skipped counts as wrong. Right but messy doesn't.
+    const missed = attempts.flatMap((_, i) => daily.chars[i].length && daily.chars[i].every(Boolean) ? []
+      : WORDS.find(w => w.w === daily.words[i].w && w.l !== "biz") ?? []);
+    if (missed.length) { await learner.recordMissed(missed); track("daily_words_added", { word_count: missed.length }); }
+  }
   const sent = await daily.send();
   if (!timers.alive()) return;
   if (sent !== "ok") { phase.value = sent; return; }
