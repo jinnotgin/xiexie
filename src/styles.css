@@ -67,6 +67,8 @@ a{color:inherit;text-underline-offset:3px}
 
 /* ---------- The view ---------- */
 .scene{--horizon:60svh;position:relative;min-height:calc(100svh - 40px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column}
+/* iOS can report a height short of the screen's, so the page behind is water too and no line shows where the view ends. */
+html:has(.scene){background:var(--water)}
 .view{position:absolute;z-index:-1;inset:calc(-16px - env(safe-area-inset-top,0px)) calc(50% - 50vw) calc(-24px - env(safe-area-inset-bottom,0px));overflow:hidden}
 /* Colour spreads out from the middle, where the boat is, and the sky's rises from the horizon. Each --t is how
    coloured the view is that far out (50 is the edge), so the fade is wide and there's never a line where it stops. */
