@@ -21,7 +21,7 @@ const checker = (v: Verdict, finished: string[] = []) => ({
 });
 
 const assessment = (a: Partial<Assessment> = {}): Assessment => ({
-  v: verdict(), fullCount: false, overshot: false, fullMiss: false, sendAs: "", ...a,
+  v: verdict(), fullCount: false, rivalFull: false, overshot: false, fullMiss: false, sendAs: "", ...a,
 });
 
 describe("assessInk", () => {
@@ -117,6 +117,15 @@ describe("judgeIdle", () => {
   it("clears when the learner stopped on a full-count wrong character", () => {
     const a = assessment({ fullCount: true, v: verdict({ best: "犬", bestScore: 0.06 }) });
     expect(judgeIdle(a, null, "太", true, 4, BOTH)).toEqual({ kind: "rival", char: "犬", clear: true });
+  });
+
+  it("clears joined-up ink of a wrong character with too many strokes to be part of this one", () => {
+    const pause = (best: string) => {
+      const a = assessInk(checker(verdict({ best, bestScore: 0.06 })), strokes(2), "太", NO_GOOGLE);
+      return judgeIdle(a, null, "太", true, 2, NO_GOOGLE);
+    };
+    expect(pause("犬")).toEqual({ kind: "rival", char: "犬", clear: true });
+    expect(pause("大")).toEqual({ kind: "rival", char: "大", clear: false });
   });
 
   it("does not nag on a lone first stroke of a multi-stroke character", () => {
