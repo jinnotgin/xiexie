@@ -152,3 +152,6 @@ dist-firebase/
 # Rust WASM build artifacts
 wasm/freehand-kernels/target/
 wasm/freehand-kernels/packed-weights.bin
+
+# Bombadil's build and recordings
+.bombadil/
