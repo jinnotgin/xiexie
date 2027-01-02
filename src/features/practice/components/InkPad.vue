@@ -23,9 +23,12 @@ const at = (e: PointerEvent): Pt => {
 };
 
 function down(e: PointerEvent) {
+  // A second finger, or a palm, doesn't draw. But only the first finger on the screen is primary, so if this one is, the
+  // one that was drawing has gone without a word: finish its stroke, or the pad would never take ink again.
+  if (active !== null && e.isPrimary) finish();
   if (active !== null || fading.value || props.locked) return;
   active = e.pointerId;
-  svg.value!.setPointerCapture(e.pointerId);
+  try { svg.value!.setPointerCapture(e.pointerId); } catch { /* already lifted: its stroke ends like any other */ }
   strokes.value.push([at(e)]);
   emit("start");
 }
@@ -35,8 +38,10 @@ function move(e: PointerEvent) {
   const evs = e.getCoalescedEvents?.() ?? [e];
   strokes.value[strokes.value.length - 1].push(...(evs.length ? evs : [e]).map(at));
 }
-function up(e: PointerEvent) {
-  if (e.pointerId !== active) return;
+function up(e: PointerEvent) { if (e.pointerId === active) finish(); }
+/** iOS can leave out a finger's pointerup. Its touchend still comes, after the pointerup when there is one. */
+function lifted(e: TouchEvent) { if (active !== null && !e.touches.length) finish(); }
+function finish() {
   active = null;
   emit("end");
 }
@@ -70,7 +75,7 @@ defineExpose({ strokes, fading, clear, undo, load });
 <template>
   <svg ref="svg" class="ink" :class="{ fading: fading && !held, held }" :width="size" :height="size"
     @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up"
-    @touchstart.prevent @contextmenu.prevent>
+    @touchstart.prevent @touchend="lifted" @touchcancel="lifted" @contextmenu.prevent>
     <!-- Cancelling touchstart stops iOS from turning a held pen into a text selection / copy callout. -->
     <path v-for="(s, i) in strokes" :key="i" :d="d(s)" :stroke-width="width" />
   </svg>

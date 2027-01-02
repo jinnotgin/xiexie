@@ -476,7 +476,9 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .ask #p-en{margin:0;color:var(--soft);line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .ask .quiet{flex:none;min-height:44px}
 .ask .note{margin:0;font-weight:600}
-.score{position:relative;flex:none;width:68px;height:58px;display:grid;place-items:center;color:var(--seal);font:700 1.75rem/1 Gabarito,Figtree,sans-serif;rotate:-4deg}
+.word-mark{position:relative;display:block;flex:none}
+.ask .word-mark{width:54px;height:54px;margin-right:6px}
+.ask .word-mark .pen-mark{stroke-width:8}
 /* The word's characters to pick from: under the square, or beside it where height is short. */
 .desk{display:flex;flex-direction:column;align-items:center;gap:12px}
 .picks{display:flex;gap:10px}
@@ -561,11 +563,10 @@ b.past.roll-enter-from{transform:translateY(190%)}
 #report :is(.track i,.ladder em){animation:none}
 #report .burst b{animation-delay:.1s}
 #report .burst u{animation-delay:.3s}
-#report .scores{margin-bottom:4px}
-#report .scores li{transition:background-color .2s,box-shadow .2s}
-#report .scores small{display:block;animation:pop .22s ease-out}
-#report .scores .missed{animation:miss .3s ease-out}
-#report .scores .bonus small{background:none}
+#report .words:last-child{margin-bottom:4px}
+#report .card > #attempt{margin-bottom:0}
+#report .words li{transition:background-color .2s,box-shadow .2s}
+#report .words .missed{animation:miss .3s ease-out}
 @keyframes miss{25%{transform:translateX(-4px)}60%{transform:translateX(3px)}}
 @keyframes land{40%{transform:scale(1.13)}}
 @keyframes card-up{from{opacity:0;transform:translateY(60px)}}
@@ -625,41 +626,46 @@ b.past.roll-enter-from{transform:translateY(190%)}
 #daily-card .note{margin:0 0 14px}
 #daily-result{text-align:center;font-weight:600}
 #daily-result > p{font-size:min(4.27vw,1rem)}
-#daily-result > :is(.ends,.hint){color:var(--soft);font-size:.95rem}
+#daily-result > .ends{color:var(--soft);font-size:.95rem}
 #daily-result > .ends{margin:12px 0 0}
-#daily-result > .hint{margin:-4px 0 12px}
 #daily-result h2{margin-bottom:8px;font-size:3rem;line-height:1.05;letter-spacing:-.02em}
 #daily-result h2 small .han{font-size:1.3rem}
 #daily-result h2 small{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:3px;color:var(--soft);font-size:1rem;letter-spacing:0}
 /* Only a detail beside the number: no badge. */
 #daily-result .clock{height:16px;gap:3px;padding:0 0 0 11px;border-left:1px solid var(--hair);border-radius:0;background:none;color:var(--soft);font:600 .94rem/1 Figtree,sans-serif}
-.scores{list-style:none;display:flex;gap:6px;margin:16px 0 14px}
-.scores li{flex:1 1 0;min-width:0;padding:9px 0 8px;border-radius:14px;background:var(--tint);text-align:center}
-.scores .han{display:block;font-size:clamp(1.15rem,5.4vw,1.7rem);line-height:1.25;white-space:nowrap}
-.scores small{font-size:.95rem;font-weight:700}
-.scores .missed{background:none;box-shadow:inset 0 0 0 2px var(--hair);color:var(--soft)}
-.scores .missed .yes{color:var(--ink)}
-.scores .missed .no{opacity:.65}
-.scores .bonus:not(.missed),.scores .bonus:not(.missed) small{background:#c62f2a;color:#fff}
-.scores li:has(button){position:relative;padding:0}
-.scores button{width:100%;padding:9px 0 8px;border:none;border-radius:14px;background:none;color:inherit;font:inherit;transition:transform .12s ease-out}
-.scores button:active{transform:scale(.95)}
-.scores .open{box-shadow:inset 0 0 0 2.5px var(--ink)}
-#attempt{margin:0 0 14px;padding:12px;border-radius:18px;background:var(--tint);animation:appear .2s ease-out}
+.words{list-style:none;display:flex;gap:6px;margin:16px 0 14px}
+.words li{flex:1 1 0;min-width:0;padding:9px 0 8px;border-radius:14px;background:var(--tint);text-align:center}
+.words .han{display:block;font-size:clamp(1.15rem,5.4vw,1.7rem);line-height:1.25;white-space:nowrap}
+.words small{display:block;height:28px;padding-top:4px}
+.words .word-mark{width:24px;height:24px;margin:auto}
+/* Greys, as in a summary: red is for the pen on someone's own writing. */
+.words li .word-mark{color:var(--ink)}
+.words .missed .word-mark{color:var(--soft)}
+.words .bonus:not(.missed) .word-mark{color:#fff}
+.words .pen-mark{stroke:currentColor;stroke-width:10}
+.words .wrong{opacity:.65}
+.words .missed{background:none;box-shadow:inset 0 0 0 2px var(--hair);color:var(--soft)}
+.words .missed .yes{color:var(--ink)}
+.words .missed .no{opacity:.65}
+.words .bonus:not(.missed){background:#c62f2a;color:#fff}
+.words li:has(button){position:relative;padding:0}
+.words button{width:100%;padding:9px 0 8px;border:none;border-radius:14px;background:none;color:inherit;font:inherit;transition:transform .12s ease-out}
+.words button:active{transform:scale(.95)}
+.words .open{box-shadow:inset 0 0 0 2.5px var(--ink)}
+#attempt{margin:0 0 14px;scroll-margin:16px;padding:12px;border-radius:18px;background:var(--tint);animation:appear .2s ease-out}
 #attempt .ask{min-height:0;margin:0 0 12px}
 #attempt .speak{margin:0;background:var(--ink);color:var(--raised)}
 #attempt .ask strong{display:block;font:700 1.35rem/1.15 Gabarito,Figtree,sans-serif}
 #attempt .ask p{margin:0;color:var(--soft);font-size:.95rem;line-height:1.25}
-#attempt .yours{display:flex;justify-content:center;gap:10px}
+#attempt .yours{display:flex;justify-content:center;gap:10px;margin-bottom:10px}
 #attempt figure{flex:0 1 130px;margin:0;border-radius:0;background:none;animation:none}
 #attempt figure > div{position:relative;aspect-ratio:1;border-radius:16px;background:linear-gradient(var(--grid),var(--grid)) 50%/1px 100% no-repeat,linear-gradient(var(--grid),var(--grid)) 50%/100% 1px no-repeat,var(--square)}
 #attempt .pen-mark.tick{stroke-width:7;inset:auto 4% 4% auto;width:34%;height:34%}
-#attempt figcaption{min-height:1.5em;margin-top:3px;color:var(--soft);font-weight:700}
 #attempt .note{margin:0;color:var(--soft)}
 #attempt .answer{display:flex;align-items:center;justify-content:center;gap:12px;margin:0;color:var(--soft)}
 #attempt .answer .han{color:var(--ink);font-size:2.3rem;line-height:1.25}
 #attempt .answer .wrong{color:var(--seal)}
-.scores.six{display:grid;grid-template-columns:repeat(3,1fr)}
+.words.six{display:grid;grid-template-columns:repeat(3,1fr)}
 .ladder{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-top:20px;color:var(--soft);font-size:.9rem}
 .track{grid-column:1/-1;height:12px;margin-bottom:8px;border-radius:9px;background:var(--tint);clip-path:inset(0 round 9px)}
 .track i{display:block;height:100%;border-radius:9px;background:color-mix(in srgb,var(--accent) 38%,transparent);animation:run .7s ease-out backwards}
@@ -689,7 +695,7 @@ b.past.roll-enter-from{transform:translateY(190%)}
 .curve .edge{fill:none;stroke:color-mix(in srgb,var(--ink) 35%,transparent);stroke-width:2;vector-effect:non-scaling-stroke}
 .curve i{position:absolute;width:14px;height:14px;border-radius:50%;border:3px solid var(--raised);background:var(--accent);translate:-50% -50%}
 .curve b{position:absolute;translate:-50% calc(-100% - 11px);font-size:.95rem;line-height:1}
-.standing p{display:flex;justify-content:space-between;padding-top:4px;border-top:1px solid var(--hair);color:var(--soft);font-size:.86rem}
+.curve{border-bottom:1px solid var(--hair)}
 #share{gap:10px;background:var(--green);color:var(--on-green)}
 .names summary{display:flex;align-items:center;min-height:44px;margin:4px 0 -8px;font-weight:600;color:var(--soft);cursor:pointer;list-style:none}
 .names summary::-webkit-details-marker{display:none}

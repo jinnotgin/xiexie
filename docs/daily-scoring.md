@@ -1,5 +1,19 @@
 # How the daily is scored
 
+## What players see
+
+Each word gets one of three marks (`markOf` in `src/lib/daily.ts`), and each character a tick or a ring:
+
+| Word | When | Shared as |
+|---|---|---|
+| Tick | every character is right, however messy | 🟩 |
+| Half tick | at least one character is right, or nearly: the word scores 20 or more | 🟨 |
+| Cross | nothing close, or skipped | 🟥 |
+
+No number is shown. In user testing on 2 January 2027, people who had written a word correctly with a finger couldn't see why it got 92 and not 100. The scores below still decide what counts as nearly right, and are kept to improve the marking.
+
+## The score behind it
+
 Each character is marked out of 100 on its own, and a word is their average.
 
 | Character | Marks | Example |
@@ -16,14 +30,16 @@ Joined-up writing passes on a looser fit than the rest when the checker's first 
 
 ## The level and the secret word
 
-The five words are worth 1 to 5 points, easiest first, and the secret one 6. A right word gets all its points, however messy. One that isn't gets half of its score's share: 48 on the third word is 3 × 0.48 ÷ 2. Reaching Primary 2 to 6 takes 1, 3, 6, 10 and 15 points, and going beyond takes 21, which is all six right.
+The five words are worth 1 to 5 points, easiest first, and the secret one 6. A word with a tick gets all its points, and one with a half tick a third of them. Reaching Primary 2 to 6 takes 1, 3, 6, 10 and 15 points, and going beyond takes 21, which is all six right. Neatness changes nothing here, and the dot on the bar always sits in the middle of its level.
+
+Players are compared by the same points, stretched to 600 (`levelPoints`, kept as `scores.points`). Rounds sent before this rule have their six scores added up there instead, also out of 600.
 
 The secret word opens once every one of the five has at least one right character. Partly right characters, such as 干 for 杆, earn marks but don't count as right.
 
 ## Who works out what
 
 - **The app** decides which characters are right (`mark.ts`) and what each earns (`src/features/practice/lib/daily/`).
-- **The server** holds those marks to what the ink allows (`marksFor`), adds them up and saves them. A wrong character can't claim more than 60, or 40 when the ink is hardly the character. A right one can have any mark. It also saves which words and which characters were right (`scores.correct`, `scores.chars`). Where that is missing, in older rounds, the score tells (`rightOf`).
+- **The server** holds those marks to what the ink allows (`marksFor`), works out the scores and the level's points, and saves them. A wrong character can't claim more than 60, or 40 when the ink is hardly the character. A right one can have any mark. It also saves which words and which characters were right (`scores.correct`, `scores.chars`). Where that is missing, in older rounds, the score tells (`rightOf`).
 - With marks sent, the server only checks that the ink isn't far from the character (`passesCloseness`), to stay within Cloudflare's 10 ms of CPU.
 - An app that hasn't updated either sends right characters as 80 and up, or sends no marks. Without marks, its right characters get 80 and up, by how closely the ink matches, and its wrong ones nothing. So its right writing scores higher than the same writing in an updated app.
 

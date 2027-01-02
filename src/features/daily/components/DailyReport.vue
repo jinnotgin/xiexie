@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The end of the test: the result on a screen of its own, before it takes its place on home. Everything is on the card
- * from the start, at Primary 1. Each word's score then takes the bar up and rolls the level's number on (the
+ * from the start, at Primary 1. Each word's mark then takes the bar up and rolls the level's number on (the
  * whole line, for going beyond Primary 6), and Momo reacts to the last one.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
@@ -48,7 +48,7 @@ onBeforeUnmount(() => burst?.remove());
     <section :class="['card', { beyond: level === TOP }]" aria-labelledby="report-title">
       <h1 id="report-title" ref="title" tabindex="-1" :aria-label="nameOf(final)"><small>{{ landed && final === 1 ? "Good try!" : level === TOP ? "You went" : "You reached" }}</small><span :class="['level', { landed }]"><Transition name="roll"><b v-if="level === TOP" key="beyond" class="past">{{ nameOf(level) }}</b><b v-else key="year">Primary&nbsp;<span class="digit"><Transition name="roll"><i :key="level">{{ level }}</i></Transition></span></b></Transition></span></h1>
       <p>{{ rightLine(sofar) }}<span v-if="result.standing">{{ standingLine(result.standing) }}</span></p>
-      <DailyMarks :result="result" :shown="shown" />
+      <DailyMarks :result="result" :shown="shown" :ready="landed" />
     </section>
     <div class="moment-actions"><DailyShare :result="result" /><div class="dock"><button class="btn big" id="report-more" @click="$emit('more')">Play more</button><button class="quiet" id="report-done" @click="$emit('done')">Done</button></div></div>
   </div>

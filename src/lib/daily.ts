@@ -14,8 +14,8 @@ export interface Attempt { ink: Ink[]; wrong: number[]; skipped: boolean; marks?
 export interface Daily { day: string; words: DailyWord[]; bonus: DailyWord }
 export interface DailyResult {
   day: string;
-  match: number;         // average of the five, 0 to 100
-  points: number;        // the five words and the bonus added up, 0 to 600
+  match: number;         // average of the five scores, 0 to 100. Never shown
+  points: number;        // where the player stands: the level's points (`levelPoints`), stretched to 0 to 600
   words: number[];
   bonus: number | null;  // null when the sixth word wasn't written
   right?: boolean[];     // which words were right, the sixth included. Missing from older results, where the score tells
@@ -35,9 +35,9 @@ const MOST_FAR = 40;       // the same when the ink is hardly the character at a
 const HALF = 50;   // the middle of the match scale, and the least a right character matches
 const NEAT = 85;   // as neat as handwriting gets without tracing: full marks
 const LIFT = 0.85; // below 1 lifts the marks between HALF and NEAT, leaving both ends where they are
-const NEAT_FROM = 65, NEAT_TO = 95;  // what right writing earns, from about the messiest to about the neatest
 const FAR = 35;    // below this the ink is hardly the character at all. On real handwriting, 0.6% of what the checker passes is
-const PARTLY = 0.5;  // how much a word that isn't right counts towards the level. At 1, a round with no right word could reach Primary 5
+const SOME = 20;   // a word with no right character is still partly right from here: one of its two nearly was
+const THIRDS = 3;  // a word partly right is worth a third of its points, so the level's points are counted in thirds
 const DAY = 86400000, SGT = 8 * 3600000;
 
 /** The day in Singapore, wherever the player is: everyone's words change at the same moment. */
@@ -115,6 +115,15 @@ export const rightOf = (r: Words): boolean[] =>
 /** How many of the five were right. */
 export const rightCount = (r: Words) => rightOf(r).slice(0, COUNT).filter(Boolean).length;
 
+/** What a word gets, and all anyone sees of its score: a tick, a half tick or a cross. */
+export type WordMark = "right" | "partly" | "wrong";
+/** Partly right is any character right, or nearly. However neat it is makes no difference. */
+export const markOf = (score: number, right: boolean, chars: boolean[] = []): WordMark =>
+  right ? "right" : chars.some(Boolean) || score >= SOME ? "partly" : "wrong";
+/** The mark of each of a result's words, the sixth included if it was written. */
+export const marksOf = (r: Words): WordMark[] =>
+  rightOf(r).map((right, i) => markOf(r.words[i] ?? r.bonus ?? 0, right, r.chars?.[i]));
+
 /** "5 of 10 characters right" over the five words, or "1 of 5 right" for an older result, which only knows whole words. */
 export function rightLine(r: Words): string {
   const chars = r.chars?.slice(0, COUNT).flat();
@@ -127,31 +136,29 @@ export const bonusOpen = (chars: boolean[][]) => chars.length >= COUNT && chars.
 export function totals(scores: number[]) {
   const words = scores.slice(0, COUNT);
   const sum = words.reduce((a, b) => a + b, 0);
-  return { words, match: Math.round(sum / COUNT), bonus: scores[COUNT] ?? null, points: sum + (scores[COUNT] ?? 0) };
+  return { words, match: Math.round(sum / COUNT), bonus: scores[COUNT] ?? null };
 }
 
 /** The level all six words give, one past Primary 6. */
 export const TOP = 7;
+/** The level's points, in thirds: 1 to 5 for the five words, easiest first, and 6 for the secret one. All of them for a right word, one third for one partly right. */
+const levelThirds = (r: Words) => marksOf(r).reduce((sum, mark, i) => sum + (i + 1) * (mark === "right" ? THIRDS : mark === "partly" ? 1 : 0), 0);
+const MOST_THIRDS = THIRDS * 21;
+/** The same out of MAX_POINTS, to compare players by. Whole words alone decide it, so neatness can't put anyone behind. */
+export const levelPoints = (r: Words) => Math.round(MAX_POINTS * levelThirds(r) / MOST_THIRDS);
 /**
- * One day's level from that day's words alone. Everyone starts at Primary 1. The five words come from Primary 2 to 6
- * and are worth 1 to 5 points, and the secret one 6. 1, 3, 6, 10 and 15 points reach Primary 2 to 6, and 21 goes
- * beyond: right up to the P3 word is P3, and a harder word counts for more. A right word gets all its points however
- * messy it is. One that isn't gets its score's share of half of them.
+ * One day's level from that day's words alone. Everyone starts at Primary 1. The five words come from Primary 2 to 6.
+ * 1, 3, 6, 10 and 15 points reach Primary 2 to 6, and 21 goes beyond: right up to the P3 word is P3, and a harder word
+ * counts for more.
  */
 export function levelOf(r: Words): number {
-  const scores = [...r.words, r.bonus ?? 0];
-  let points = scores.reduce((sum, score, i) => sum + (i + 1) * (rightOf(r)[i] ? 1 : PARTLY * score / 100), 0), level = 0;
-  while (points >= level + 1) points -= ++level;
+  let thirds = levelThirds(r), level = 0;
+  while (thirds >= (level + 1) * THIRDS) thirds -= ++level * THIRDS;
   return level + 1;
 }
 /** A result as it stood after its first `n` words. */
 export const upTo = (r: Words, n: number): Words =>
   ({ words: r.words.map((score, i) => i < n ? score : 0), bonus: n > COUNT ? r.bonus : null, right: rightOf(r).map((yes, i) => yes && i < n), ...(r.chars && { chars: r.chars.map((word, i) => word.map(yes => yes && i < n)) }) });
-/** How neat the right words were, from 0 (only just right) to 1. */
-export function neatness(r: Words): number {
-  const yes = rightOf(r), right = r.words.filter((_, i) => yes[i]);
-  return right.length ? Math.min(1, Math.max(0, (right.reduce((a, b) => a + b, 0) / right.length - NEAT_FROM) / (NEAT_TO - NEAT_FROM))) : 0;
-}
 /** Rounds saved under earlier rules can have a fraction, which isn't shown, or be 0. */
 export const levelNumber = (level: number) => Math.max(1, Math.floor(level));
 /** As it reads within a sentence. */
@@ -165,10 +172,11 @@ export function timeOf(times: (number | null | undefined)[]): number | null {
   return timed.length ? timed.reduce((a, b) => a + b, 0) : null;
 }
 
+const SQUARES: Record<WordMark, string> = { right: "🟩", partly: "🟨", wrong: "🟥" };
 /** What is sent to friends: the level, the time, how each word went without giving any away, and a dare. */
 export function shareText(r: DailyResult, link: string): string {
   const level = levelOf(r);
-  const marks = rightOf(r).slice(0, COUNT).map((yes, i) => yes ? "🟩" : r.chars?.[i]?.some(Boolean) ? "🟨" : "🟥").join("") + (r.bonus === null ? "" : " 密") + (r.ms ? ` ⏱️ ${clockTime(r.ms)}` : "");
+  const marks = marksOf(r).slice(0, COUNT).map(mark => SQUARES[mark]).join("") + (r.bonus === null ? "" : " 密") + (r.ms ? ` ⏱️ ${clockTime(r.ms)}` : "");
   const did = level === TOP ? `went ${levelName(level)} in` : level > 1 ? `reached ${levelName(level)} in` : "tried";
   return `I ${did} today's 听写 #${dailyNumber(r.day)} ✍️\n${marks}\nCan you beat me?\n${link}`;
 }

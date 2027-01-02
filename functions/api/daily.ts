@@ -12,7 +12,7 @@ import medians from "../../server/medians.json";
 import { wordsFor } from "../../server/dailyWords";
 import { closeness, passesCloseness } from "../../src/features/practice/lib/closeness";
 import {
-  COUNT, allRight, bonusOpen, charsRight, dailyKey, isFar, isInk, matchOf, standingOf, timeOf, totals, scoreOf,
+  COUNT, allRight, bonusOpen, charsRight, dailyKey, isFar, isInk, levelPoints, matchOf, standingOf, timeOf, totals, scoreOf,
   type Attempt, type DailyResult, type DailyWord, type Ink,
 } from "../../src/lib/daily";
 
@@ -118,10 +118,10 @@ async function submit({ request, env }: Context): Promise<Response> {
   });
   const scores = marked.map(m => m.score), right = marked.map(m => m.right), chars = marked.map(m => m.chars);
   if (scores.length > COUNT && !bonusOpen(chars)) return refuse("bad-attempts");
-  const t = totals(scores);
+  const { words: five, bonus } = totals(scores), points = levelPoints({ words: five, bonus, right, chars });
   // Sending twice (a lost reply, a second tab) keeps the first score.
   const saved = await env.DB.prepare("INSERT INTO scores (day, player, points, words, at, times, correct, chars) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
-    .bind(day, player, t.points, JSON.stringify(scores), now, JSON.stringify(attempts.map(a => a.ms ?? null)), JSON.stringify(right), JSON.stringify(chars)).run();
+    .bind(day, player, points, JSON.stringify(scores), now, JSON.stringify(attempts.map(a => a.ms ?? null)), JSON.stringify(right), JSON.stringify(chars)).run();
   if (saved.meta.changes) await keepInk(env, day, attempts, scores);
   return json({ result: await resultFor(env, day, player) });
 }

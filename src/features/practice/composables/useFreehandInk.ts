@@ -13,7 +13,7 @@ import type { Timer, Timers } from "../../../composables/useTimers";
 import type InkPad from "../components/InkPad.vue";
 
 const IDLE_RIVAL_DELAY_MS = 2200; // pause long enough to check whether the learner stopped on a wrong character
-const NUDGE_DELAY_MS = 4000;
+const NUDGE_DELAY_MS = 3000;      // after the rival check, leaving it time to ask Google: naming the character beats a general nudge
 const CHECK_DELAY_MS = 120;       // let the stroke paint before the check runs
 const RIVAL_HOLD_MS = 1400;       // how long a named look-alike stays drawn over the ink
 
