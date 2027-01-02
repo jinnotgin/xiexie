@@ -15,5 +15,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.vue", "src/**/*.d.ts", "tests/unit/**/*.ts", "functions/**/*.ts", "server/**/*.ts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.vue", "src/**/*.d.ts", "tests/unit/**/*.ts", "bombadil/**/*.ts", "functions/**/*.ts", "server/**/*.ts", "vite.config.ts"]
 }

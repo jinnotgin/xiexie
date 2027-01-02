@@ -92,6 +92,25 @@ Emulation does not capture writing feel, Safari's retracting bars, or on-screen 
 
 ---
 
+## Random play-throughs
+
+[Bombadil](https://antithesishq.github.io/bombadil/) taps and writes at random in the built app, on two phone sizes at once, while checking rules that must always hold. Run it before a release and after changes to writing, rounds or layout. It needs Chrome.
+
+```bash
+npm run fuzz             # one minute
+npm run fuzz -- 10m      # longer finds more
+```
+
+It is safe to run: the build leaves out `.env.local`, so nothing reaches PostHog, Firebase or Google, and the daily uses a new local database each time.
+
+- **Rules** are in `bombadil/spec.ts`: no errors, the layout checklist above, rounds never go backwards, ink stays (also when the screen turns mid-word), and a well-written character is always right, even when iOS leaves out a finger's lift. What they read from the page is in `bombadil/page.ts`.
+- **When a rule breaks**, the run prints a command that opens the recording, with a screenshot of every step. To replay it, run `npm run fuzz -- serve` and, in another terminal, the `--reproduce` command at the end of the log. Replays can drift off course, since timing and the words picked vary.
+- **A new rule** should be seen to fail: break the app on purpose and run it once. Check a surprising failure against the recording, as the rule may be what's wrong.
+- It runs at random, so a clean run is no proof, and it is kept out of `npm test`. On a busy machine, slow checks can look like broken rules.
+- It sends made-up finger events to desktop Chrome. Real phones still need the checks above.
+
+---
+
 ## Testing the daily
 
 Always test the daily on preview URLs, **never** on production—a round played on production counts in everyone's comparison. See [docs/deployment.md](docs/deployment.md#test-before-a-release).

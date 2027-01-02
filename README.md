@@ -29,6 +29,7 @@ Many Singaporeans study Chinese for ten years or more but rarely write by hand a
 npm install
 npm run dev          # local dev server at http://localhost:5173
 npm test             # unit tests (SRS, grading, freehand checking, search, sync)
+npm run fuzz         # random play-throughs of the built app in Chrome (see TESTING.md)
 npm run lint         # ESLint, including import boundaries across src/app, src/features and shared code
 npm run build        # production static build in dist/
 npm run bench        # freehand-mode accuracy and latency benchmarks
