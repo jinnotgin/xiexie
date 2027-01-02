@@ -100,9 +100,10 @@ npm test && npm run lint
 # only if migrations/ changed
 npx wrangler d1 migrations apply DB --remote --env production
 
-npm run deploy:cloudflare
-firebase deploy --only hosting       # runs npm run build:firebase automatically
+npm run deploy                       # both, Cloudflare first; stops if Cloudflare fails
 ```
+
+To deploy only one, use `npm run deploy:cloudflare` or `npm run deploy:firebase` (which runs `npm run build:firebase` automatically). Firebase deploys need the Firebase CLI installed and signed in; Cloudflare deploys need Wrangler signed in.
 
 ### Compatibility rules
 
@@ -160,4 +161,4 @@ Run once when bootstrapping from scratch, in this order:
 3. Deploy Cloudflare (`npm run deploy:cloudflare`).
 4. In the Cloudflare dashboard, attach the custom domain `xiexie.itsjin.com` to the `xiexie` Pages project.
 5. Add `xiexie.itsjin.com` to Firebase Authentication's **Authorized domains**.
-6. Run the [post-release verification](#post-release-verification) checks, then deploy Firebase (`firebase deploy --only hosting`).
+6. Run the [post-release verification](#post-release-verification) checks, then deploy Firebase (`npm run deploy:firebase`).
