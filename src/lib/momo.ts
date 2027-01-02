@@ -159,6 +159,10 @@ export const LINES = {
   // After Show me. Only a round that saves progress brings the word back.
   again: ["No harm peeking lah. That's what practice is for.", "Good refresher. Seeing it once already helps it stick."],
   againSaved: ["Good refresher. You'll see it again in a later round.", "No stress lah. I'll save this one for a future review."],
+  // An extra go at a word that needed Show me, which is never graded.
+  rewrite: ["Once more, from memory. This one's just for practice."],
+  rewritten: ["There you go! You remembered.", "See? It was in there all along."],
+  rewrittenHelped: ["Good, that's one more go at it.", "Every go helps it stick."],
   // The end of a round.
   roundPerfect: [
     "All of them! I'm speechless. Almost.",

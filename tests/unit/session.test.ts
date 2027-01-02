@@ -38,6 +38,20 @@ describe("session store", () => {
     expect(s.advance()).toBe(false);
   });
 
+  it("keeps an extra go apart from the word's result", () => {
+    const s = round("大", "小");
+    s.beginCard();
+    s.cur!.revealed = true;
+    s.finishCard();
+    s.beginExtraGo();
+    expect(s.cur).toMatchObject({ done: false, revealed: false, filled: [false] });
+    s.cur!.mistakes = 3;
+    s.beginCard();
+    expect(s.cur).toMatchObject({ done: true, revealed: true, mistakes: 0 });
+    expect(s.results[0]!.grade).toBe("again");
+    expect(s.completedCount).toBe(1);
+  });
+
   it("reveals a skipped word without auto-requeueing in either strict or freehand mode", () => {
     for (const freehand of [false, true]) {
       const s = round("你好", "小");

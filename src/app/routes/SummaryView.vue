@@ -36,7 +36,7 @@ const title = computed(() => {
 });
 // The words under the result they got, best first, so each result is named once instead of on every box
 const ORDER: Grade[] = ["perfect", "good", "ok", "again"];
-const NAMES: Record<Grade, string> = { perfect: "Perfect", good: "Good", ok: "Improving", again: "Still learning" };
+const NAMES: Record<Grade, string> = { perfect: "Perfect", good: "Good", ok: "Improving", again: "Learning" };
 const REVISABLE = new Set<Grade>(["ok", "again"]);
 const groups = computed(() => ORDER.map(grade => ({ grade, results: list.value.filter(r => r.grade === grade) })).filter(g => g.results.length));
 const revise = (rs: Result[]) => startSession(rs.map(r => r.word));

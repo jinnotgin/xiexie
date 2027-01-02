@@ -177,6 +177,6 @@ export const STAMPS: Record<Grade, { ch: string; label: string }> = {
   perfect: { ch: "优", label: "Perfect" },
   good:    { ch: "好", label: "Good" },
   ok:      { ch: "进", label: "Improving" },
-  again:   { ch: "学", label: "Still learning" },
+  again:   { ch: "学", label: "Learning" },
 };
 
