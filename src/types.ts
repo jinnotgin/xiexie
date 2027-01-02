@@ -58,6 +58,7 @@ export interface CardState {
   done: boolean;
   notes: StrokeNote[];
   shaky: number;     // freehand mode: passes that only just made it (or needed Google), and full attempts wiped to start over
+  restarts: number;  // how many of `shaky` were attempts wiped to start over
 }
 
 export interface Result { skipped: boolean; word: Word; grade: Grade; notes: StrokeNote[] }

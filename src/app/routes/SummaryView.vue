@@ -36,7 +36,7 @@ const title = computed(() => {
 });
 // The words under the result they got, best first, so each result is named once instead of on every box
 const ORDER: Grade[] = ["perfect", "good", "ok", "again"];
-const NAMES: Record<Grade, string> = { perfect: "Perfect", good: "Good", ok: "Improving", again: "To retry" };
+const NAMES: Record<Grade, string> = { perfect: "Perfect", good: "Good", ok: "Improving", again: "Still learning" };
 const REVISABLE = new Set<Grade>(["ok", "again"]);
 const groups = computed(() => ORDER.map(grade => ({ grade, results: list.value.filter(r => r.grade === grade) })).filter(g => g.results.length));
 const revise = (rs: Result[]) => startSession(rs.map(r => r.word));
@@ -72,7 +72,9 @@ const news = computed(() => {
 // A real round played to the end is what earns the offer to go on the home screen. Momo makes it back at home.
 if (session.counts && complete.value && session.results.some(r => r && !r.skipped)) roundFinished("practice");
 
-const line = pick(allPerfect.value ? LINES.roundPerfect : perfect.value >= list.value.length / 2 ? LINES.roundGood : LINES.roundHard);
+const saved = (lines: string[]) => session.counts ? lines : [];
+const line = pick(allPerfect.value ? LINES.roundPerfect : perfect.value >= list.value.length / 2
+  ? [...LINES.roundGood, ...saved(LINES.roundGoodSaved)] : [...LINES.roundHard, ...saved(LINES.roundHardSaved)]);
 
 let burst: HTMLElement | undefined;
 onMounted(() => { if (allPerfect.value) burst = confetti(); });

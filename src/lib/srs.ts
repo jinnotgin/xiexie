@@ -172,10 +172,11 @@ export function noteKind(notes: StrokeNote[]): "both" | "order" | "backwards" | 
   return order && back ? "both" : order ? "order" : "backwards";
 }
 
+/** What the seal says. These describe how it went: one that reads as an instruction gets taken for one. */
 export const STAMPS: Record<Grade, { ch: string; label: string }> = {
   perfect: { ch: "优", label: "Perfect" },
   good:    { ch: "好", label: "Good" },
   ok:      { ch: "进", label: "Improving" },
-  again:   { ch: "再", label: "Once more" },
+  again:   { ch: "学", label: "Still learning" },
 };
 

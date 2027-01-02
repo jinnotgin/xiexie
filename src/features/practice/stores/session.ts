@@ -32,7 +32,7 @@ export const useSessionStore = defineStore("session", () => {
   function beginCard(): boolean {
     const word = queue.value[idx.value];
     const i = idx.value;
-    cards.value[i] ??= { word, ci: 0, filled: [...word.w].map(() => false), mistakes: 0, hints: 0, revealed: false, done: false, notes: [], shaky: 0 };
+    cards.value[i] ??= { word, ci: 0, filled: [...word.w].map(() => false), mistakes: 0, hints: 0, revealed: false, done: false, notes: [], shaky: 0, restarts: 0 };
     cur.value = cards.value[i];
     return false;
   }

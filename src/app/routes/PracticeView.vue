@@ -9,7 +9,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
-import type { Grade } from "../../types";
+import type { Grade, Mood } from "../../types";
 import type { Pt } from "../../features/practice/lib/freehand";
 import { LINES, pick } from "../../lib/momo";
 import { STAMPS, noteKind } from "../../lib/srs";
@@ -21,6 +21,7 @@ import { useSessionStore } from "../../features/practice/stores/session";
 import { useKeydown } from "../../composables/useKeydown";
 import { useMomoLine } from "../../features/practice/composables/useMomoLine";
 import { useFreehandInk } from "../../features/practice/composables/useFreehandInk";
+import { resultLines } from "../../features/practice/lib/resultLine";
 import { stallReporter } from "../../features/practice/lib/strictStall";
 import { useTimers, type Timer } from "../../composables/useTimers";
 import { animate, outlineShowing, quizProgress, safely, type Writer } from "../../lib/writer";
@@ -64,7 +65,8 @@ const freehand = ref(false);
 const inkPad = ref<InstanceType<typeof InkPad>>();
 const inkWidth = ref(8);
 const charPassed = ref(false);   // also locks the ink pad until the next character replaces it
-const ink = useFreehandInk({ inkPad, writerSize, freehand, charPassed, mountId, timers, say: setMomo, shake: shakeStage, pass: passChar });
+function setFace(mood: Mood) { const before = momo.mood; momo.mood = mood; return before; }
+const ink = useFreehandInk({ inkPad, writerSize, freehand, charPassed, mountId, timers, say: setMomo, face: setFace, shake: shakeStage, pass: passChar });
 const { rivalChar } = ink;
 type Drafts = Map<number, { size: number; strokes: Pt[][] }>;
 const savedInk = new Map<number, Drafts>();
@@ -257,7 +259,7 @@ function onWriterReady(w: Writer) {
 
 function passChar(clean = true) {
   charPassed.value = true;
-  if (!clean) setMomo("happy", "Close enough, that passes. Neater next time.");
+  if (!clean) setMomo("happy", "Just caught that one. Counts!");
   inkPad.value?.clear(true);
   safely(() => writer?.showCharacter({ duration: 300 }));
   later(charDone, 650);
@@ -311,7 +313,6 @@ async function finishWord(skipped = false) {
   dropStall();
   safely(() => writer?.cancelQuiz());
   cancelPeek();
-  const secondGo = session.requeued.has(c.word.id);
   const g = session.finishCard(skipped);
   track("practice_word_completed", {
     grade: g,
@@ -344,7 +345,7 @@ async function finishWord(skipped = false) {
     backwards: `Correct! A stroke in ${chars} went the other way.`,
   }[kind];
   if (skipped) setMomo("happy", "Here's the word. Watch it written or move on.", { tone: "nudge" });
-  else setMomo(g === "perfect" ? "wow" : g === "again" ? "hmm" : "happy", noteLine || pick(secondGo && g !== "again" ? LINES.recovered : LINES[g]), { tone: "nudge" });
+  else setMomo(g === "perfect" ? "wow" : g === "again" ? "hmm" : "happy", noteLine || pick(resultLines(g, c, session.counts)), { tone: "nudge" });
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !freehand.value;
   await nextTick();
@@ -438,7 +439,7 @@ function showMe() {
   peekTimer = later(() => {
     if (w !== writer || c.done) return;
     safely(() => w.hideOutline());
-    setMomo("happy", "Now finish it from memory.");
+    setMomo("happy", "Now try it from memory.");
   }, 2500);
 }
 
@@ -502,7 +503,7 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
               <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
                 :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
             </div>
-            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Skipped" : STAMPS[grade].label }}</small></span>
+            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ skippedWord ? "跳" : STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Skipped" : STAMPS[grade].label }}</small></span>
           </template>
           <Transition name="rival">
             <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">

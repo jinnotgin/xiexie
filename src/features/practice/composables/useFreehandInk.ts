@@ -8,6 +8,7 @@ import { googleUses, recognize } from "../lib/handwriting";
 import { askWhenIdle, assessInk, judgeIdle, judgeInk, type Assessment } from "../lib/inkCheck";
 import { useSessionStore } from "../stores/session";
 import type { Say } from "./useMomoLine";
+import type { Mood } from "../../../types";
 import type { Timer, Timers } from "../../../composables/useTimers";
 import type InkPad from "../components/InkPad.vue";
 
@@ -24,6 +25,7 @@ interface Options {
   mountId: Ref<number>;       // bumped on every remount, so a look-alike's fade can tell it's stale
   timers: Timers;
   say: Say;
+  face: (mood: Mood) => Mood;   // changes only Momo's face, not the line; returns the face before
   shake: () => void;
   pass: (clean: boolean) => void;
 }
@@ -40,7 +42,7 @@ export function useFreehandInk(o: Options) {
   const rivalChar = ref("");   // the look-alike the ink matched, drawn faintly over it for a moment
   let idleTimer: Timer | undefined;
   let idleRivalTimer: Timer | undefined;
-  let rivalGhostTimer: Timer | undefined;
+  let faceBefore: Mood | undefined;   // while Momo looks puzzled at a pause
   let nudged = false;
   let hintStep = 0;
 
@@ -51,10 +53,11 @@ export function useFreehandInk(o: Options) {
     idleRivalTimer = undefined;
   }
 
-  function clearGhost() {
-    cancel(rivalGhostTimer);
-    rivalGhostTimer = undefined;
-    if (!o.inkPad.value?.fading) rivalChar.value = "";
+  /** Momo looks puzzled until the ink changes. */
+  function puzzle() { faceBefore ??= o.face("hmm"); }
+  function unpuzzle() {
+    if (faceBefore) o.face(faceBefore);
+    faceBefore = undefined;
   }
 
   function suggestion() {
@@ -83,7 +86,7 @@ export function useFreehandInk(o: Options) {
 
   function cancelCheck() {
     stopNudge();
-    clearGhost();
+    unpuzzle();
     checkSeq++;
     lastCheck = null;
     cancel(checkTimer);
@@ -97,6 +100,7 @@ export function useFreehandInk(o: Options) {
     if (!nudged) idleTimer = later(() => {
       if (session.cur?.done || o.charPassed.value || !o.inkPad.value?.strokes.length) return;
       nudged = true;
+      faceBefore = undefined;   // the face goes with this line now
       o.say("hmm", "Need a hand? Tap Hint for one stroke.", { tone: "nudge", mark: "Need a hand?" });
     }, NUDGE_DELAY_MS);
     checkTimer = later(() => { checkTimer = undefined; checkInk(); }, CHECK_DELAY_MS);
@@ -124,7 +128,7 @@ export function useFreehandInk(o: Options) {
     c.mistakes++;
     fullMiss = false;
     o.shake();
-    o.say("wow", `Looks like ${char}, not this one.`, { tone: "nudge", glyph: char });
+    o.say("hmm", `That's ${char}, not this one. Try again!`, { tone: "nudge", glyph: char });
     rivalChar.value = char;
     const id = o.mountId.value;
     pad.clear(true, RIVAL_HOLD_MS).then(() => { if (o.mountId.value === id) rivalChar.value = ""; });
@@ -220,33 +224,27 @@ export function useFreehandInk(o: Options) {
     const idle = judgeIdle(a, google, ch, rivalFinished, ink.length, googleUses);
     if (idle.kind === "wait") return;
 
-    stopNudge();
     if (idle.kind === "pass") {
+      stopNudge();
       if (!idle.clean) c.shaky++;
       fullMiss = false;
       return o.pass(idle.clean);
     }
 
     if (idle.clear) {
+      stopNudge();
       showRivalMiss(idle.char, pad);
       return;
     }
 
-    // Shorter wrong character (e.g. 次 for 资, 大 for 太): show the look-alike without wiping
-    // their strokes, in case they just paused mid-character.
-    nudged = true;
-    o.say("wow", `Looks like ${idle.char}. Keep going, or erase to try again.`, { tone: "nudge", glyph: idle.char });
-    rivalChar.value = idle.char;
-    const id = o.mountId.value;
-    rivalGhostTimer = later(() => {
-      rivalGhostTimer = undefined;
-      if (o.mountId.value === id && !pad.fading) rivalChar.value = "";
-    }, RIVAL_HOLD_MS);
+    // It may only be unfinished (次 on the way to 资, 大 for 太), so nothing is said or drawn: that read as a
+    // verdict. Momo just looks puzzled, and the offer of a hint still comes if the pause goes on.
+    puzzle();
   }
 
   /** Wiping out a whole attempt that didn't pass is starting the character over: no full marks. */
   function wipedAttempt() {
-    if (fullMiss && session.cur) session.cur.shaky++;
+    if (fullMiss && session.cur) { session.cur.shaky++; session.cur.restarts++; }
     fullMiss = false;
   }
 
