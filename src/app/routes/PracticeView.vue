@@ -9,7 +9,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
-import type { Grade, Mood } from "../../types";
+import type { Grade } from "../../types";
 import type { Pt } from "../../features/practice/lib/freehand";
 import { LINES, pick } from "../../lib/momo";
 import { STAMPS, noteKind } from "../../lib/srs";
@@ -68,8 +68,7 @@ const freehand = ref(false);
 const inkPad = ref<InstanceType<typeof InkPad>>();
 const inkWidth = ref(8);
 const charPassed = ref(false);   // also locks the ink pad until the next character replaces it
-function setFace(mood: Mood) { const before = momo.mood; momo.mood = mood; return before; }
-const ink = useFreehandInk({ inkPad, writerSize, freehand, charPassed, mountId, timers, say: setMomo, face: setFace, shake: shakeStage, pass: passChar });
+const ink = useFreehandInk({ inkPad, writerSize, freehand, charPassed, mountId, timers, say: setMomo, shake: shakeStage, pass: passChar });
 const { rivalChar } = ink;
 type Drafts = Map<number, { size: number; strokes: Pt[][] }>;
 const savedInk = new Map<number, Drafts>();
