@@ -31,7 +31,9 @@ await new Promise(res => {
 const secrets = Object.entries(loadEnv("production", ".")).filter(([k, v]) => /KEY|TOKEN/.test(k) && v);
 for (const k of Object.keys(process.env)) if (k.startsWith("VITE_")) delete process.env[k];
 process.env.VITE_CLOUDFLARE_HOST = "";   // vite.config.ts reads .env files for this one itself
-const { output } = await build({ envDir: false, logLevel: "warn", build: { outDir: DIST, emptyOutDir: true } });
+// Runs are silent. Muting the browser may not be enough, as macOS can speak the words itself.
+const mute = { name: "mute", transformIndexHtml: () => [{ tag: "script", children: "if (window.speechSynthesis) speechSynthesis.speak = () => {};", injectTo: "head-prepend" }] };
+const { output } = await build({ envDir: false, plugins: [mute], logLevel: "warn", build: { outDir: DIST, emptyOutDir: true } });
 const code = output.map(f => f.code ?? "").join("\n");
 for (const [k, v] of secrets) if (code.includes(v)) fail(`${k} ended up in the fuzz build, so it could send real data. Not running.`);
 

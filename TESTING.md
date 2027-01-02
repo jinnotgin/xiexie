@@ -101,7 +101,7 @@ npm run fuzz             # one minute
 npm run fuzz -- 10m      # longer finds more
 ```
 
-It is safe to run: the build leaves out `.env.local`, so nothing reaches PostHog, Firebase or Google, and the daily uses a new local database each time.
+It is safe to run: the build leaves out `.env.local`, so nothing reaches PostHog, Firebase or Google, and the daily uses a new local database each time. Runs are silent: "Hear it" does nothing.
 
 - **Rules** are in `bombadil/spec.ts`: no errors, the layout checklist above, rounds never go backwards, ink stays (also when the screen turns mid-word), and a well-written character is always right, even when iOS leaves out a finger's lift. What they read from the page is in `bombadil/page.ts`.
 - **When a rule breaks**, the run prints a command that opens the recording, with a screenshot of every step. To replay it, run `npm run fuzz -- serve` and, in another terminal, the `--reproduce` command at the end of the log. Replays can drift off course, since timing and the words picked vary.
