@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import type { CharMedians } from "../../src/features/practice/lib/relaxed";
+import type { CharMedians } from "../../src/features/practice/lib/freehand";
 import { DEMO, joinedUp, progressAt, timeline } from "../../src/features/practice/lib/warmup";
 
 const DATA: Record<string, CharMedians> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());

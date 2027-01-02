@@ -24,7 +24,7 @@ function withTempDir(fn: (dir: string) => void) {
 
 it("explains how to obtain missing CASIA samples without running the synthetic suite", () => {
   withTempDir(home => {
-    const result = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/bench-relaxed.mjs", "--casia"], {
+    const result = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/bench-freehand.mjs", "--casia"], {
       env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: "utf8",
     });
     expect(result.status).toBe(1);
@@ -39,7 +39,7 @@ it("explains how to obtain missing CASIA samples without running the synthetic s
 it("defaults plain bench to synthetic with a note when CASIA is absent, while --all requires CASIA", () => {
   withTempDir(home => {
     const env = { ...process.env, HOME: home, USERPROFILE: home };
-    const plain = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/bench-relaxed.mjs", "--count", "1", "--json"], {
+    const plain = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/bench-freehand.mjs", "--count", "1", "--json"], {
       env, encoding: "utf8",
     });
     expect(plain.status).toBe(0);
@@ -51,7 +51,7 @@ it("defaults plain bench to synthetic with a note when CASIA is absent, while --
     expect(parsed.summary.map(r => r.group)).toContain("phone");
     expect(parsed.summary.map(r => r.group)).toContain("wrong");
 
-    const all = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/bench-relaxed.mjs", "--all", "--count", "1"], {
+    const all = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/bench-freehand.mjs", "--all", "--count", "1"], {
       env, encoding: "utf8",
     });
     expect(all.status).toBe(1);
@@ -80,7 +80,7 @@ it("runs default buckets by default, treats diagnostic buckets without error cou
       samples: { s1: "casual", s2: "neat", s3: "messy", s4: "cursive" },
     }));
 
-    const baseArgs = ["--experimental-strip-types", "scripts/bench-relaxed.mjs", "--input", inputPath, "--buckets", bucketsPath, "--json"];
+    const baseArgs = ["--experimental-strip-types", "scripts/bench-freehand.mjs", "--input", inputPath, "--buckets", bucketsPath, "--json"];
     const res = spawnSync(process.execPath, baseArgs, { encoding: "utf8" });
 
     expect(res.status).toBe(0);
@@ -126,7 +126,7 @@ it("exits cleanly when an explicit --buckets file is missing", () => {
   withTempDir(dir => {
     const missing = join(dir, "missing-buckets.json");
     const result = spawnSync(process.execPath, [
-      "--experimental-strip-types", "scripts/bench-relaxed.mjs",
+      "--experimental-strip-types", "scripts/bench-freehand.mjs",
       "--buckets", missing,
     ], { encoding: "utf8" });
     expect(result.status).toBe(1);
@@ -151,7 +151,7 @@ it("cuts real writing short with --unfinished, expecting every cut to be rejecte
       order: ["neat", "casual", "messy"], diagnostic: ["messy"],
       samples: { s1: "casual", s2: "neat", s3: "neat", s4: "messy" },
     }));
-    const args = ["--experimental-strip-types", "scripts/bench-relaxed.mjs", "--unfinished"];
+    const args = ["--experimental-strip-types", "scripts/bench-freehand.mjs", "--unfinished"];
     const res = spawnSync(process.execPath, [...args, "--input", inputPath, "--buckets", bucketsPath, "--json"], { encoding: "utf8" });
     expect(res.status).toBe(0);
     const out = JSON.parse(res.stdout) as { summary: { group: string; expected: string; total: number }[] };

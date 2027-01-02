@@ -24,7 +24,7 @@ export interface Meta {
   streak: number;
   lastDay: string | null;
   levels: string[];
-  relaxed: boolean;   // practice writing mode: Freehand on screen, or stroke by stroke
+  freehand: boolean;       // practice writing mode: freehand, or stroke by stroke
   warmedUp?: boolean;     // a writing mode was picked, on home or in the warm-up there used to be
   written: number;
   week?: string;           // Monday of the week weekWritten counts (see weekKey)
@@ -57,7 +57,7 @@ export interface CardState {
   revealed: boolean;
   done: boolean;
   notes: StrokeNote[];
-  shaky: number;     // relaxed mode: passes that only just made it (or needed Google), and full attempts wiped to start over
+  shaky: number;     // freehand mode: passes that only just made it (or needed Google), and full attempts wiped to start over
 }
 
 export interface Result { skipped: boolean; word: Word; grade: Grade; notes: StrokeNote[] }

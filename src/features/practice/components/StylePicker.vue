@@ -1,17 +1,17 @@
 <script setup lang="ts">
 /**
  * The two writing styles as a pair of cards: 起 written both ways, side by side and on a loop.
- * Freehand ("relaxed" in the code) writes it the everyday way, seven pen strokes with some
+ * Freehand writes it the everyday way, seven pen strokes with some
  * joined up; Stroke by stroke draws the textbook's ten strokes in order. Used by home's writing sheet.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import type { Pt } from "../lib/relaxed";
+import type { Pt } from "../lib/freehand";
 import { DEMO, joinedUp, lengthOf, progressAt, smoothPath, timeline } from "../lib/warmup";
 import { charData } from "../../../lib/chardata";
 import { reduceMotion } from "../../../lib/dom";
 
-defineProps<{ chosen: "strict" | "relaxed" }>();
-const emit = defineEmits<{ pick: [style: "strict" | "relaxed"] }>();
+defineProps<{ chosen: "strict" | "freehand" }>();
+const emit = defineEmits<{ pick: [style: "strict" | "freehand"] }>();
 
 const data = charData()[DEMO.ch] as { strokes: string[]; medians: Pt[][] };
 const pen = joinedUp(data.medians);
@@ -79,7 +79,7 @@ const looseCount = computed(() => looseAt.value === pen.length ? `${pen.length} 
 
 <template>
   <div class="wu-cards" role="group" aria-label="Writing style">
-    <button class="wu-card" :aria-pressed="chosen === 'relaxed'" @click="emit('pick', 'relaxed')">
+    <button class="wu-card" :aria-pressed="chosen === 'freehand'" @click="emit('pick', 'freehand')">
       <svg viewBox="0 0 1024 1024" aria-hidden="true">
         <g class="wu-grid"><line x1="512" y1="0" x2="512" y2="1024" /><line x1="0" y1="512" x2="1024" y2="512" /></g>
         <g transform="translate(0, 900) scale(1, -1)">

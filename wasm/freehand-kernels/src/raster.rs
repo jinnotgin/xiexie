@@ -36,7 +36,7 @@ unsafe fn bilinear_splat(out: *mut f32, plane_off: usize, px: f64, py: f64, val:
     *out.add(row1 + 1) += (val * w11) as f32;
 }
 
-/// Exact port of rasterizeForCnn() from src/lib/relaxedCnn.ts.
+/// Exact port of rasterizeForCnn() from src/lib/freehandCnn.ts.
 /// `xy_ptr`: packed [x0, y0, x1, y1, ...] (f32, screen space y-down).
 /// `off_ptr`: length `n_strokes + 1` i32 point offsets (in points, not floats).
 /// Writes planes 0..5 to `out_ptr` (planes 5..7 are static COORD_X/COORD_Y pre-filled once).

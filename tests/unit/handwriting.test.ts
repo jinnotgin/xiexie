@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agreedRival, parseCandidates, toRequestInk } from "../../src/features/practice/lib/handwriting";
-import type { Pt } from "../../src/features/practice/lib/relaxed";
+import type { Pt } from "../../src/features/practice/lib/freehand";
 
 describe("toRequestInk", () => {
   it("turns strokes into rounded [xs, ys] pairs and drops empty strokes", () => {

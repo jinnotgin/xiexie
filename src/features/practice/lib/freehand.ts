@@ -1,5 +1,5 @@
 /* =========================================================
-   Relaxed mode: checks a whole handwritten character at once, so
+   Freehand mode: checks a whole handwritten character at once, so
    joined-up (cursive) strokes still count. Pure functions: the
    stroke data is passed in, so the rules can be unit-tested.
 
@@ -29,9 +29,9 @@
 import { classifyUnfinished, refEmbedOffset } from "./classifyInk.ts";
 import type { GeomSummary } from "./inkQuality.ts";
 import {
-  embedRelaxedCnn, embedSimilarity, predictRelaxedCnn, predictRelaxedCnnBatch2,
-  type CnnPrediction, type RelaxedModel,
-} from "../../../lib/relaxedCnn.ts";
+  embedFreehandCnn, embedSimilarity, predictFreehandCnn, predictFreehandCnnBatch2,
+  type CnnPrediction, type FreehandModel,
+} from "../../../lib/freehandCnn.ts";
 
 /** Points as [x, y]. Ink is in screen space (y down); medians are Make Me a Hanzi space (y up). */
 export type Pt = [number, number];
@@ -81,7 +81,7 @@ const CLEAN_SCORE = 0.1;  // the target fits at least this well...
 const CLEAN_MARGIN = 1.1; // ...and the nearest look-alike fits this much worse
 const EXACT = 0.01;       // a (raw) fit this close is the reference itself: ratios between fits mean nothing
 const FINISHED_FIT = 0.9; // for looksFinished: a stroke-short fit beating the whole by this much means unfinished
-// Hybrid CNN + geometry scoring (used when a RelaxedModel is passed to makeChecker).
+// Hybrid CNN + geometry scoring (used when a FreehandModel is passed to makeChecker).
 const HYBRID_GEOM_W = 0.88;
 const HYBRID_CNN_W = 0.105;
 const HYBRID_NLL_CAP = 2.0;
@@ -816,7 +816,7 @@ function smallest(vals: Float64Array, k: number): number[] {
 /** The strokes without the k-th. */
 const without = (strokes: Pt[][], k: number) => strokes.filter((_, i) => i !== k);
 
-export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedModel | null) {
+export function makeChecker(data: Record<string, CharMedians>, model?: FreehandModel | null) {
   let cachedChars: string[] | null = null;
   const getChars = () => (cachedChars ??= Object.keys(data));
   const refs = new Map<string, { shape: Shape; coarse: Path }>();
@@ -881,7 +881,7 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
   const getRefEmbed = (c: string): Float32Array => {
     let e = refEmbeds.get(c);
     if (!e) {
-      e = embedRelaxedCnn(model!, data[c].medians.map(s => s.map(([x, y]): Pt => [x, -y])));
+      e = embedFreehandCnn(model!, data[c].medians.map(s => s.map(([x, y]): Pt => [x, -y])));
       refEmbeds.set(c, e);
     }
     return e;
@@ -1044,7 +1044,7 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     const strokes = ink.filter(s => s.length > 0);
     if (!data[target] || !strokes.length) return { ok: false, okAsFinal: false, rank: Infinity, score: Infinity, geom: Infinity, best: "", bestScore: Infinity, rival: "", rivalScore: Infinity, incomplete: false, finished: false, clean: false };
     if (model) {
-      const cnn = predictRelaxedCnn(model, strokes, target);
+      const cnn = predictFreehandCnn(model, strokes, target);
       return checkWithCnn(strokes, target, cnn, needClean, opts?.finishedLimit);
     }
     const shape = shapeOf(normalize(strokes, true), false, true);
@@ -1088,7 +1088,7 @@ export function makeChecker(data: Record<string, CharMedians>, model?: RelaxedMo
     if (!model || !data[target0] || !s0.length || !data[target1] || !s1.length) {
       return [check(ink0, target0, opts), check(ink1, target1, opts)];
     }
-    const [cnn0, cnn1] = predictRelaxedCnnBatch2(model, s0, target0, s1, target1);
+    const [cnn0, cnn1] = predictFreehandCnnBatch2(model, s0, target0, s1, target1);
     return [
       checkWithCnn(s0, target0, cnn0, needClean),
       checkWithCnn(s1, target1, cnn1, needClean),

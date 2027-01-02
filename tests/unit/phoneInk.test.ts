@@ -3,12 +3,12 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { readRelaxedModel } from "../fixtures/relaxedModel";
+import { readFreehandModel } from "../fixtures/freehandModel";
 import { markWith } from "../../src/features/practice/lib/mark";
-import { makeChecker, type CharMedians, type Pt } from "../../src/features/practice/lib/relaxed";
+import { makeChecker, type CharMedians, type Pt } from "../../src/features/practice/lib/freehand";
 
 const data: Record<string, CharMedians> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
-const checker = makeChecker(data, readRelaxedModel());
+const checker = makeChecker(data, readFreehandModel());
 const { attempts } = JSON.parse(readFileSync("tests/fixtures/phone-samples.json", "utf8")) as { attempts: { word: string; ink: Pt[][][] }[] };
 const written = attempts.flatMap(a => [...a.word].map((ch, k) => ({ ch, ink: a.ink[k] }))).filter(r => r.ink?.length);
 
@@ -48,7 +48,7 @@ describe("phone writing", () => {
   });
 
   it("waits for 题's small last strokes, but doesn't miss them once they're written", () => {
-    const ti = trace("题"), model = readRelaxedModel();
+    const ti = trace("题"), model = readFreehandModel();
     for (const c of [checker, makeChecker(data, { ...model, wasmGeom: null })]) {
       expect([...redrawn(ti, 60, 12)].filter(ink => !c.check(ink, "题").ok)).toEqual([]);
       for (const cut of [1, 2]) expect([...redrawn(ti.slice(0, -cut), 60, 12)].filter(ink => c.check(ink, "题").ok)).toEqual([]);

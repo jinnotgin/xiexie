@@ -1,6 +1,6 @@
 """Train the compact binary completeness MLP and per-char print-font offset table strictly on Pot1.1Train.
 
-Run from the repository root after train-relaxed-cnn.py has cached train_strokes_v1.npz.
+Run from the repository root after train-freehand-cnn.py has cached train_strokes_v1.npz.
 NEVER reads Pot1.1Test.zip, casia-test.jsonl, casia-buckets.json, or casia-holdout.jsonl.
 """
 import argparse
@@ -27,16 +27,16 @@ def compute_font_offsets(chardata, chars):
     import torch
     import torch.nn.functional as F
 
-    spec = importlib.util.spec_from_file_location("train_cnn", "scripts/train-relaxed-cnn.py")
+    spec = importlib.util.spec_from_file_location("train_cnn", "scripts/train-freehand-cnn.py")
     tc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tc)
 
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    exp_chars, layers = tc.load_dequantized_layers(Path("src/data/relaxed-cnn.bin.gz"))
+    exp_chars, layers = tc.load_dequantized_layers(Path("src/data/freehand-cnn.bin.gz"))
     assert exp_chars == chars
     lib = tc.build_raster_lib()
 
-    class EmbCNN(tc.ExportedRelaxedCNN):
+    class EmbCNN(tc.ExportedFreehandCNN):
         def embed(self, x):
             x = F.hardswish(self._conv(x, "stem", stride=2, padding=1))
             x = self._inv(self._dw_block(x, "s1_down"), "s1_b0")

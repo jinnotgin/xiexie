@@ -4,7 +4,7 @@
    and the new learner picks the one that looks like them.
    Pure functions, so the demo can be unit-tested.
    ========================================================= */
-import type { Pt } from "./relaxed";
+import type { Pt } from "./freehand";
 
 export const DEMO = { ch: "起" };
 

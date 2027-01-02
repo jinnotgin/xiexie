@@ -100,7 +100,7 @@ export const LINES = {
     "Psst. The sun rises a little with every new word.",
     "My handwriting? Very runny.",
   ],
-  // Practice: a word of company while the square is empty. Strict and relaxed differ where the advice does.
+  // Practice: a word of company while the square is empty. Strict and freehand differ where the advice does.
   start: [
     "Write it from memory. You can do it.",
     "What's the character? Take your time.",
@@ -110,7 +110,7 @@ export const LINES = {
   ],
   // The first word someone ever practises: what the daily doesn't do.
   firstWord: ["I check as you write. Stuck? Tap Hint."],
-  relaxedStart: [
+  freehandStart: [
     "Write it from memory. You can do it.",
     "What's the character? Take your time.",
     "Write it your way. Just get the shape right.",
@@ -135,7 +135,7 @@ export const LINES = {
     right: "I'll take it. Next time, a flick up to the right.",
   },
   back: ["There, that's the one.", "Yes, like that.", "Found it. Keep going."],
-  relaxedMiss: [
+  freehandMiss: [
     "Hmm, that's not it yet. Start again?",
     "Not quite leh. Picture it first, then write.",
     "Close, but not this one. Try again.",

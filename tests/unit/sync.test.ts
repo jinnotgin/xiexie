@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Meta, ProgressRec, SyncState } from "../../src/types";
+import { bothNames } from "../../src/lib/legacyFreehand";
 import { DEFAULT_META } from "../../src/lib/srs";
 import {
   applyPatch, decodeRec, emptyCloud, encodeRec, freshSync, linkAction, mergeDaily, mergeStreak, normalizeCloud,
@@ -137,17 +138,27 @@ describe("sync round", () => {
   });
 
   it("takes newer settings from either side", () => {
-    const c = cloud({ settings: { levels: ["p3"], relaxed: true, at: 200 } });
+    const c = cloud({ settings: { levels: ["p3"], freehand: true, at: 200 } });
     const older = round(new Map(), meta(), sync({ settingsAt: 100 }), c);
     expect(older.patch).toBeNull();
-    expect(older.pull.meta).toMatchObject({ levels: ["p3"], relaxed: true });
-    const newer = round(new Map(), meta({ levels: ["p5"], relaxed: false }), sync({ settingsAt: 300 }), c);
-    expect(newer.patch!.settings).toEqual({ levels: ["p5"], relaxed: false, at: 300 });
+    expect(older.pull.meta).toMatchObject({ levels: ["p3"], freehand: true });
+    const newer = round(new Map(), meta({ levels: ["p5"], freehand: false }), sync({ settingsAt: 300 }), c);
+    expect(newer.patch!.settings).toEqual({ levels: ["p5"], ...bothNames(false), at: 300 });
     expect(newer.pull.meta.levels).toBeUndefined();
   });
 
+  it("reads the writing mode under its old name, which an older version may have saved last", () => {
+    const mode = (s: object) => normalizeCloud({ epoch: "e1", settings: { levels: ["p3"], at: 200, ...s } }).settings!.freehand;
+    expect(mode({ relaxed: true })).toBe(true);                     // never saved by this version
+    expect(mode({ relaxed: false })).toBe(false);
+    expect(mode({ freehand: true, relaxed: false })).toBe(false);   // an older version merged its change in since
+    expect(mode({ freehand: false, relaxed: true })).toBe(true);
+    expect(mode({ freehand: true })).toBe(true);                    // the old name is gone
+    expect(mode({})).toBe(false);
+  });
+
   it("migrates old level ids coming from the cloud", () => {
-    const c = cloud({ settings: { levels: ["p12"], relaxed: false, at: 9 } });
+    const c = cloud({ settings: { levels: ["p12"], freehand: false, at: 9 } });
     expect(round(new Map(), meta(), sync(), c).pull.meta.levels).toEqual(["p1"]);
   });
 

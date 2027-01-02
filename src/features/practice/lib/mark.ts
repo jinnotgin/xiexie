@@ -7,8 +7,8 @@
    completeness model isn't asked either. Google is never asked: everyone is marked by the
    same checker, and the ink isn't sent to it.
    ========================================================= */
-import type { Pt } from "./relaxed";
-import { relaxedChecker } from "./checker";
+import type { Pt } from "./freehand";
+import { freehandChecker } from "./checker";
 import { NO_GOOGLE } from "./handwriting";
 import { assessInk, type Assessment, type Checker } from "./inkCheck";
 
@@ -26,6 +26,6 @@ export const markWith = (checker: Checker, ink: Pt[][], ch: string): boolean =>
   countsAs(assessInk(checker, ink, ch, NO_GOOGLE, MAX_SCORE));
 
 /** What the checker makes of the ink, by the daily's own limits. */
-export const assessMark = (ink: Pt[][], ch: string): Assessment => assessInk(relaxedChecker(), ink, ch, NO_GOOGLE, MAX_SCORE);
+export const assessMark = (ink: Pt[][], ch: string): Assessment => assessInk(freehandChecker(), ink, ch, NO_GOOGLE, MAX_SCORE);
 /** Whether the ink is right for `ch`. */
-export const markInk = (ink: Pt[][], ch: string): boolean => markWith(relaxedChecker(), ink, ch);
+export const markInk = (ink: Pt[][], ch: string): boolean => markWith(freehandChecker(), ink, ch);

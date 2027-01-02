@@ -3,12 +3,12 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { isFar, matchOf, packInk, marksScore, type Ink, type Point } from "../../src/lib/daily";
 import { closeness, passesCloseness } from "../../src/features/practice/lib/closeness";
-import { readRelaxedModel } from "../fixtures/relaxedModel";
+import { readFreehandModel } from "../fixtures/freehandModel";
 
 const DATA: Record<string, { medians: Ink }> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
-const model = readRelaxedModel("simd128");
+const model = readFreehandModel("simd128");
 vi.mock("../../src/lib/chardata", () => ({ charData: () => DATA }));
-vi.mock("../../src/lib/relaxedModel", () => ({ relaxedModel: () => model }));
+vi.mock("../../src/lib/freehandModel", () => ({ freehandModel: () => model }));
 const { markWord } = await import("../../src/features/practice/lib/daily/markWord");
 
 const print = (c: string): Ink => packInk(DATA[c].medians.map(s => s.map(([x, y]): Point => [x, 900 - y])), 1024);

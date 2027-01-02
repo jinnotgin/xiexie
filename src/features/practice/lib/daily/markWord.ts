@@ -3,7 +3,7 @@ import { charData } from "../../../../lib/chardata";
 import { isFar, marksFor, matchOf, type Ink } from "../../../../lib/daily";
 import { closeness } from "../closeness";
 import { assessMark, countsAs } from "../mark";
-import type { CharMedians } from "../relaxed";
+import type { CharMedians } from "../freehand";
 import { neatMark } from "./neatness";
 import { partCredit } from "./partCredit";
 

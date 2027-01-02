@@ -16,15 +16,17 @@
                in. This week's total only sums devices whose
                count is from this week
      streak    { streak, lastDay }, merged as day ranges
-     settings  { levels, relaxed, at }, newest wins
+     settings  { levels, freehand, at }, newest wins. Also holds
+               freehand's old name for now (see legacyFreehand.ts)
      daily     { days, day, writing }: only what home shows of the
                daily. Trimmed on every sync, so it never grows
    ========================================================= */
 import type { Counts, Grade, Meta, ProgressRec, SyncState } from "../types";
+import { bothNames, savedFreehand } from "./legacyFreehand";
 import { DAY, migrateLevels, weekKey, writtenThisWeek, type ProgressMap } from "./srs";
 
 export interface Streak { streak: number; lastDay: string | null }
-export interface Settings { levels: string[]; relaxed: boolean; at: number }
+export interface Settings { levels: string[]; freehand: boolean; at: number }
 /** What home shows of the daily, and no more. */
 export interface DailyCopy {
   days: string;      // the past week's levels: "2027-01-01:2,2027-01-02:3"
@@ -66,7 +68,7 @@ export function normalizeCloud(d: any): CloudDoc {
     progress: Object.fromEntries(Object.entries(obj(d?.progress)).filter(([, v]) => typeof v === "string")),
     counters,
     streak: { streak: num(d?.streak?.streak), lastDay: typeof d?.streak?.lastDay === "string" ? d.streak.lastDay : null },
-    settings: s && Array.isArray(s.levels) ? { levels: s.levels, relaxed: !!s.relaxed, at: num(s.at) } : null,
+    settings: s && Array.isArray(s.levels) ? { levels: s.levels, freehand: !!savedFreehand(s), at: num(s.at) } : null,
     daily: daily && typeof daily === "object" ? { days: str(daily.days), day: str(daily.day), writing: str(daily.writing) } : null,
   };
 }
@@ -181,7 +183,7 @@ export function pushPatch(progress: ProgressMap, meta: Meta, sync: SyncState, cl
   const streak = mergeStreak({ streak: meta.streak, lastDay: meta.lastDay }, base.streak);
   if (!sameStreak(streak, base.streak)) patch.streak = streak;
 
-  if (sync.settingsAt > (base.settings?.at ?? -1)) patch.settings = { levels: [...meta.levels], relaxed: meta.relaxed, at: sync.settingsAt };
+  if (sync.settingsAt > (base.settings?.at ?? -1)) patch.settings = { levels: [...meta.levels], ...bothNames(meta.freehand), at: sync.settingsAt };
 
   if (daily) {
     const merged = mergeDaily(daily.copy, base.daily, daily.today);
@@ -208,7 +210,7 @@ export function applyPatch(cloud: CloudDoc | null, patch: CloudPatch | null, epo
 
 export interface Pull {
   save: ProgressRec[];   // records where the cloud is newer than this device
-  meta: Pick<Meta, "written" | "week" | "weekWritten" | "streak" | "lastDay"> & Partial<Pick<Meta, "levels" | "relaxed">>;
+  meta: Pick<Meta, "written" | "week" | "weekWritten" | "streak" | "lastDay"> & Partial<Pick<Meta, "levels" | "freehand">>;
   sync: SyncState;
 }
 
@@ -238,7 +240,7 @@ export function pullChanges(progress: ProgressMap, meta: Meta, sync: SyncState, 
   };
   if (cloud.settings && cloud.settings.at > sync.settingsAt) {
     out.meta.levels = migrateLevels(cloud.settings.levels).slice(0, 1);
-    out.meta.relaxed = cloud.settings.relaxed;
+    out.meta.freehand = cloud.settings.freehand;
     out.sync.settingsAt = cloud.settings.at;
   }
   return out;

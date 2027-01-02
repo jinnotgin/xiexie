@@ -5,7 +5,8 @@ import { WORDS, wordsIn } from "../data/words";
 import { Store } from "../lib/storage";
 import { loadCharData } from "../lib/chardata";
 import { loadBrushFont } from "../lib/brushFont";
-import { loadRelaxedModel } from "../lib/relaxedModel";
+import { loadFreehandModel } from "../lib/freehandModel";
+import { bothNames, savedFreehand } from "../lib/legacyFreehand";
 import { DEFAULT_META, addWritten, applyWritten, migrateLevels, nextProgress, reviewQueue, statusOf } from "../lib/srs";
 import { freshSync, type Pull } from "../lib/sync";
 import type { Growth } from "../lib/world";
@@ -55,7 +56,7 @@ export const useProgressStore = defineStore("progress", () => {
     // Nothing opens in a stand-in font, but a stuck download can't hold the app back for good.
     await Promise.race([font, new Promise(done => setTimeout(done, FONT_WAIT_MS))]);
     status.value = "ready";
-    void loadRelaxedModel();
+    void loadFreehandModel();
   }
 
   /** Replaces the whole profile, so nothing from the old one (like this week's count) lingers. */
@@ -72,7 +73,8 @@ export const useProgressStore = defineStore("progress", () => {
     recs.forEach(p => progress.set(p.id, p));
     // Freehand is only the default for someone new: whoever has practised keeps the mode they had, even if it was
     // never saved, which meant stroke by stroke.
-    replaceMeta({ ...saved, relaxed: progress.size || saved?.warmedUp ? !!saved?.relaxed : true });
+    replaceMeta({ ...saved, freehand: progress.size || saved?.warmedUp ? !!savedFreehand(saved) : true });
+    delete (meta as Partial<Meta> & { relaxed?: boolean }).relaxed; // freehand's old name
     delete (meta as Partial<Meta> & { id?: string }).id;
     delete (meta as Partial<Meta> & { tracing?: boolean }).tracing; // retired setting
     delete (meta as Partial<Meta> & { xp?: number }).xp;            // retired XP counter
@@ -81,7 +83,7 @@ export const useProgressStore = defineStore("progress", () => {
     if (!meta.sync) meta.sync = freshSync({ written: meta.written });
   }
 
-  const saveMeta = () => Store.putMeta(meta);
+  const saveMeta = () => Store.putMeta({ ...meta, ...bothNames(meta.freehand) });
   const changed = () => { rev.value++; };
 
   async function setLevel(id: string) {
@@ -91,7 +93,7 @@ export const useProgressStore = defineStore("progress", () => {
   }
   // Picking a mode is a choice made, so the default no longer applies (see load).
   async function setStrict(v: boolean) {
-    meta.relaxed = !v;
+    meta.freehand = !v;
     meta.warmedUp = true;
     sync().settingsAt = Date.now();
     await saveMeta(); changed();

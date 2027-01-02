@@ -10,7 +10,7 @@ describe("session store", () => {
 
   const round = (...ws: string[]) => {
     const s = useSessionStore();
-    s.start(ws.map(word), "/", { relaxed: false, counts: true });
+    s.start(ws.map(word), "/", { freehand: false, counts: true });
     return s;
   };
 
@@ -38,10 +38,10 @@ describe("session store", () => {
     expect(s.advance()).toBe(false);
   });
 
-  it("reveals a skipped word without auto-requeueing in either strict or relaxed mode", () => {
-    for (const relaxed of [false, true]) {
+  it("reveals a skipped word without auto-requeueing in either strict or freehand mode", () => {
+    for (const freehand of [false, true]) {
       const s = round("你好", "小");
-      s.relaxed = relaxed;
+      s.freehand = freehand;
       s.beginCard();
       expect(s.finishCard(true)).toBe("again");
       expect(s.cur).toMatchObject({ done: true, revealed: true, filled: [true, true] });
@@ -54,7 +54,7 @@ describe("session store", () => {
 it("restores words by position and returns to unfinished cards after jumping ahead", () => {
   setActivePinia(createPinia());
   const s = useSessionStore();
-  s.start(["你好", "明天", "你好"].map(word), "/", { relaxed: true, counts: true });
+  s.start(["你好", "明天", "你好"].map(word), "/", { freehand: true, counts: true });
   s.beginCard();
   s.cur!.ci = 1;
   s.cur!.filled[0] = true;

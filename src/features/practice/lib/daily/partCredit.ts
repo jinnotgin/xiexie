@@ -1,7 +1,7 @@
 // What a wrong character is worth when it is nearly, or part of, the right one.
 import { closeness } from "../closeness";
 import { isFar, matchOf, type Ink } from "../../../../lib/daily";
-import type { Verdict } from "../relaxed";
+import type { Verdict } from "../freehand";
 
 // Out of 100. `marksFor` in src/lib/daily.ts holds these to its limits.
 const PROBABLY = 60;   // the checker's first choice out of every character, but too loose, joined up or short of a stroke to pass

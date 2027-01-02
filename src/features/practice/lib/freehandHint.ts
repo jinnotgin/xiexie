@@ -1,4 +1,4 @@
-import type { Pt } from "./relaxed";
+import type { Pt } from "./freehand";
 
 interface Sample { x: number; y: number; angle: number }
 
@@ -95,11 +95,11 @@ function matchStrokes(drawn: Sample[], refs: { points: Sample[]; length: number 
 }
 
 /**
- * Full hint plan for relaxed mode: the ordered list of strokes not yet drawn (`missing`),
+ * Full hint plan for freehand mode: the ordered list of strokes not yet drawn (`missing`),
  * the first suggested stroke (`next`), and whether the ink sits cleanly in one half of a
  * split character (`partial`).
  */
-export function relaxedHintPlan(ink: Pt[][], medians: Pt[][], size: number) {
+export function freehandHintPlan(ink: Pt[][], medians: Pt[][], size: number) {
   if (!medians.length) return { next: -1, missing: [] as number[], partial: false };
   const padding = Math.round(size * 0.07);
   const scale = 1024 / (size - 2 * padding);
@@ -144,7 +144,7 @@ export function relaxedHintPlan(ink: Pt[][], medians: Pt[][], size: number) {
 }
 
 /** A stroke may be reversed, split across pen lifts, joined, or written slightly off-proportion. */
-export function relaxedHint(ink: Pt[][], medians: Pt[][], size: number) {
-  const { next, partial } = relaxedHintPlan(ink, medians, size);
+export function freehandHint(ink: Pt[][], medians: Pt[][], size: number) {
+  const { next, partial } = freehandHintPlan(ink, medians, size);
   return { next, partial };
 }
