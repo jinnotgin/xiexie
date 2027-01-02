@@ -1,5 +1,5 @@
-import type { Pt } from "./relaxed.ts";
-import type { CnnPrediction } from "../../../lib/relaxedCnn.ts";
+import type { Pt } from "./freehand.ts";
+import type { CnnPrediction } from "../../../lib/freehandCnn.ts";
 
 const COVER_RADIUS = 0.09;
 

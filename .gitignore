@@ -150,5 +150,5 @@ dist-firebase/
 .dev.vars
 
 # Rust WASM build artifacts
-wasm/relaxed-kernels/target/
-wasm/relaxed-kernels/packed-weights.bin
+wasm/freehand-kernels/target/
+wasm/freehand-kernels/packed-weights.bin

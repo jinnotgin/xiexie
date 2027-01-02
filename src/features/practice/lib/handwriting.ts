@@ -1,5 +1,5 @@
 /* =========================================================
-   Google handwriting: a second opinion for relaxed mode.
+   Google handwriting: a second opinion for freehand mode.
    Sends the ink to the handwriting endpoint behind Google
    Input Tools / Translate and returns the characters it reads.
    Unofficial and undocumented, so it can change or vanish:
@@ -7,7 +7,7 @@
    callers treat as "no opinion". The ink leaves the device,
    so each use of the reading has its own flag, off unless "1".
    ========================================================= */
-import type { Pt } from "./relaxed";
+import type { Pt } from "./freehand";
 
 /** What Google's reading may be used for. */
 export interface GoogleUses {
@@ -68,7 +68,7 @@ export async function recognize(ink: Pt[][], size: number): Promise<string[] | n
   }
 }
 
-const AGREED_FIT = 0.15;   // relaxed's MAX_SCORE: the ink is at least a plausible shape for the rival
+const AGREED_FIT = 0.15;   // freehand's MAX_SCORE: the ink is at least a plausible shape for the rival
 
 type Fit = { best: string; bestScore: number };
 

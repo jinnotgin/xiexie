@@ -17,7 +17,7 @@ describe("progress store", () => {
 
     await learner.wipe();
     expect(learner.progress.size).toBe(0);
-    expect(learner.meta).toMatchObject({ streak: 0, written: 0, levels: ["p1"], relaxed: true });
+    expect(learner.meta).toMatchObject({ streak: 0, written: 0, levels: ["p1"], freehand: true });
     expect(learner.meta.week).toBeUndefined();
     expect(writtenThisWeek(learner.meta)).toBe(0);
     expect(learner.meta.sync).toMatchObject({ uid: null, epoch: null });
@@ -39,14 +39,32 @@ describe("progress store", () => {
       if (practised) { await learner.load(); await learner.record(word, "perfect"); }
       await Store.putMeta(saved as Meta);
       await learner.load();
-      return learner.meta.relaxed;
+      return learner.meta.freehand;
     };
     expect(await open({})).toBe(true);
-    expect(await open({ relaxed: false, streak: 1 })).toBe(true);          // opened before, but never chose or practised
-    expect(await open({ relaxed: false, warmedUp: true })).toBe(false);    // chose stroke by stroke
-    expect(await open({ relaxed: false }, true)).toBe(false);
+    expect(await open({ freehand: false, streak: 1 })).toBe(true);          // opened before, but never chose or practised
+    expect(await open({ freehand: false, warmedUp: true })).toBe(false);    // chose stroke by stroke
+    expect(await open({ freehand: false }, true)).toBe(false);
     expect(await open({}, true)).toBe(false);                             // practised before there was a choice
-    expect(await open({ relaxed: true }, true)).toBe(true);
+    expect(await open({ freehand: true }, true)).toBe(true);
+  });
+
+  it("keeps a mode saved under its old name, and saves it under both", async () => {
+    for (const relaxed of [true, false]) {
+      setActivePinia(createPinia());
+      await Store.reset();
+      await Store.putMeta({ relaxed, warmedUp: true } as unknown as Meta);
+      const learner = useProgressStore();
+      await learner.load();
+      expect(learner.meta.freehand).toBe(relaxed);
+      expect(learner.meta).not.toHaveProperty("relaxed");
+      await learner.setLevel("p2");
+      expect(await Store.getMeta()).toMatchObject({ freehand: relaxed, relaxed });
+      await learner.setStrict(relaxed);   // the other mode
+      expect(await Store.getMeta()).toMatchObject({ freehand: !relaxed, relaxed: !relaxed });
+      await learner.load();
+      expect(learner.meta.freehand).toBe(!relaxed);
+    }
   });
 
   it("takes a level from the daily only for someone who has never practised or chosen", async () => {

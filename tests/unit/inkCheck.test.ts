@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { countsAs, markWith } from "../../src/features/practice/lib/mark";
 import { NO_GOOGLE } from "../../src/features/practice/lib/handwriting";
 import { askWhenIdle, assessInk, judgeIdle, judgeInk, type Assessment } from "../../src/features/practice/lib/inkCheck";
-import type { Pt, Verdict } from "../../src/features/practice/lib/relaxed";
+import type { Pt, Verdict } from "../../src/features/practice/lib/freehand";
 
 const verdict = (v: Partial<Verdict> = {}): Verdict => ({
   ok: false, okAsFinal: false, rank: 2, score: 0.12, geom: 0.12, best: "大", bestScore: 0.12, rival: "大", rivalScore: 0.12,

@@ -3,12 +3,12 @@
    marks out of 100 (`matchOf` in src/lib/daily.ts), worked out
    on the device and again on the server.
 
-   Kept apart from the practice checker (relaxed.ts), which
+   Kept apart from the practice checker (freehand.ts), which
    decides right or wrong: changing that must not move
    everyone's scores, and this is light enough for the server's
    time limit. The two share no code on purpose.
    ========================================================= */
-import type { Pt } from "./relaxed";
+import type { Pt } from "./freehand";
 
 const N = 64;          // points per path
 const BAND = 0.25;     // DTW warping window, as a fraction of the path

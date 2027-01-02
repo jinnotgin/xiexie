@@ -1,9 +1,9 @@
 import { ref, type Ref } from "vue";
 import { LINES, pick } from "../../../lib/momo";
 import { track } from "../../../lib/analytics";
-import { relaxedHint, relaxedHintPlan } from "../lib/relaxedHint";
-import { relaxedChecker } from "../lib/checker";
-import { loadRelaxedModel } from "../../../lib/relaxedModel";
+import { freehandHint, freehandHintPlan } from "../lib/freehandHint";
+import { freehandChecker } from "../lib/checker";
+import { loadFreehandModel } from "../../../lib/freehandModel";
 import { googleUses, recognize } from "../lib/handwriting";
 import { askWhenIdle, assessInk, judgeIdle, judgeInk, type Assessment } from "../lib/inkCheck";
 import { useSessionStore } from "../stores/session";
@@ -19,7 +19,7 @@ const RIVAL_HOLD_MS = 1400;       // how long a named look-alike stays drawn ove
 interface Options {
   inkPad: Ref<InstanceType<typeof InkPad> | undefined>;
   writerSize: Ref<number>;
-  relaxed: Ref<boolean>;      // false once the round switches to strict: a late check is dropped
+  freehand: Ref<boolean>;      // false once the round switches to strict: a late check is dropped
   charPassed: Ref<boolean>;
   mountId: Ref<number>;       // bumped on every remount, so a look-alike's fade can tell it's stale
   timers: Timers;
@@ -29,11 +29,11 @@ interface Options {
 }
 
 /**
- * Relaxed mode's writing loop: free ink on an InkPad, re-checked as a whole after every pen-up
+ * Freehand mode's writing loop: free ink on an InkPad, re-checked as a whole after every pen-up
  * until it's close enough (rules in lib/inkCheck.ts). Reports a pass through `pass`, and handles
  * misses, named look-alikes, idle rival feedback, hints, undo and clear itself.
  */
-export function useRelaxedInk(o: Options) {
+export function useFreehandInk(o: Options) {
   const session = useSessionStore();
   const { later, cancel } = o.timers;
 
@@ -59,16 +59,16 @@ export function useRelaxedInk(o: Options) {
 
   function suggestion() {
     const c = session.cur!;
-    return relaxedHint(o.inkPad.value?.strokes ?? [], relaxedChecker().medians(c.word.w[c.ci]), o.writerSize.value);
+    return freehandHint(o.inkPad.value?.strokes ?? [], freehandChecker().medians(c.word.w[c.ci]), o.writerSize.value);
   }
 
   /** Next stroke to highlight for Hint; repeated taps without new ink advance through missing strokes. */
   function nextHint() {
     const c = session.cur;
     if (!c) return -1;
-    const meds = relaxedChecker().medians(c.word.w[c.ci]);
+    const meds = freehandChecker().medians(c.word.w[c.ci]);
     if (!meds.length) return -1;
-    const { missing } = relaxedHintPlan(o.inkPad.value?.strokes ?? [], meds, o.writerSize.value);
+    const { missing } = freehandHintPlan(o.inkPad.value?.strokes ?? [], meds, o.writerSize.value);
     const pool = missing.length ? missing : meds.map((_, i) => i);
     const idx = pool[hintStep % pool.length];
     hintStep++;
@@ -78,7 +78,7 @@ export function useRelaxedInk(o: Options) {
   let checkTimer: Timer | undefined;
   let checkSeq = 0;            // bumped by every check and pen-down, so a late Google reply for older ink is dropped
   let fullMiss = false;        // the ink on the pad is a whole attempt that didn't pass: wiping it is starting over
-  let stallLogged = false;     // one practice_relaxed_stall event per character
+  let stallLogged = false;     // one practice_freehand_stall event per character
   let lastCheck: { seq: number; a: Assessment; google: string[] | null; askedGoogle: boolean } | null = null;
 
   function cancelCheck() {
@@ -113,8 +113,8 @@ export function useRelaxedInk(o: Options) {
 
   /** Builds the checker's reference paths in small slices, so the first check is quick. */
   function warm() {
-    void loadRelaxedModel();
-    const step = () => { if (!relaxedChecker().warm()) later(step, 16); };
+    void loadFreehandModel();
+    const step = () => { if (!freehandChecker().warm()) later(step, 16); };
     later(step, 300);
   }
 
@@ -140,20 +140,20 @@ export function useRelaxedInk(o: Options) {
     if (!ink.length) return;
     if (suggestion().partial) { fullMiss = false; return; }
     const seq = ++checkSeq;
-    const a = assessInk(relaxedChecker(), ink, ch, googleUses);
+    const a = assessInk(freehandChecker(), ink, ch, googleUses);
     fullMiss = a.fullMiss;
     let google: string[] | null = null;
     if (a.sendAs) {
       google = await recognize(ink, o.writerSize.value);
       // Newer ink has its own check; a remounted pad, a mode switch or a finished character drops this one.
-      if (!o.timers.alive() || seq !== checkSeq || c !== session.cur || c.done || o.charPassed.value || !o.relaxed.value || o.inkPad.value !== pad) return;
+      if (!o.timers.alive() || seq !== checkSeq || c !== session.cur || c.done || o.charPassed.value || !o.freehand.value || o.inkPad.value !== pad) return;
     }
     const { outcome, rescued, agreed } = judgeInk(a, google, ch, googleUses);
     const { v } = a;
     const ok = outcome.kind === "pass";
     const googleProps = googleUses.lookalike || googleUses.rescue ? { google_sent_as: a.sendAs, google_asked: google !== null, google_top: google?.[0] ?? "", google_rescued: rescued, google_agreed: agreed } : {};
     if (outcome.kind !== "wait") {
-      track("practice_relaxed_check", {
+      track("practice_freehand_check", {
         accepted: ok, clean: v.clean, rank: v.rank, score: v.score, best_score: v.bestScore, rival_score: v.rivalScore,
         ink_stroke_count: ink.length, character: ch, best_match: v.best, ...googleProps,
       });
@@ -162,7 +162,7 @@ export function useRelaxedInk(o: Options) {
     // Sends the ink (rounded, thinned) so the miss can be replayed against the checker.
     if (!ok && !stallLogged && a.fullCount) {
       stallLogged = true;
-      track("practice_relaxed_stall", {
+      track("practice_freehand_stall", {
         character: ch, rank: v.rank, score: v.score, best_match: v.best, best_score: v.bestScore,
         score_ratio: v.score / v.bestScore, incomplete: v.incomplete, ink_stroke_count: ink.length, ...googleProps,
         ink: ink.map(s => s.filter((_, i) => i % Math.ceil(s.length / 16) === 0 || i === s.length - 1)
@@ -188,7 +188,7 @@ export function useRelaxedInk(o: Options) {
     fullMiss = false;   // the pad clears itself, and the miss already counts
     o.shake();
     if (c.mistakes >= 3) o.say("hmm", "Stuck? Tap Hint for one stroke.", { tone: "nudge", mark: "Stuck?" });
-    else o.say("hmm", pick(LINES.relaxedMiss));
+    else o.say("hmm", pick(LINES.freehandMiss));
     pad.clear(true);
   }
 
@@ -205,7 +205,7 @@ export function useRelaxedInk(o: Options) {
     if (!ink.length) return;
 
     const seq = checkSeq;
-    const checker = relaxedChecker();
+    const checker = freehandChecker();
     const cached = lastCheck?.seq === seq ? lastCheck : null;
     const a = cached ? cached.a : assessInk(checker, ink, ch, googleUses);
     let google = cached ? cached.google : null;
@@ -213,7 +213,7 @@ export function useRelaxedInk(o: Options) {
 
     if (!askedGoogle && askWhenIdle(a, ch, googleUses, ink.length)) {
       google = await recognize(ink, o.writerSize.value);
-      if (!o.timers.alive() || seq !== checkSeq || c !== session.cur || c.done || o.charPassed.value || !o.relaxed.value || o.inkPad.value !== pad || pad.fading) return;
+      if (!o.timers.alive() || seq !== checkSeq || c !== session.cur || c.done || o.charPassed.value || !o.freehand.value || o.inkPad.value !== pad || pad.fading) return;
     }
 
     const rivalFinished = !!(a.v.best && a.v.best !== ch && checker.looksFinished(ink, a.v.best, a.v.bestScore));

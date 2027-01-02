@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { parseArgs } from "node:util";
-import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
-import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
+import { makeChecker } from "../src/features/practice/lib/freehand.ts";
+import { readFreehandModel } from "../tests/fixtures/freehandModel.ts";
 import { loadMarkWith, lookalikeOf } from "./bench-shared.mjs";
 
 const { values } = parseArgs({ options: {
@@ -60,7 +60,7 @@ function* disjointSynthetic() {
     yield { target, group: "disjoint-joined", accept: true, ink: ink.flatMap((s, j) => j % 2 ? [] : [s.concat(ink[j + 1] ?? [])]) };
     yield { target, group: "disjoint-unfinished", accept: false, ink: ink.slice(0, -1) };
   }
-  // 11 confusable pairs not present in scripts/bench-relaxed.mjs.
+  // 11 confusable pairs not present in scripts/bench-freehand.mjs.
   for (const pair of ["天夫", "太犬", "千干", "刀力", "王主", "田由", "甲申", "贝见", "月用", "午干", "今令"]) {
     for (const target of pair) {
       const source = pair.replace(target, "");
@@ -87,7 +87,7 @@ function pct(num, den) {
   return den ? +(100 * num / den).toFixed(2) : 0;
 }
 
-const model = values.heuristic ? null : readRelaxedModel(values.engine);
+const model = values.heuristic ? null : readFreehandModel(values.engine);
 const checker = makeChecker(data, model);
 const markWith = await loadMarkWith();
 checker.warm(Infinity);

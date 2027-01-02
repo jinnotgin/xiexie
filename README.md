@@ -99,9 +99,9 @@ Sign-in only appears when Firebase config is present; without it, no Firebase co
 
 ### On-device CNN + geometry hybrid
 
-Freehand mode (`relaxed` in code) runs 100% on-device using a compact quantized int8 CNN (`src/data/relaxed-cnn.bin.gz`) paired with stroke-geometry checks (`src/lib/relaxedCnn.ts`, `src/features/practice/lib/relaxed.ts`). While the model loads—or if loading fails—the checker transparently falls back to the geometry-only matcher (`src/lib/relaxedModel.ts`). With the model loaded, both run on Rust compiled to WebAssembly (`wasm/relaxed-kernels`); the browser downloads one of two builds, depending on which SIMD instructions it has.
+Freehand mode runs 100% on-device using a compact quantized int8 CNN (`src/data/freehand-cnn.bin.gz`) paired with stroke-geometry checks (`src/lib/freehandCnn.ts`, `src/features/practice/lib/freehand.ts`). While the model loads—or if loading fails—the checker transparently falls back to the geometry-only matcher (`src/lib/freehandModel.ts`). With the model loaded, both run on Rust compiled to WebAssembly (`wasm/freehand-kernels`); the browser downloads one of two builds, depending on which SIMD instructions it has.
 
-The CNN is a closed-set classifier covering only Xiě Xiě's 3,502 characters (`src/data/chardata.json.gz`). Adding new characters later requires retraining (`scripts/train-relaxed-cnn.py`) or routing them to the geometry fallback.
+The CNN is a closed-set classifier covering only Xiě Xiě's 3,502 characters (`src/data/chardata.json.gz`). Adding new characters later requires retraining (`scripts/train-freehand-cnn.py`) or routing them to the geometry fallback.
 
 See [docs/freehand-benchmark.md](docs/freehand-benchmark.md) for benchmark suites (`npm run bench`, `npm run bench:unfinished`, `npm run bench:overfit`), results, and training provenance.
 
@@ -131,7 +131,7 @@ With only `VITE_GOOGLE_LOOKALIKE` on, ink is sent only when the local checker al
 | Primary levels | 欢乐伙伴 character lists from MOE's [Chinese Language teaching resources](https://www.moe.gov.sg/careers/become-teachers/pri-sec-jc-ci/chinese-language-teaching/useful-information-and-resources) | © Ministry of Education, Singapore (reference copies in `docs/sources/`) |
 | Pronunciation checks | [Unicode Unihan database](https://www.unicode.org/charts/unihan.html) (`kMandarin`) | [Unicode License](https://www.unicode.org/license.txt) |
 | Stroke data | [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) by Shaunak Kishore, via [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) by David Chanin | [Arphic Public License](https://github.com/skishore/makemeahanzi/blob/master/APL/LICENSE) |
-| Freehand CNN weights (`src/data/relaxed-cnn.bin.gz`) | Trained with `scripts/train-relaxed-cnn.py` on [CASIA-OLHWDB 1.1](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) (`Pot1.1Train.zip`, C.-L. Liu et al., ICDAR 2011) and Make Me a Hanzi medians | [CASIA academic / non-commercial agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html) (check eligibility before commercial use) |
+| Freehand CNN weights (`src/data/freehand-cnn.bin.gz`) | Trained with `scripts/train-freehand-cnn.py` on [CASIA-OLHWDB 1.1](https://nlpr.ia.ac.cn/databases/handwriting/Online_database.html) (`Pot1.1Train.zip`, C.-L. Liu et al., ICDAR 2011) and Make Me a Hanzi medians | [CASIA academic / non-commercial agreement](https://nlpr.ia.ac.cn/databases/handwriting/Application_form.html) (check eligibility before commercial use) |
 | Stroke drawing and checking | [Hanzi Writer](https://hanziwriter.org) 3.7.3 by David Chanin, patched in `src/vendor/` | MIT |
 | App framework | [Vue](https://vuejs.org), [Pinia](https://pinia.vuejs.org), [Vue Router](https://router.vuejs.org), [Vite](https://vite.dev) | MIT |
 | Optional sign-in and sync | [Firebase](https://firebase.google.com) JavaScript SDK | Apache 2.0 |

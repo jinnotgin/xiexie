@@ -10,9 +10,9 @@ import type { Grade } from "../types";
 const token = import.meta.env.VITE_POSTHOG_PROJECT_TOKEN;
 const enabled = !!token;
 
-type Mode = "relaxed" | "strict";
+type Mode = "freehand" | "strict";
 
-/** Relaxed mode's view of one check, shared by the check and stall events. */
+/** Freehand mode's view of one check, shared by the check and stall events. */
 interface CheckProps {
   character: string; rank: number; score: number; best_match: string; best_score: number;
   ink_stroke_count: number;
@@ -46,8 +46,8 @@ export interface Events {
     grade: Grade; character_count: number; mistake_count: number; hint_count: number; shaky_count: number;
     was_revealed: boolean; was_skipped: boolean; mode: Mode; counts_progress: boolean;
   };
-  practice_relaxed_check: CheckProps & { accepted: boolean; clean: boolean; rival_score: number };
-  practice_relaxed_stall: CheckProps & { score_ratio: number; incomplete: boolean; ink: number[][][] };
+  practice_freehand_check: CheckProps & { accepted: boolean; clean: boolean; rival_score: number };
+  practice_freehand_stall: CheckProps & { score_ratio: number; incomplete: boolean; ink: number[][][] };
   /** The third miss on one stroke, with all three tries. */
   practice_strict_stall: StrictStallProps;
   /** How that stroke ended, with the tries since (the latest ones). Missing if the app was closed first. */

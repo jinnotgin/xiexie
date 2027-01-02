@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { createInterface } from "node:readline";
-import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
-import { embedRelaxedCnn, embedSimilarity, predictRelaxedCnn } from "../src/lib/relaxedCnn.ts";
+import { readFreehandModel } from "../tests/fixtures/freehandModel.ts";
+import { embedFreehandCnn, embedSimilarity, predictFreehandCnn } from "../src/lib/freehandCnn.ts";
 import { qualityFeatures } from "../src/features/practice/lib/inkQuality.ts";
 
 const SCORE_SCALE = 0.568;
-const model = readRelaxedModel();
+const model = readFreehandModel();
 const wasmGeom = model.wasmGeom;
 if (!wasmGeom) throw Error("WASM geometry engine required for feature extraction");
 const data = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")));
@@ -17,7 +17,7 @@ function refEmbed(ch) {
   let e = refEmbeds.get(ch);
   if (!e) {
     const meds = data[ch].medians;
-    e = embedRelaxedCnn(model, meds.map(s => s.map(([x, y]) => [x, -y])));
+    e = embedFreehandCnn(model, meds.map(s => s.map(([x, y]) => [x, -y])));
     refEmbeds.set(ch, e);
   }
   return e;
@@ -25,7 +25,7 @@ function refEmbed(ch) {
 
 for await (const line of createInterface({ input: process.stdin })) {
   const [target, ink, label, split] = JSON.parse(line);
-  const cnn = predictRelaxedCnn(model, ink, target);
+  const cnn = predictFreehandCnn(model, ink, target);
   const { l2, cos } = embedSimilarity(cnn.embed, refEmbed(target));
   const l2Adj = Math.max(0, l2 - (fontOffsets[target] ?? 0));
   const cp = target.codePointAt(0) ?? 0;

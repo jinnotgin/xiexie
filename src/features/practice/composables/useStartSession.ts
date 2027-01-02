@@ -34,15 +34,15 @@ export function useStartSession() {
     // Revising words from a review's summary is still part of that review.
     const review = from === "review" || (!!words && fromSummary && session.review);
     // Quiz rounds always use the home setting; practising again from the summary keeps the mode picked last time.
-    const relaxed = !counts && fromSummary ? session.relaxed : learner.meta.relaxed === true;
+    const freehand = !counts && fromSummary ? session.freehand : learner.meta.freehand === true;
     track("practice_session_started", {
       session_type: words ? "single_word" : from === "review" ? "review" : "recommended",
       word_count: list.length,
-      mode: relaxed ? "relaxed" : "strict",
+      mode: freehand ? "freehand" : "strict",
       counts_progress: counts,
     });
     // A round started from the summary ("practise again") goes back where the previous one came from.
-    session.start(list, fromSummary ? session.returnTo : here.name === "daily" ? "/" : here.fullPath, { relaxed, counts, review, before: learner.growth() });
+    session.start(list, fromSummary ? session.returnTo : here.name === "daily" ? "/" : here.fullPath, { freehand, counts, review, before: learner.growth() });
     router.push({ name: "practice" });
   };
 }

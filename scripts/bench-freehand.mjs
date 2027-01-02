@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { parseArgs } from "node:util";
-import { makeChecker } from "../src/features/practice/lib/relaxed.ts";
-import { readRelaxedModel } from "../tests/fixtures/relaxedModel.ts";
-import { CURSIVE_ZI, XI, TA, dense } from "../tests/fixtures/relaxed.ts";
+import { makeChecker } from "../src/features/practice/lib/freehand.ts";
+import { readFreehandModel } from "../tests/fixtures/freehandModel.ts";
+import { CURSIVE_ZI, XI, TA, dense } from "../tests/fixtures/freehand.ts";
 import { brokenLimits, loadMarkWith, lookalikeOf, phoneSamples, withoutEarlier } from "./bench-shared.mjs";
 
 const { values } = parseArgs({ options: {
@@ -106,7 +106,7 @@ if (values.bucket !== undefined) {
 
 const data = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
 const chars = Object.keys(data);
-const model = values.heuristic ? null : readRelaxedModel(values.engine);
+const model = values.heuristic ? null : readFreehandModel(values.engine);
 const checker = makeChecker(data, model);
 const markWith = await loadMarkWith();
 

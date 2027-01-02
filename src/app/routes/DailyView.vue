@@ -7,7 +7,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { COUNT, levelOf, packInk, rightCount, scoreOf, timeOf, type Attempt, type Ink } from "../../lib/daily";
-import { relaxedChecker } from "../../features/practice/lib/checker";
+import { freehandChecker } from "../../features/practice/lib/checker";
 import { markWord } from "../../features/practice/lib/daily/markWord";
 import { confetti, glide, reduceMotion } from "../../lib/dom";
 import { LINES, pick } from "../../lib/momo";
@@ -125,7 +125,7 @@ function goTo(i: number) {
 }
 
 /** Builds the checker's reference paths in small slices while the learner writes, so marking is quick. */
-function warm() { if (!relaxedChecker().warm()) later(warm, 16); }
+function warm() { if (!freehandChecker().warm()) later(warm, 16); }
 
 async function submit() {
   if (phase.value !== "writing") return;

@@ -159,7 +159,7 @@ describe("gradeOf", () => {
     expect(gradeOf(c)).toBe("perfect");
     expect(gradeOf({ ...c, notes: [{ ch: "你", order: 1, backwards: 0 }] })).toBe("good");
     expect(gradeOf({ ...c, mistakes: 4 })).toBe("good");      // up to 2 per character
-    expect(gradeOf({ ...c, shaky: 1 })).toBe("good");         // relaxed: only just passed, or started over
+    expect(gradeOf({ ...c, shaky: 1 })).toBe("good");         // freehand: only just passed, or started over
     expect(gradeOf({ ...c, mistakes: 5 })).toBe("ok");
     expect(gradeOf({ ...c, hints: 1 })).toBe("ok");
     expect(gradeOf({ ...c, revealed: true })).toBe("again");

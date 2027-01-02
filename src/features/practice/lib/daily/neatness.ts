@@ -1,6 +1,6 @@
 // What a right character earns out of 100, by how neat it is (docs/daily-scoring.md).
 import type { Ink } from "../../../../lib/daily";
-import type { Verdict } from "../relaxed";
+import type { Verdict } from "../freehand";
 import { shapeKept } from "./strokeShape";
 
 // A straight line in the ink's distance from the printed shape, fitted to what blind LLM judges gave right characters.

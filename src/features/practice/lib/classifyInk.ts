@@ -1,7 +1,7 @@
 import rawPayload from "../../../data/ink-quality.json" with { type: "json" };
 import { qualityFeatures, type GeomSummary } from "./inkQuality.ts";
-import type { Pt } from "./relaxed.ts";
-import type { CnnPrediction } from "../../../lib/relaxedCnn.ts";
+import type { Pt } from "./freehand.ts";
+import type { CnnPrediction } from "../../../lib/freehandCnn.ts";
 
 interface QuantLayer {
   outDim: number;

@@ -1,7 +1,7 @@
-// Compiles the Rust crate in wasm/relaxed-kernels into:
-//   - src/data/relaxed-rsimd.wasm: Relaxed SIMD, for browsers that have it
-//   - src/data/relaxed-simd128.wasm: standard SIMD, for the rest (such as older Safari)
-//   - with --server, server/relaxed-model.wasm and .json: Relaxed SIMD with the model's weights inside, for Cloudflare
+// Compiles the Rust crate in wasm/freehand-kernels into:
+//   - src/data/freehand-rsimd.wasm: Relaxed SIMD, for browsers that have it
+//   - src/data/freehand-simd128.wasm: standard SIMD, for the rest (such as older Safari)
+//   - with --server, server/freehand-model.wasm and .json: Relaxed SIMD with the model's weights inside, for Cloudflare
 // Run it after changing the crate: node scripts/build-rust-wasm.mjs.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -125,8 +125,8 @@ function packWeights(gzBytes) {
 
 const cargoBin = join(homedir(), ".cargo", "bin", "cargo");
 const envPath = `${join(homedir(), ".cargo", "bin")}:${process.env.PATH ?? ""}`;
-const crateDir = new URL("../wasm/relaxed-kernels/", import.meta.url).pathname;
-const wasmOutPath = join(crateDir, "target", "wasm32-unknown-unknown", "release", "relaxed_kernels.wasm");
+const crateDir = new URL("../wasm/freehand-kernels/", import.meta.url).pathname;
+const wasmOutPath = join(crateDir, "target", "wasm32-unknown-unknown", "release", "freehand_kernels.wasm");
 
 function cargoBuild(features, rustflags) {
   execFileSync(
@@ -151,19 +151,19 @@ function cargoBuild(features, rustflags) {
   return bytes;
 }
 
-// 1. The two builds the app picks from (src/lib/relaxedModel.ts)
+// 1. The two builds the app picks from (src/lib/freehandModel.ts)
 for (const [kind, flags] of [["rsimd", "+simd128,+relaxed-simd"], ["simd128", "+simd128"]]) {
   const bytes = cargoBuild(kind, `-C target-feature=${flags}`);
-  writeFileSync(new URL(`../src/data/relaxed-${kind}.wasm`, import.meta.url), bytes);
-  console.log(`src/data/relaxed-${kind}.wasm: ${bytes.length} bytes`);
+  writeFileSync(new URL(`../src/data/freehand-${kind}.wasm`, import.meta.url), bytes);
+  console.log(`src/data/freehand-${kind}.wasm: ${bytes.length} bytes`);
 }
 
 // 2. The server's build, with the model's weights inside
 if (process.argv.includes("--server")) {
-  const { weightBuf, manifest } = packWeights(readFileSync(new URL("../src/data/relaxed-cnn.bin.gz", import.meta.url)));
+  const { weightBuf, manifest } = packWeights(readFileSync(new URL("../src/data/freehand-cnn.bin.gz", import.meta.url)));
   writeFileSync(join(crateDir, "packed-weights.bin"), weightBuf);
-  writeFileSync(new URL("../server/relaxed-model.json", import.meta.url), JSON.stringify(manifest));
+  writeFileSync(new URL("../server/freehand-model.json", import.meta.url), JSON.stringify(manifest));
   const bytes = cargoBuild("rsimd,embedded", "-C target-feature=+simd128,+relaxed-simd");
-  writeFileSync(new URL("../server/relaxed-model.wasm", import.meta.url), bytes);
-  console.log(`server/relaxed-model.wasm: ${bytes.length} bytes`);
+  writeFileSync(new URL("../server/freehand-model.wasm", import.meta.url), bytes);
+  console.log(`server/freehand-model.wasm: ${bytes.length} bytes`);
 }

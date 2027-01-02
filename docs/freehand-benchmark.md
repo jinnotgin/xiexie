@@ -1,6 +1,6 @@
 # Freehand handwriting benchmark
 
-Benchmarks for freehand mode (`relaxed` in code). Requires **Node 22.18+ or 24**, run from the repository root.
+Benchmarks for freehand mode. Requires **Node 22.18+ or 24**, run from the repository root.
 
 ---
 
@@ -16,7 +16,7 @@ Benchmarks for freehand mode (`relaxed` in code). Requires **Node 22.18+ or 24**
 | `npm run bench:unfinished` | Local CASIA `neat` and `casual` with the last 1 or 2 pen strokes removed, to measure premature acceptance, or one earlier stroke of at least average length. Includes the phone samples. |
 | `npm run bench:overfit` | Disjoint synthetic stress suite plus a second CASIA sample, for accuracy floors and the generalization gap (`~/.cache/xiexie/casia-holdout.jsonl`). |
 
-Pass `--heuristic` to `bench-relaxed.mjs` or `bench-overfit.mjs` to skip loading the CNN and measure the geometry-only fallback directly. Pass `--engine rsimd`, `simd128` or `js` to measure one of the ways a browser may run the CNN; the default is the fastest one Node supports. After changing `wasm/relaxed-kernels`, run `node scripts/build-rust-wasm.mjs` and benchmark both WASM builds.
+Pass `--heuristic` to `bench-freehand.mjs` or `bench-overfit.mjs` to skip loading the CNN and measure the geometry-only fallback directly. Pass `--engine rsimd`, `simd128` or `js` to measure one of the ways a browser may run the CNN; the default is the fastest one Node supports. After changing `wasm/freehand-kernels`, run `node scripts/build-rust-wasm.mjs` and benchmark both WASM builds.
 
 ```sh
 npm run bench
@@ -24,7 +24,7 @@ npm run bench:synthetic -- --count 256
 npm run -s bench:synthetic -- --json > /tmp/bench-before.json
 npm run bench:casia -- --bucket neat,casual
 npm run bench:casia -- --bucket all
-node --experimental-strip-types scripts/bench-relaxed.mjs --input /path/to/reviewed.jsonl
+node --experimental-strip-types scripts/bench-freehand.mjs --input /path/to/reviewed.jsonl
 ```
 
 ### How the runner works
@@ -32,19 +32,19 @@ node --experimental-strip-types scripts/bench-relaxed.mjs --input /path/to/revie
 - **What is timed:** warms reference paths first, then times local `checker.check` calls only (excludes Google, tap handling, UI delays and startup). Compare runs using the same dataset, `--count`, and Node version.
 - **Output & scoring:** `--json` emits one verdict per case in input order without ink payloads. Errors are disagreements with expected outcomes (higher acceptance is better for `pass` rows and worse for `reject` rows). CASIA labels record the *intended* character rather than legibility. The target list ranks raw error counts.
 - **Practice and Daily:** `acceptedPct` is Practice's bar (`checker.check`). `dailyPct` is Daily's more lenient marking (`markWith` in `mark.ts`), which Vite loads because it imports browser-only code.
-- **Limits:** both benchmarks exit with an error when a group passes too little or too much. The limits (`LIMITS` in `bench-relaxed.mjs`, and the guardrails in `bench-overfit.mjs`) sit a little past the worst engine's results. They catch changes that hurt every sample alike, as 806a708 did: it took the holdout from 85% to 77% and the old checks still passed. Move a limit only on purpose. `--input`, `--buckets` and `--heuristic` runs aren't held to those in `bench-relaxed.mjs`.
+- **Limits:** both benchmarks exit with an error when a group passes too little or too much. The limits (`LIMITS` in `bench-freehand.mjs`, and the guardrails in `bench-overfit.mjs`) sit a little past the worst engine's results. They catch changes that hurt every sample alike, as 806a708 did: it took the holdout from 85% to 77% and the old checks still passed. Move a limit only on purpose. `--input`, `--buckets` and `--heuristic` runs aren't held to those in `bench-freehand.mjs`.
 - **Look-alikes:** each real sample is also checked as the character it most resembles besides its own, and should be turned away.
 
 ---
 
 ## Training provenance & licensing
 
-See `src/lib/relaxedCnn.ts` and `src/features/practice/lib/relaxed.ts` for runtime inference and hybrid scoring details, and `scripts/train-relaxed-cnn.py` for training and export.
+See `src/lib/freehandCnn.ts` and `src/features/practice/lib/freehand.ts` for runtime inference and hybrid scoring details, and `scripts/train-freehand-cnn.py` for training and export.
 
 - **Training split:** trained strictly on **CASIA-OLHWDB 1.1 `Pot1.1Train.zip`** (240 writers: first 225 train, last 15 validation; **0 writer overlap** with `Pot1.1Test.zip`) plus synthetic Make Me a Hanzi samples from `src/data/chardata.json.gz` covering all 3,502 characters (including the 121 characters absent from `Pot1.1Train.zip`).
 - **Quantization parity:** validation accuracy over 10,000 samples was **96.53% fp32** vs **96.51% int8** (`+0.02pp`).
 - **Character scope:** closed-set classifier over Xiě Xiě's fixed 3,502 characters (`src/data/chardata.json.gz`). Adding new characters later requires retraining or routing them to the geometry fallback.
-- **Licensing:** `Pot1.1Train.zip` is distributed under CASIA's academic/non-commercial agreement—verify eligibility before commercial redistribution of `src/data/relaxed-cnn.bin.gz`.
+- **Licensing:** `Pot1.1Train.zip` is distributed under CASIA's academic/non-commercial agreement—verify eligibility before commercial redistribution of `src/data/freehand-cnn.bin.gz`.
 
 ---
 
@@ -73,7 +73,7 @@ The phone samples are one person's finger writing: pen data (`phone real`, from 
 | `phone real as look-alike` | reject | 3/42 (7.14%) | 3/42 (7.14%) |
 | `phone traced as look-alike` | reject | 1/20 (5%) | 1/20 (5%) |
 
-Synthetic transformations live in `scripts/bench-relaxed.mjs` (pass `--count 3502` to test every character). They measure sensitivity to controlled distortions and cannot estimate real learner accuracy on their own.
+Synthetic transformations live in `scripts/bench-freehand.mjs` (pass `--count 3502` to test every character). They measure sensitivity to controlled distortions and cannot estimate real learner accuracy on their own.
 
 ### Real handwriting: CASIA-OLHWDB 1.1 (`npm run bench:casia`)
 
@@ -188,7 +188,7 @@ Keep test writers strictly for evaluation and use separate training writers for 
 
 ## Custom handwriting suites (`--input`)
 
-Pass `--input <path>` with a JSONL file (one object per line; optional `source` field for the character actually written; validated by `scripts/bench-relaxed.mjs`):
+Pass `--input <path>` with a JSONL file (one object per line; optional `source` field for the character actually written; validated by `scripts/bench-freehand.mjs`):
 
 ```json
 {"group":"manual","target":"一","accept":true,"ink":[[[0,10],[100,10]]]}
@@ -206,7 +206,7 @@ Keep raw samples outside the repository, separate development and evaluation fil
 
 ## Completeness model
 
-Run `python scripts/train-ink-quality.py` from the repository root with NumPy, PyTorch and Node installed. It expects the local `~/.cache/xiexie/train_strokes_v1.npz` generated by `scripts/train-relaxed-cnn.py` and the bundled recognition CNN. The command replaces `src/data/ink-quality.json` with a compact int8-quantized binary payload plus a sparse per-character print-font offset table (~13 KB JSON / ~9.8 KB gzipped). Use `--reuse-features` only if the CNN, character medians, sampling procedure and feature extractor are unchanged. Keep CASIA samples and feature caches outside Git.
+Run `python scripts/train-ink-quality.py` from the repository root with NumPy, PyTorch and Node installed. It expects the local `~/.cache/xiexie/train_strokes_v1.npz` generated by `scripts/train-freehand-cnn.py` and the bundled recognition CNN. The command replaces `src/data/ink-quality.json` with a compact int8-quantized binary payload plus a sparse per-character print-font offset table (~13 KB JSON / ~9.8 KB gzipped). Use `--reuse-features` only if the CNN, character medians, sampling procedure and feature extractor are unchanged. Keep CASIA samples and feature caches outside Git.
 
 - **Binary completeness classifier (`classifyUnfinished`):** Trained strictly on `Pot1.1Train` (211,200 real examples from separate train/val writers) plus 14,000 synthetic Make Me a Hanzi examples — zero overlap with `Pot1.1Test`, `casia-test.jsonl`, or `casia-holdout.jsonl`. Uses CNN outputs, calibrated reference-embedding distance, WASM geometry fit summary (`geom`, `plain`, `aligned`), per-stroke reference coverage, and pen-up tail trajectories. Complete positives include short cursive trajectories, out-of-order stroke permutations, split strokes, and joined-up synthetic characters. Unfinished negatives cover `-1` stroke, `-2` strokes, dropped interior strokes, truncated final stubs, and split-stroke unfinished variants. Validation accuracy on unseen `Pot1.1Train` writers: **94.87% fp32 / 94.88% int8**. At runtime it is only asked about ink still short of the character's stroke count, and an unfinished prediction is confirmed after canonicalizing strokes to reference order.
 - **Why it is held back:** it learnt from pen on paper. Of characters the checker accepts without it, it rejected 21% on phone (7 of 34) and 1% on CASIA. So it can't outvote a full stroke count, and Daily (`countsAs` in `mark.ts`) ignores it: handing a character in already says it is finished.

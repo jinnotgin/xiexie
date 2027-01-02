@@ -141,8 +141,8 @@ const stage = computed(() => STAGES.find(S => S.levels.some(L => learner.meta.le
 function pickLevel(id: string) {
   if (!learner.meta.levels.includes(id)) learner.setLevel(id);
 }
-const MODE_NOTES = { strict: "Every stroke, in the right order.", relaxed: "Any order, joined-up strokes and all." };
-const strict = computed(() => learner.meta.relaxed === false);
+const MODE_NOTES = { strict: "Every stroke, in the right order.", freehand: "Any order, joined-up strokes and all." };
+const strict = computed(() => learner.meta.freehand === false);
 const levels = computed(() => LEVELS.filter(L => learner.meta.levels.includes(L.id)));
 const LEVEL_KIND: Record<string, string> = { pri: "Primary", sec: "Secondary" };
 const levelTitle = computed(() => levels.value.map(L => LEVEL_KIND[stage.value.id] ? `${LEVEL_KIND[stage.value.id]} ${L.name.replace(/\D/g, "")}` : L.name).join(" + "));
@@ -364,8 +364,8 @@ async function signOut() {
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'mode'" title="How to write" @close="sheet = null">
-        <StylePicker id="modes" :chosen="strict ? 'strict' : 'relaxed'" @pick="learner.setStrict($event === 'strict')" />
-        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.relaxed }}</p>
+        <StylePicker id="modes" :chosen="strict ? 'strict' : 'freehand'" @pick="learner.setStrict($event === 'strict')" />
+        <p class="note" id="mode-note">{{ strict ? MODE_NOTES.strict : MODE_NOTES.freehand }}</p>
       </BottomSheet>
 
       <BottomSheet v-else-if="sheet === 'you'" title="Your progress" @close="sheet = null">

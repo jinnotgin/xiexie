@@ -1,4 +1,4 @@
-"""Train and export a compact int8 CNN for local relaxed-mode handwriting recognition.
+"""Train and export a compact int8 CNN for local freehand-mode handwriting recognition.
 
 Strictly trains on ~/.cache/xiexie/Pot1.1Train.zip (first 225 writers train, last 15 val)
 plus synthetic Make Me a Hanzi samples from src/data/chardata.json.gz covering all 3,502
@@ -28,9 +28,9 @@ import torch.nn.functional as F
 CACHE = Path.home() / ".cache/xiexie"
 TRAIN_ZIP = CACHE / "Pot1.1Train.zip"
 STROKES_CACHE = CACHE / "train_strokes_v1.npz"
-BEST_CKPT = CACHE / "relaxed-cnn-best.pt"
+BEST_CKPT = CACHE / "freehand-cnn-best.pt"
 PARITY_OUT = CACHE / "cnn_parity.json"
-EXPORT_PATH = Path("src/data/relaxed-cnn.bin.gz")
+EXPORT_PATH = Path("src/data/freehand-cnn.bin.gz")
 CHARDATA_PATH = Path("src/data/chardata.json.gz")
 
 SIZE = 48
@@ -558,7 +558,7 @@ class InvRes(nn.Module):
         return x + h
 
 
-class RelaxedCNN(nn.Module):
+class FreehandCNN(nn.Module):
     def __init__(self, num_classes=3502):
         super().__init__()
         self.stem_conv = nn.Conv2d(7, 40, 3, stride=2, padding=1, bias=False)
@@ -719,7 +719,7 @@ def load_dequantized_layers(gz_path):
     return chars, layers
 
 
-class ExportedRelaxedCNN(nn.Module):
+class ExportedFreehandCNN(nn.Module):
     def __init__(self, layers):
         super().__init__()
         self.layers = layers
@@ -834,7 +834,7 @@ def main():
     val_comp_multi = val_comp_idx[sample_ns_all[val_comp_idx] >= 3]
     val_comp_cut2 = val_comp_multi[sample_ns_all[val_comp_multi] >= 5]
 
-    model = RelaxedCNN(num_classes)
+    model = FreehandCNN(num_classes)
     if args.resume is not None:
         print(f"Resuming weights from {args.resume}...")
         model.load_state_dict(torch.load(args.resume, map_location="cpu", weights_only=True))
@@ -1081,7 +1081,7 @@ def main():
     # Reconstruct strictly from the exported .bin.gz and compare on 10,000 val samples.
     exp_chars, exp_layers = load_dequantized_layers(EXPORT_PATH)
     assert exp_chars == chars
-    q_model = ExportedRelaxedCNN(exp_layers).to(device).eval()
+    q_model = ExportedFreehandCNN(exp_layers).to(device).eval()
 
     chk_idx = val_idx[:min(10000, len(val_idx))]
     fp_ok = 0

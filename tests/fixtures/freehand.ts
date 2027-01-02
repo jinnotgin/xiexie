@@ -1,4 +1,4 @@
-import type { Pt } from "../../src/features/practice/lib/relaxed";
+import type { Pt } from "../../src/features/practice/lib/freehand";
 
 // 字 written fast in 4 pen strokes instead of 6, traced from a real phone screenshot.
 export const CURSIVE_ZI: Pt[][] = [

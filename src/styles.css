@@ -383,7 +383,7 @@ main:has(#practice){max-width:640px;padding-top:calc(env(safe-area-inset-top,0px
 .stage .ink path{fill:none;stroke:var(--ink);stroke-linecap:round;stroke-linejoin:round}
 .stage .ink.fading{opacity:0;transition:opacity .25s}
 .stage .ink.held{opacity:.3;cursor:default}
-/* Relaxed mode: the look-alike the ink matched, shown faintly over the dimmed ink */
+/* Freehand mode: the look-alike the ink matched, shown faintly over the dimmed ink */
 .rival-ghost{position:absolute;inset:0;pointer-events:none;opacity:.85}
 .rival-enter-active,.rival-leave-active{transition:opacity .22s}
 .rival-enter-from,.rival-leave-to{opacity:0}

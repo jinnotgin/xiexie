@@ -1,11 +1,11 @@
 /* =========================================================
-   Relaxed mode's rules for one check of the ink so far: when
+   Freehand mode's rules for one check of the ink so far: when
    to ask Google for a second opinion, and what the verdicts
    add up to (pass, keep writing, a miss, or a named 别字).
    Pure functions: the checker and Google's reply are passed
    in, so the rules can be unit-tested without a browser.
    ========================================================= */
-import type { Pt, Verdict, makeChecker } from "./relaxed";
+import type { Pt, Verdict, makeChecker } from "./freehand";
 import { agreedRival, hasLikelyRival, type GoogleUses } from "./handwriting";
 
 export type Checker = Pick<ReturnType<typeof makeChecker>, "check" | "looksFinished" | "strokeCount">;

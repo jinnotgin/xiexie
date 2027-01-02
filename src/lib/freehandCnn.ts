@@ -1,9 +1,9 @@
 /* =========================================================
-   Compact quantized int8 CNN for local relaxed-mode matching.
+   Compact quantized int8 CNN for local freehand-mode matching.
    Uses Rust-compiled WebAssembly SIMD kernels (Relaxed SIMD
    with automatic fallback to standard SIMD128 and pure JS).
 
-   Binary format ("XXNN" v1, gzipped in src/data/relaxed-cnn.bin.gz):
+   Binary format ("XXNN" v1, gzipped in src/data/freehand-cnn.bin.gz):
      - magic "XXNN" (4B)
      - version u32 (1), numClasses u32, charsUtf8Len u32, charsUtf8
      - numLayers u32
@@ -22,7 +22,7 @@ const NORM_HALF = 0.65;
 const BORDER = 1.5;
 const INNER = SZ - 2 * BORDER; // 45.0
 
-// Scratch slot offsets relative to `scratchBase` (matches SCRATCH_BYTES = 422,080 in wasm/relaxed-kernels/src/lib.rs):
+// Scratch slot offsets relative to `scratchBase` (matches SCRATCH_BYTES = 422,080 in wasm/freehand-kernels/src/lib.rs):
 const BUF_FLOATS = 23040;
 const BUF_BYTES = BUF_FLOATS * 4;              // 92,160 B
 const BUF_A_OFF = 0;
@@ -78,7 +78,7 @@ export interface WasmGeomEngine {
 interface DwLayer { wPtr: number; bPtr: number; c: number }
 interface PwLayer { qPtr: number; sPtr: number; bPtr: number; swPtr: number; cin: number; cinPad: number; cout: number }
 
-export interface EmbeddedRelaxedManifest {
+export interface EmbeddedFreehandManifest {
   numClasses: number;
   charsStr: string;
   weightBytes: number;
@@ -88,7 +88,7 @@ export interface EmbeddedRelaxedManifest {
   pw: Record<string, { qOff: number; sOff: number; bOff: number; swOff: number; cin: number; cinPad: number; cout: number }>;
 }
 
-export interface RelaxedModel {
+export interface FreehandModel {
   chars: string[];
   charIndex: Map<string, number>;
   numClasses: number;
@@ -124,7 +124,7 @@ export interface CnnPrediction {
   bestProb: number;
   compLogit: number;
   pComplete: number;
-  logits: Float32Array; // view into scratch buffer, valid until next predictRelaxedCnn call
+  logits: Float32Array; // view into scratch buffer, valid until next predictFreehandCnn call
   embed: Float32Array;  // 448-dim penultimate representation (copied out of scratch)
 }
 
@@ -149,12 +149,12 @@ for (let y = 0; y < SZ; y++) {
 // The smallest module that uses a Relaxed SIMD instruction: it only validates where the browser has them.
 const RSIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11]);
 
-/** Which build of wasm/relaxed-kernels this engine can run fastest: src/data/relaxed-<kind>.wasm. */
+/** Which build of wasm/freehand-kernels this engine can run fastest: src/data/freehand-<kind>.wasm. */
 export const wasmBuild = (): "rsimd" | "simd128" =>
   typeof WebAssembly !== "undefined" && WebAssembly.validate(RSIMD_PROBE) ? "rsimd" : "simd128";
 
 /** Refreshes typed array views if Rust's WASM allocator grew linear memory. */
-function syncViews(m: RelaxedModel): void {
+function syncViews(m: FreehandModel): void {
   if (!m.memory || m.f32.buffer === m.memory.buffer) return;
   const buf = m.memory.buffer;
   m.f32 = new Float32Array(buf);
@@ -166,7 +166,7 @@ function syncViews(m: RelaxedModel): void {
 }
 
 /** Packs screen/median strokes into the WASM IO_XY / IO_OFF scratch area. Returns stroke count, or -1 if too big. */
-function packStrokesToScratch(m: RelaxedModel, strokes: Pt[][]): number {
+function packStrokesToScratch(m: FreehandModel, strokes: Pt[][]): number {
   syncViews(m);
   const xyF = (m.scratchBase + IO_XY_OFF) >> 2;
   const offI = (m.scratchBase + IO_OFF_OFF) >> 2;
@@ -192,7 +192,7 @@ function packStrokesToScratch(m: RelaxedModel, strokes: Pt[][]): number {
 
 function buildGeomEngine(
   ex: WebAssembly.Exports,
-  getModel: () => RelaxedModel,
+  getModel: () => FreehandModel,
 ): WasmGeomEngine | null {
   if (typeof ex.geom_fit_char !== "function") return null;
   const gHasRef = ex.geom_has_ref as (cp: number) => number;
@@ -275,21 +275,21 @@ interface RawLayer {
   total: number;
 }
 
-/** Parses an inflated XXNN v1 binary buffer into a ready-to-run RelaxedModel. Without a compiled kernel module it runs in plain JS, several times slower. */
-export function parseRelaxedModel(bytes: Uint8Array, wasmMod: WebAssembly.Module | null): RelaxedModel {
+/** Parses an inflated XXNN v1 binary buffer into a ready-to-run FreehandModel. Without a compiled kernel module it runs in plain JS, several times slower. */
+export function parseFreehandModel(bytes: Uint8Array, wasmMod: WebAssembly.Module | null): FreehandModel {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 20 || bytes[0] !== 0x58 || bytes[1] !== 0x58 || bytes[2] !== 0x4e || bytes[3] !== 0x4e) {
-    throw new Error("Invalid relaxed CNN header (expected XXNN)");
+    throw new Error("Invalid freehand CNN header (expected XXNN)");
   }
   let off = 4;
   const ver = dv.getUint32(off, true); off += 4;
-  if (ver !== 1) throw new Error(`Unsupported relaxed CNN version: ${ver}`);
+  if (ver !== 1) throw new Error(`Unsupported freehand CNN version: ${ver}`);
   const numClasses = dv.getUint32(off, true); off += 4;
   const charsLen = dv.getUint32(off, true); off += 4;
   const charsStr = new TextDecoder().decode(bytes.subarray(off, off + charsLen)); off += charsLen;
   const chars = Array.from(charsStr);
   if (chars.length !== numClasses) {
-    throw new Error(`Relaxed CNN char table length mismatch: ${chars.length} != ${numClasses}`);
+    throw new Error(`Freehand CNN char table length mismatch: ${chars.length} != ${numClasses}`);
   }
   const charIndex = new Map<string, number>();
   for (let i = 0; i < chars.length; i++) charIndex.set(chars[i], i);
@@ -322,7 +322,7 @@ export function parseRelaxedModel(bytes: Uint8Array, wasmMod: WebAssembly.Module
     }
   }
   if (off !== bytes.byteLength) {
-    throw new Error(`Relaxed CNN trailing bytes: ${bytes.byteLength - off}`);
+    throw new Error(`Freehand CNN trailing bytes: ${bytes.byteLength - off}`);
   }
 
   let memory: WebAssembly.Memory | null = null;
@@ -441,20 +441,20 @@ export function parseRelaxedModel(bytes: Uint8Array, wasmMod: WebAssembly.Module
       cursor += align16(cout * 4);
       pw[r.name] = { qPtr, sPtr, bPtr, swPtr, cin, cinPad, cout };
     } else {
-      throw new Error(`Unexpected relaxed CNN layer: ${r.name}`);
+      throw new Error(`Unexpected freehand CNN layer: ${r.name}`);
     }
   }
 
-  if (stemWPtr < 0 || stemBPtr < 0) throw new Error("Relaxed CNN missing stem layer");
-  for (const name of DW_LAYER_NAMES) if (!dw[name]) throw new Error(`Relaxed CNN missing layer: ${name}`);
-  for (const name of PW_LAYER_NAMES) if (!pw[name]) throw new Error(`Relaxed CNN missing layer: ${name}`);
+  if (stemWPtr < 0 || stemBPtr < 0) throw new Error("Freehand CNN missing stem layer");
+  for (const name of DW_LAYER_NAMES) if (!dw[name]) throw new Error(`Freehand CNN missing layer: ${name}`);
+  for (const name of PW_LAYER_NAMES) if (!pw[name]) throw new Error(`Freehand CNN missing layer: ${name}`);
 
   const inOff = (scratchBase + INPUT_OFF) >> 2;
   const input = f32.subarray(inOff, inOff + 7 * PLANE);
   input.set(COORD_X, 5 * PLANE);
   input.set(COORD_Y, 6 * PLANE);
 
-  const model: RelaxedModel = {
+  const model: FreehandModel = {
     chars,
     charIndex,
     numClasses,
@@ -480,10 +480,10 @@ export function parseRelaxedModel(bytes: Uint8Array, wasmMod: WebAssembly.Module
 }
 
 /** Instantiates a pre-packed Rust embedded-weights WASM module (zero fetch/gunzip/parse). */
-export function loadEmbeddedRelaxedModel(
+export function loadEmbeddedFreehandModel(
   wasmMod: WebAssembly.Module,
-  manifest: EmbeddedRelaxedManifest,
-): RelaxedModel {
+  manifest: EmbeddedFreehandManifest,
+): FreehandModel {
   const inst = new WebAssembly.Instance(wasmMod);
   const ex = inst.exports;
   const memory = ex.memory as WebAssembly.Memory;
@@ -530,7 +530,7 @@ export function loadEmbeddedRelaxedModel(
   input.set(COORD_X, 5 * PLANE);
   input.set(COORD_Y, 6 * PLANE);
 
-  const model: RelaxedModel = {
+  const model: FreehandModel = {
     chars,
     charIndex,
     numClasses: manifest.numClasses,
@@ -576,7 +576,7 @@ function bilinearSplat(out: Float32Array, planeOff: number, px: number, py: numb
 
 /**
  * Rasterizes screen-space strokes (y down) into a (7, 48, 48) CHW tensor matching
- * C_SOURCE in scripts/train-relaxed-cnn.py (flip_y=1, aug_mode=0, cut_mode=0).
+ * C_SOURCE in scripts/train-freehand-cnn.py (flip_y=1, aug_mode=0, cut_mode=0).
  */
 export function rasterizeForCnn(strokes: Pt[][], out: Float32Array): void {
   out.fill(0, 0, 5 * PLANE);
@@ -715,7 +715,7 @@ export function rasterizeForCnn(strokes: Pt[][], out: Float32Array): void {
   out.set(COORD_Y, 6 * PLANE);
 }
 
-function rasterizeIntoModel(model: RelaxedModel, strokes: Pt[][]): void {
+function rasterizeIntoModel(model: FreehandModel, strokes: Pt[][]): void {
   syncViews(model);
   if (model.wasm) {
     const nSt = packStrokesToScratch(model, strokes);
@@ -832,7 +832,7 @@ function pwI8Js(
   }
 }
 
-function runDw(model: RelaxedModel, inPtr: number, h: number, w: number, layer: DwLayer, stride: number, outPtr: number): void {
+function runDw(model: FreehandModel, inPtr: number, h: number, w: number, layer: DwLayer, stride: number, outPtr: number): void {
   if (model.wasm) {
     model.wasm.dw3x3(inPtr, layer.wPtr, layer.bPtr, outPtr, h, w, layer.c, stride);
   } else {
@@ -841,7 +841,7 @@ function runDw(model: RelaxedModel, inPtr: number, h: number, w: number, layer: 
 }
 
 function runPw(
-  model: RelaxedModel, layer: PwLayer, inPtr: number, outPtr: number, n: number, act: number, resPtr = 0,
+  model: FreehandModel, layer: PwLayer, inPtr: number, outPtr: number, n: number, act: number, resPtr = 0,
 ): void {
   const sb = model.scratchBase;
   if (model.wasm?.pwRsimd && (layer.cin & 7) === 0) {
@@ -859,7 +859,7 @@ function runPw(
   }
 }
 
-function runInvRes(model: RelaxedModel, h: number, w: number, pfx: string): void {
+function runInvRes(model: FreehandModel, h: number, w: number, pfx: string): void {
   const sb = model.scratchBase;
   const n = h * w;
   runPw(model, model.pw[`${pfx}_pw1`], sb + BUF_A_OFF, sb + BUF_B_OFF, n, 1);
@@ -867,7 +867,7 @@ function runInvRes(model: RelaxedModel, h: number, w: number, pfx: string): void
   runPw(model, model.pw[`${pfx}_pw2`], sb + BUF_C_OFF, sb + BUF_A_OFF, n, 2, sb + BUF_A_OFF);
 }
 
-function runBackboneToEmbed(model: RelaxedModel, strokes: Pt[][]): void {
+function runBackboneToEmbed(model: FreehandModel, strokes: Pt[][]): void {
   const sb = model.scratchBase;
   const bufA = sb + BUF_A_OFF;
   const bufB = sb + BUF_B_OFF;
@@ -929,7 +929,7 @@ function runBackboneToEmbed(model: RelaxedModel, strokes: Pt[][]): void {
 }
 
 /** Runs the backbone only (skipping the 3,502-class head) and returns the 448-dim embedding for screen-space strokes (y down). */
-export function embedRelaxedCnn(model: RelaxedModel, strokes: Pt[][]): Float32Array {
+export function embedFreehandCnn(model: FreehandModel, strokes: Pt[][]): Float32Array {
   runBackboneToEmbed(model, strokes);
   syncViews(model);
   const cOff = (model.scratchBase + BUF_C_OFF) >> 2;
@@ -950,8 +950,8 @@ export function embedSimilarity(a: Float32Array, b: Float32Array): { l2: number;
   return { l2: Math.sqrt(diffSq), cos: denom > 1e-8 ? dot / denom : 0 };
 }
 
-/** Runs rasterization + full RelaxedCNN forward pass for screen-space strokes (y down). */
-export function predictRelaxedCnn(model: RelaxedModel, strokes: Pt[][], target: string): CnnPrediction {
+/** Runs rasterization + full FreehandCNN forward pass for screen-space strokes (y down). */
+export function predictFreehandCnn(model: FreehandModel, strokes: Pt[][], target: string): CnnPrediction {
   const sb = model.scratchBase;
   const bufA = sb + BUF_A_OFF;
   const bufB = sb + BUF_B_OFF;
@@ -971,7 +971,7 @@ export function predictRelaxedCnn(model: RelaxedModel, strokes: Pt[][], target: 
 }
 
 function buildPrediction(
-  model: RelaxedModel, logits: Float32Array, compLogit: number, target: string, embed: Float32Array,
+  model: FreehandModel, logits: Float32Array, compLogit: number, target: string, embed: Float32Array,
 ): CnnPrediction {
   let i0 = 0, i1 = 1, i2 = 2;
   let l0 = -Infinity, l1 = -Infinity, l2 = -Infinity;
@@ -1027,7 +1027,7 @@ const S3_MID_BYTES = 9 * 768 * 4;
 const S3_OUT_BYTES = 9 * 384 * 4;
 const NP_OUT_BYTES = 768 * 4;
 
-function runStemAndS1ToS2Down(model: RelaxedModel, strokes: Pt[][], dstPtr: number): void {
+function runStemAndS1ToS2Down(model: FreehandModel, strokes: Pt[][], dstPtr: number): void {
   const sb = model.scratchBase;
   const bufA = sb + BUF_A_OFF;
   const bufB = sb + BUF_B_OFF;
@@ -1046,17 +1046,17 @@ function runStemAndS1ToS2Down(model: RelaxedModel, strokes: Pt[][], dstPtr: numb
 
 /**
  * Runs two characters (e.g. a 2-character word) together through Stage 2, Stage 3, head_fc, cls, and comp.
- * Bit-identical to calling predictRelaxedCnn twice while halving DRAM weight streaming (92.4% of model weights).
+ * Bit-identical to calling predictFreehandCnn twice while halving DRAM weight streaming (92.4% of model weights).
  */
-export function predictRelaxedCnnBatch2(
-  model: RelaxedModel,
+export function predictFreehandCnnBatch2(
+  model: FreehandModel,
   strokes0: Pt[][], target0: string,
   strokes1: Pt[][], target1: string,
 ): [CnnPrediction, CnnPrediction] {
   if (!model.wasm?.pwRsimd) {
-    const p0 = predictRelaxedCnn(model, strokes0, target0);
+    const p0 = predictFreehandCnn(model, strokes0, target0);
     const p0Copy: CnnPrediction = { ...p0, logits: new Float32Array(p0.logits) };
-    const p1 = predictRelaxedCnn(model, strokes1, target1);
+    const p1 = predictFreehandCnn(model, strokes1, target1);
     return [p0Copy, p1];
   }
   const sb = model.scratchBase;

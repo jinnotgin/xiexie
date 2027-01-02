@@ -1,13 +1,13 @@
-import { CURSIVE_ZI, XI, TA, dense } from "../fixtures/relaxed";
-import { relaxedHint } from "../../src/features/practice/lib/relaxedHint";
+import { CURSIVE_ZI, XI, TA, dense } from "../fixtures/freehand";
+import { freehandHint } from "../../src/features/practice/lib/freehandHint";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { type CharMedians, type Pt, makeChecker } from "../../src/features/practice/lib/relaxed";
-import { ENGINES, readRelaxedModel } from "../fixtures/relaxedModel";
+import { type CharMedians, type Pt, makeChecker } from "../../src/features/practice/lib/freehand";
+import { ENGINES, readFreehandModel } from "../fixtures/freehandModel";
 
 const DATA: Record<string, CharMedians> = JSON.parse(gunzipSync(readFileSync("src/data/chardata.json.gz")).toString());
-const MODEL = readRelaxedModel();
+const MODEL = readFreehandModel();
 const checker = makeChecker(DATA, MODEL);
 const heuristicChecker = makeChecker(DATA);
 
@@ -16,8 +16,8 @@ const asInk = (meds: Pt[][]): Pt[][] => meds.map(s => s.map(([x, y]): Pt => [x /
 // Joined-up writing: every stroke runs straight on into the next without lifting the pen.
 const joined = (meds: Pt[][]): Pt[][] => [asInk(meds).flat()];
 
-describe.each(ENGINES)("relaxed checker on %s", engine => {
-  const model = readRelaxedModel(engine);
+describe.each(ENGINES)("freehand checker on %s", engine => {
+  const model = readFreehandModel(engine);
   const on = makeChecker(DATA, model);
 
   it("runs the engine asked for, and gives the same verdicts", () => {
@@ -31,7 +31,7 @@ describe.each(ENGINES)("relaxed checker on %s", engine => {
   });
 });
 
-describe("relaxed checker", () => {
+describe("freehand checker", () => {
   it("accepts real cursive writing with joined strokes", () => {
     const v = checker.check(CURSIVE_ZI, "字");
     expect(v.ok).toBe(true);
@@ -123,7 +123,7 @@ describe("relaxed checker", () => {
   });
 });
 
-describe("relaxed checker (heuristic fallback)", () => {
+describe("freehand checker (heuristic fallback)", () => {
   it("accepts cursive and neat writing without the CNN model", () => {
     const zi = heuristicChecker.check(CURSIVE_ZI, "字");
     expect(zi.ok).toBe(true);
@@ -138,21 +138,21 @@ describe("relaxed checker (heuristic fallback)", () => {
   });
 });
 
-describe("relaxed stroke hints", () => {
+describe("freehand stroke hints", () => {
   const pad = (m: Pt[][]) => m.map(s => s.map(([x, y]): Pt => [21 + x / 4, 21 + (900 - y) / 4]));
   it.each([["你", 2], ["好", 3], ["林", 4], ["明", 4]] as const)("waits for the right side of %s", (ch, count) => {
     const m = DATA[ch].medians;
     const ink = pad(m.slice(0, count)).reverse().map(s => s.reverse());
-    expect(relaxedHint(ink, m, 298)).toEqual({ next: count, partial: true });
-    expect(relaxedHint(pad(m), m, 298).partial).toBe(false);
+    expect(freehandHint(ink, m, 298)).toEqual({ next: count, partial: true });
+    expect(freehandHint(pad(m), m, 298).partial).toBe(false);
   });
   it("finds a gap even when the learner wrote later strokes first", () => {
     const m = DATA["好"].medians;
-    expect(relaxedHint(pad([m[2], m[0]]), m, 298).next).toBe(1);
+    expect(freehandHint(pad([m[2], m[0]]), m, 298).next).toBe(1);
   });
   it("starts at the first stroke for empty or unrelated ink", () => {
     const m = DATA["你"].medians;
-    expect(relaxedHint([], m, 298).next).toBe(0);
-    expect(relaxedHint([...pad([m[0]]), [[0, 0], [298, 0]]], m, 298).next).toBe(0);
+    expect(freehandHint([], m, 298).next).toBe(0);
+    expect(freehandHint([...pad([m[0]]), [[0, 0], [298, 0]]], m, 298).next).toBe(0);
   });
 });
