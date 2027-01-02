@@ -13,13 +13,14 @@ const props = defineProps<{ at?: number; ci?: number; drafts?: Ink[]; sixth?: bo
 const daily = useDailyStore();
 /** The word just marked waits its turn. When the whole paper appears at once, the marks run along it. */
 const after = (i: number) => i === props.at ? props.markAfter ?? 0 : i * 120;
+const SAID = { right: "right", partly: "partly right", wrong: "not right" };
 const words = computed(() => daily.words.slice(0, props.sixth ? COUNT + 1 : COUNT).map((word, i) => {
   const done = daily.saved.attempts[i], now = i === props.at && !done;
   const n = [...word.w].length;
   return {
     done, now, bonus: i === COUNT,
     cells: Array.from({ length: n }, (_, k) => ({ ink: done ? done.ink[k] : now ? props.drafts?.[k] : undefined, wrong: !!done?.wrong?.includes(k), on: now && k === props.ci })),
-    label: `${i === COUNT ? "Secret word" : `Word ${i + 1}`}: ${done ? (done.skipped ? "skipped" : done.score + "%") : now ? "writing" : "to come"}`,
+    label: `${i === COUNT ? "Secret word" : `Word ${i + 1}`}: ${done ? (done.skipped ? "skipped" : SAID[daily.marks[i]]) : now ? "writing" : "to come"}`,
   };
 }));
 </script>

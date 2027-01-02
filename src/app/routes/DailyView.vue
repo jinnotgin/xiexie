@@ -27,9 +27,9 @@ import DailyHeading from "../../features/daily/components/DailyHeading.vue";
 import DailyMore from "../../features/daily/components/DailyMore.vue";
 import DailyReport from "../../features/daily/components/DailyReport.vue";
 import DailyPaper from "../../features/daily/components/DailyPaper.vue";
-import DailyScore from "../../features/daily/components/DailyScore.vue";
 import PenMark from "../../features/daily/components/PenMark.vue";
 import PrintedChar from "../../features/daily/components/PrintedChar.vue";
+import WordMark from "../../features/daily/components/WordMark.vue";
 import WrittenInk from "../../features/daily/components/WrittenInk.vue";
 import GridSvg from "../../components/GridSvg.vue";
 import Icon from "../../components/Icon.vue";
@@ -62,7 +62,7 @@ const marked = computed(() => daily.saved.attempts[at.value]);   // once it's su
 const clock = useWritingClock();
 /** Adds up over the five words. The sixth is timed too, but finding it shouldn't make the total look slower. */
 const spent = computed(() => (timeOf(daily.saved.attempts.map(a => a.ms)) ?? 0) + (onBonus.value ? 0 : clock.ms.value));
-const settled = ref(false);              // the marks and the score are on the page
+const settled = ref(false);              // the marks are on the page
 let burst: HTMLElement | undefined;
 
 /** The word with what's on the pad right now, for the small copies of it. */
@@ -81,17 +81,17 @@ const blanks = computed(() => chars.value.flatMap((_, i) => live.value[i]?.lengt
 const ready = computed(() => nextUp.value < 0 && blanks.value.length < chars.value.length);
 /** Said above Submit before a word goes in with a blank. By sound: the character itself would be a hint. */
 const blankNote = computed(() => phase.value === "writing" && ready.value && blanks.value.length ? `${blanks.value.map(soundOf).join(", ")} left blank` : "");
-// How marking plays out, in ms: the writing settles, each character is marked, then the score, the answer, the paper.
+// How marking plays out, in ms: the writing settles, each character is marked, then the word, the answer, the paper.
 const markAt = (i: number) => 450 + i * 450;
-const scoreAt = computed(() => markAt(chars.value.length) + 50);
-const answerAt = computed(() => scoreAt.value + 550);
+const wordAt = computed(() => markAt(chars.value.length) + 50);
+const answerAt = computed(() => wordAt.value + 550);
 /** Where a character's box starts from: the one on the pad shrinks out of it, the others slide in from below. */
 const from = (i: number) => i === ci.value ? { "--x": (chars.value.length / 2 - i - .5) * 100 + "%", "--y": "50%", "--k": chars.value.length } : { "--x": "0%", "--y": "60%", "--k": .4 };
 const nextLabel = computed(() => daily.finished ? "See my result" : daily.canBonus ? "Next" : "Next word");
 const verdict = computed(() => {
   const m = marked.value;
   if (!m) return "";
-  return m.skipped ? `Skipped. It's ${word.value.w}.` : `${m.score}%. ` + (m.wrong.length ? `Not right: ${m.wrong.map(k => chars.value[k]).join(", ")}.` : "All correct.");
+  return m.skipped ? `Skipped. It's ${word.value.w}.` : m.wrong.length ? `${daily.marks[at.value] === "partly" ? "Partly right" : "Not right"}. Look at ${m.wrong.map(k => chars.value[k]).join(", ")}.` : "All correct.";
 });
 
 function startWord(i: number) {
@@ -147,10 +147,10 @@ function skip() { if (phase.value === "writing") finishWord({ ink: [], wrong: []
 
 function finishWord(a: Attempt, matches: number[]) {
   clock.reset();   // what it had is in the attempt now, or dropped with a skip
-  // The same sum the server does, so what is shown here is what counts.
+  // The same sum the server does, so its mark here is the one that counts.
   daily.add({ ...a, score: scoreOf(matches, a) });
   phase.value = "done";
-  if (a.skipped || reduceMotion) settle(); else later(settle, scoreAt.value + 650);
+  if (a.skipped || reduceMotion) settle(); else later(settle, wordAt.value + 650);
 }
 
 /** Marking is over: Submit's place is taken by the way on. */
@@ -256,7 +256,7 @@ onBeforeUnmount(() => { burst?.remove(); resized.disconnect(); });
         <div class="ask-word"><p id="p-py">{{ word?.p }}</p><p id="p-en">{{ word?.e }}</p></div>
         <button v-if="phase !== 'done'" class="quiet" id="skip" :disabled="phase === 'marking'" @click="skip">Skip</button>
         <span v-else-if="marked?.skipped" class="note">Skipped</span>
-        <DailyScore v-else :key="at" :score="marked?.score ?? 0" :after="scoreAt" />
+        <WordMark v-else-if="marked" :key="at" :mark="daily.marks[at]" :after="wordAt" />
       </div>
       <div class="desk">
         <div ref="padArea" class="pad-area">

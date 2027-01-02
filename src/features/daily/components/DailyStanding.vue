@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Where the day's points stand: a curve of everyone's, coloured up to the player's own. */
+/** Where the day's words stand: a curve of everyone's, coloured up to the player's own. */
 import { computed } from "vue";
 import { BARS, MAX_POINTS, standingLine, type DailyResult } from "../../../lib/daily";
 
@@ -20,7 +20,7 @@ const x = computed(() => Math.max(0, props.result.points - from.value) / (MAX_PO
 </script>
 
 <template>
-  <div class="standing" role="img" :aria-label="`${standingLine(s)}. You have ${result.points} of ${MAX_POINTS} points.`">
+  <div class="standing" role="img" :aria-label="`${standingLine(s)}`">
     <div class="curve">
       <svg :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none">
         <path class="all" :d="`${curve.line}V${H}H0Z`" />
@@ -28,8 +28,7 @@ const x = computed(() => Math.max(0, props.result.points - from.value) / (MAX_PO
         <path class="edge" :d="curve.line" />
       </svg>
       <i :style="{ left: x + '%', top: curve.you + '%' }"></i>
-      <b :style="{ left: `clamp(32px,${x}%,100% - 32px)`, top: curve.you + '%' }">You, {{ result.points }}</b>
+      <b :style="{ left: `clamp(32px,${x}%,100% - 32px)`, top: curve.you + '%' }">You</b>
     </div>
-    <p><span>{{ from }}</span><span>{{ MAX_POINTS }} points</span></p>
   </div>
 </template>
