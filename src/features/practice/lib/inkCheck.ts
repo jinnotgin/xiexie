@@ -19,6 +19,7 @@ export type SendAs = "" | "count" | "shape" | "rival";
 export interface Assessment {
   v: Verdict;
   fullCount: boolean;  // at least the character's stroke count of ink
+  rivalFull: boolean;  // the best-fitting character has at least that many strokes too, so it isn't part of this one
   overshot: boolean;   // well past it, and still no match
   fullMiss: boolean;   // a whole attempt that didn't pass: wiping it is starting over
   sendAs: SendAs;
@@ -36,14 +37,15 @@ export function assessInk(checker: Checker, ink: Pt[][], ch: string, uses: Googl
   const v = checker.check(ink, ch, { finishedLimit });
   const need = checker.strokeCount(ch);
   const fullCount = ink.length >= need;
+  const rivalFull = checker.strokeCount(v.best) >= need;
   const overshot = !v.ok && ink.length >= need + OVERSHOOT;
   const finished = !v.ok && (fullCount || checker.looksFinished(ink, ch, v.score, finishedLimit));
   const finishedRival = (uses.lookalike || uses.rescue) && !v.ok && !finished && v.best !== ch
-    && checker.strokeCount(v.best) >= need && checker.looksFinished(ink, v.best, v.bestScore);
+    && rivalFull && checker.looksFinished(ink, v.best, v.bestScore);
   const fullMiss = finished || finishedRival;
   const useful = uses.rescue || (uses.lookalike && hasLikelyRival(v, ch));
   const sendAs: SendAs = !useful || !fullMiss ? "" : fullCount ? "count" : finished ? "shape" : "rival";
-  return { v, fullCount, overshot, fullMiss, sendAs };
+  return { v, fullCount, rivalFull, overshot, fullMiss, sendAs };
 }
 
 /** Whether to ask Google once the learner pauses, if the check after the last stroke didn't. */
@@ -90,7 +92,9 @@ export type IdleOutcome =
  * Feedback when the learner pauses after writing instead of continuing. Unlike the immediate
  * post-stroke check, this can also name a clearly written shorter look-alike (like 次 on the way
  * to 资, or 大 when missing the dot of 太) without wiping the pad, and can catch a full-length
- * wrong character locally even if Google handwriting is unavailable.
+ * wrong character locally even if Google handwriting is unavailable. The pad is wiped only when the
+ * ink can't be the character half written: there are enough pen strokes, or the look-alike has too
+ * many to be part of it (joined-up 犬 for 太).
  */
 export function judgeIdle(
   a: Assessment,
@@ -109,5 +113,5 @@ export function judgeIdle(
   const strongLocal = !!(v.best && v.best !== ch && v.bestScore < RIVAL_FIT && rivalFinished);
   const rival = agreed || (strongLocal ? v.best : "");
   if (!rival) return { kind: "wait" };
-  return { kind: "rival", char: rival, clear: a.fullCount };
+  return { kind: "rival", char: rival, clear: a.fullCount || a.rivalFull };
 }

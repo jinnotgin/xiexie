@@ -28,14 +28,20 @@ export const useSessionStore = defineStore("session", () => {
   const active = () => queue.value.length > 0;
   const completedCount = computed(() => results.value.filter(Boolean).length);
 
+  const newCard = (word: Word): CardState =>
+    ({ word, ci: 0, filled: [...word.w].map(() => false), mistakes: 0, hints: 0, revealed: false, done: false, notes: [], shaky: 0, restarts: 0 });
+
   /** Restores a visited card or starts a new one. */
   function beginCard(): boolean {
     const word = queue.value[idx.value];
     const i = idx.value;
-    cards.value[i] ??= { word, ci: 0, filled: [...word.w].map(() => false), mistakes: 0, hints: 0, revealed: false, done: false, notes: [], shaky: 0 };
+    cards.value[i] ??= newCard(word);
     cur.value = cards.value[i];
     return false;
   }
+
+  /** A blank card for the finished word, outside the round: beginCard goes back to the real one. */
+  function beginExtraGo() { cur.value = newCard(queue.value[idx.value]); }
 
   /**
    * Grades the card and records the result. Never auto-requeues missed or skipped words:
@@ -61,6 +67,6 @@ export const useSessionStore = defineStore("session", () => {
 
   return {
     queue, idx, cards, results, requeued, total, cur, returnTo, freehand, counts, review, before, completedCount,
-    start, active, beginCard, finishCard, advance,
+    start, active, beginCard, beginExtraGo, finishCard, advance,
   };
 });

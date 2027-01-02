@@ -9,7 +9,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { useRouter } from "vue-router";
-import type { Grade } from "../../types";
+import type { Grade, Mood } from "../../types";
 import type { Pt } from "../../features/practice/lib/freehand";
 import { LINES, pick } from "../../lib/momo";
 import { STAMPS, noteKind } from "../../lib/srs";
@@ -21,6 +21,7 @@ import { useSessionStore } from "../../features/practice/stores/session";
 import { useKeydown } from "../../composables/useKeydown";
 import { useMomoLine } from "../../features/practice/composables/useMomoLine";
 import { useFreehandInk } from "../../features/practice/composables/useFreehandInk";
+import { resultLines } from "../../features/practice/lib/resultLine";
 import { stallReporter } from "../../features/practice/lib/strictStall";
 import { useTimers, type Timer } from "../../composables/useTimers";
 import { animate, outlineShowing, quizProgress, safely, type Writer } from "../../lib/writer";
@@ -48,6 +49,9 @@ const cur = computed(() => session.cur);
 const phase = ref<"writing" | "done">("writing");
 const grade = ref<Grade>("perfect");
 const skippedWord = ref(false);
+// An extra go at a word that needed Show me. It is written on a card of its own, so the result and progress stay as they were.
+const extraGo = ref(false);
+const canRewrite = computed(() => grade.value === "again" && !skippedWord.value);
 
 // Writing phase: one HanziStage, re-keyed for every character / restart.
 const mountId = ref(0);
@@ -64,7 +68,8 @@ const freehand = ref(false);
 const inkPad = ref<InstanceType<typeof InkPad>>();
 const inkWidth = ref(8);
 const charPassed = ref(false);   // also locks the ink pad until the next character replaces it
-const ink = useFreehandInk({ inkPad, writerSize, freehand, charPassed, mountId, timers, say: setMomo, shake: shakeStage, pass: passChar });
+function setFace(mood: Mood) { const before = momo.mood; momo.mood = mood; return before; }
+const ink = useFreehandInk({ inkPad, writerSize, freehand, charPassed, mountId, timers, say: setMomo, face: setFace, shake: shakeStage, pass: passChar });
 const { rivalChar } = ink;
 type Drafts = Map<number, { size: number; strokes: Pt[][] }>;
 const savedInk = new Map<number, Drafts>();
@@ -170,7 +175,7 @@ function renderCard() {
     skippedWord.value = result.skipped;
     verdict.value = true;
     replayHidden.value = false;
-    setMomo("happy", "You've finished this word. Watch it or keep going.");
+    setMomo("happy", `You've finished this word. ${canRewrite.value ? "Write again" : "Watch it"} or keep going.`);
     return;
   }
   phase.value = "writing";
@@ -224,7 +229,7 @@ function onWriterReady(w: Writer) {
   const report = stall = stallReporter(track, {
     character: ch, leniency: LENIENCY, padSize: writerSize.value,
     build: document.querySelector<HTMLMetaElement>('meta[name="build-commit"]')?.content ?? "",
-    countsProgress: session.counts,
+    countsProgress: session.counts && !extraGo.value,
     help: () => ({ hint_count: c.hints, was_revealed: c.revealed }),
   });
   w.quiz({
@@ -257,7 +262,7 @@ function onWriterReady(w: Writer) {
 
 function passChar(clean = true) {
   charPassed.value = true;
-  if (!clean) setMomo("happy", "Close enough, that passes. Neater next time.");
+  if (!clean) setMomo("happy", "Just caught that one. Counts!");
   inkPad.value?.clear(true);
   safely(() => writer?.showCharacter({ duration: 300 }));
   later(charDone, 650);
@@ -307,11 +312,11 @@ function charDone() {
 }
 
 async function finishWord(skipped = false) {
+  if (extraGo.value) return endExtraGo(true);
   const c = session.cur!;
   dropStall();
   safely(() => writer?.cancelQuiz());
   cancelPeek();
-  const secondGo = session.requeued.has(c.word.id);
   const g = session.finishCard(skipped);
   track("practice_word_completed", {
     grade: g,
@@ -344,12 +349,35 @@ async function finishWord(skipped = false) {
     backwards: `Correct! A stroke in ${chars} went the other way.`,
   }[kind];
   if (skipped) setMomo("happy", "Here's the word. Watch it written or move on.", { tone: "nudge" });
-  else setMomo(g === "perfect" ? "wow" : g === "again" ? "hmm" : "happy", noteLine || pick(secondGo && g !== "again" ? LINES.recovered : LINES[g]), { tone: "nudge" });
+  else setMomo(g === "perfect" ? "wow" : "happy", noteLine || pick(resultLines(g, c, session.counts)), { tone: "nudge" });
   // Offer the usual stroke order unless it was just written perfectly, and always after free writing.
   replayHidden.value = g === "perfect" && !freehand.value;
   await nextTick();
   if (g === "perfect") burst = confetti();
   nextBtn.value?.focus({ preventScroll: true });
+}
+
+function writeAgain() {
+  session.beginExtraGo();
+  extraGo.value = true;
+  drafts = new Map();
+  resetReplay();
+  verdict.value = false;
+  phase.value = "writing";
+  setMomo("happy", pick(LINES.rewrite));
+  mountWriter();
+}
+
+/** Back to the word's result, with the extra go written or given up. */
+function endExtraGo(written: boolean) {
+  const c = session.cur!;
+  extraGo.value = false;
+  dropStall();
+  safely(() => writer?.cancelQuiz());
+  ink.reset();
+  charPassed.value = false;
+  renderCard();
+  if (written) setMomo("happy", pick(c.revealed || c.hints ? LINES.rewrittenHelped : LINES.rewritten), { tone: "nudge" });
 }
 
 function layoutFinal(size: number) {
@@ -390,7 +418,8 @@ function jumpWord(i: number) {
   if (phase.value === "writing") {
     if (!cur.value || cur.value.done || charPassed.value) return;
     if (canEdit.value) drafts.set(cur.value.ci, { size: writerSize.value, strokes: inkPad.value!.strokes });
-    if (drafts.size) savedInk.set(session.idx, drafts);
+    if (drafts.size && !extraGo.value) savedInk.set(session.idx, drafts);
+    extraGo.value = false;
   }
   burst?.remove();
   ink.reset();
@@ -438,7 +467,7 @@ function showMe() {
   peekTimer = later(() => {
     if (w !== writer || c.done) return;
     safely(() => w.hideOutline());
-    setMomo("happy", "Now finish it from memory.");
+    setMomo("happy", "Now try it from memory.");
   }, 2500);
 }
 
@@ -502,7 +531,7 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
               <HanziStage v-for="(ch, i) in [...cur.word.w]" :key="mountId + ':' + i" :grid="false" :char="ch"
                 :options="finalOpts" @ready="(w: Writer) => (finalWriters[i] = w)" />
             </div>
-            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Skipped" : STAMPS[grade].label }}</small></span>
+            <span :class="['stamp', skippedWord ? 'skipped' : grade]"><span class="han" aria-hidden="true">{{ skippedWord ? "跳" : STAMPS[grade].ch }}</span><small>{{ skippedWord ? "Skipped" : STAMPS[grade].label }}</small></span>
           </template>
           <Transition name="rival">
             <div v-if="rivalChar && phase === 'writing'" :key="rivalChar + mountId" class="rival-ghost">
@@ -520,12 +549,14 @@ onBeforeUnmount(() => { dropStall(); burst?.remove(); padObserver.disconnect(); 
         <div class="btn-set">
           <button :disabled="charPassed || !!inkPad?.fading" class="quiet" id="hint" @click="hint">Hint</button>
           <button :disabled="charPassed || !!inkPad?.fading" class="quiet" id="showme" @click="showMe">Show me</button>
-          <button class="quiet" id="skip" :disabled="charPassed" @click="skip">Skip</button>
+          <button v-if="extraGo" class="quiet" id="end-extra" :disabled="charPassed" @click="endExtraGo(false)">Done</button>
+          <button v-else class="quiet" id="skip" :disabled="charPassed" @click="skip">Skip</button>
         </div>
       </div>
       <div class="actions" id="next-wrap" :hidden="phase !== 'done'">
         <button class="btn primary" id="next" ref="nextBtn" @click="next">Next</button>
-        <button class="quiet" id="replay" :hidden="replayHidden" :disabled="replayBusy" @click="replay">Watch it written</button>
+        <button v-if="canRewrite" class="quiet" id="rewrite" @click="writeAgain">Write again</button>
+        <button v-else class="quiet" id="replay" :hidden="replayHidden" :disabled="replayBusy" @click="replay">Watch it written</button>
       </div>
     </div>
     <p v-if="!session.counts" class="tip practice-note" id="practice-note">Practice only. Progress stays the same.</p>

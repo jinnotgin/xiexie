@@ -115,7 +115,7 @@ Each use has its own flag. Set it to `1` in `.env.local` and rebuild:
 
 | Flag | What Google's reading is used for |
 |---|---|
-| `VITE_GOOGLE_LOOKALIKE` | Naming a wrong character ("Looks like 大") as soon as Google and the local checker agree on it |
+| `VITE_GOOGLE_LOOKALIKE` | Naming a wrong character ("That's 大, not this one") as soon as Google and the local checker agree on it |
 | `VITE_GOOGLE_RESCUE` | Passing ink the local checker rejects when Google reads it as the right character |
 
 With only `VITE_GOOGLE_LOOKALIKE` on, ink is sent only when the local checker already has a likely look-alike for Google to confirm.

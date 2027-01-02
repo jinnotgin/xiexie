@@ -119,9 +119,9 @@ export const LINES = {
   ],
   mistake: [
     "Eh, not that stroke. Try again.",
-    "Hmm, check the stroke order.",
-    "Almost! Mind the direction.",
-    "Close. Which stroke comes first?",
+    "Not quite. Check the order or direction.",
+    "Not that stroke. Have another try.",
+    "Hmm, which stroke comes next?",
   ],
   // Strict mode, when the stroke is right but for the hook at its end.
   missingHook: {
@@ -136,11 +136,12 @@ export const LINES = {
   },
   back: ["There, that's the one.", "Yes, like that.", "Found it. Keep going."],
   freehandMiss: [
-    "Hmm, that's not it yet. Start again?",
+    "Hmm, not quite it. Try again.",
     "Not quite leh. Picture it first, then write.",
-    "Close, but not this one. Try again.",
+    "Not quite right. Give it another go.",
   ],
-  // Results: the stamp gives the grade, Momo gives the reaction.
+  // Results: the stamp gives the grade, Momo gives the reaction. What a line says must be true of the word just written,
+  // so lib/resultLine.ts picks the list by what happened.
   perfect: [
     "Wah, steady lah!",
     "Solid. Like you never forgot.",
@@ -148,26 +149,20 @@ export const LINES = {
     "Look at that. Beautiful.",
     "Your hand remembers more than you think.",
   ],
-  good: [
-    "Not bad leh, a few wobbles only.",
-    "Nice one!",
-    "Got it. Next time smoother.",
-    "You've got this one.",
-  ],
-  ok: [
-    "Can, can. Hints are for learning.",
-    "Getting there. It'll come back again soon.",
-    "Slowly remembering. That counts.",
-    "It's coming back to you.",
-  ],
-  again: [
-    "Never mind, you'll see this one again later.",
-    "No stress. Watch, then we try again.",
-    "That's what practice is for.",
-    "Tricky one. I'll bring it back later.",
-  ],
-  recovered: ["There you go! You remembered.", "See? It was in there all along.", "Second time's the charm!"],
-  skipped: ["Okay, we'll save that one for later.", "Skipped. It'll drift back to us."],
+  good: ["Nice one!", "You've got this one."],
+  goodOneSlip: ["Got it! Just one small slip along the way.", "Steady lah, just one small miss."],
+  goodFewTries: ["Took a few tries, and you got there!", "You stuck with it, and got it in the end."],
+  goodRestarted: ["Starting over did the trick. Nice one!", "Clean slate, and you got it!"],
+  goodJustRead: ["Took me a moment to recognise it, but yes!", "I only just recognised that one. Nice work!"],
+  ok: ["Getting there. It's coming back to you.", "Slowly remembering. That counts."],
+  okHinted: ["Can, can. Hints are for learning.", "Getting there. It's coming back to you.", "Slowly remembering. That counts."],
+  // After Show me. Only a round that saves progress brings the word back.
+  again: ["No harm peeking lah. That's what practice is for.", "Good refresher. Seeing it once already helps it stick."],
+  againSaved: ["Good refresher. You'll see it again in a later round.", "No stress lah. I'll save this one for a future review."],
+  // An extra go at a word that needed Show me, which is never graded.
+  rewrite: ["Once more, from memory. This one's just for practice."],
+  rewritten: ["There you go! You remembered.", "See? It was in there all along."],
+  rewrittenHelped: ["Good, that's one more go at it.", "Every go helps it stick."],
   // The end of a round.
   roundPerfect: [
     "All of them! I'm speechless. Almost.",
@@ -175,15 +170,16 @@ export const LINES = {
     "All perfect. Your hand remembers more than you think.",
   ],
   roundGood: [
-    "Nicely done. The tricky ones will come back for review.",
     "That was a good round!",
     "Look how much came back to you.",
   ],
   roundHard: [
     "Tough round, and you stayed. Respect.",
-    "Every stroke counts. Those words will come round again.",
     "The tricky ones stick the longest.",
   ],
+  // Only for rounds that save progress.
+  roundGoodSaved: ["Nicely done. The tricky ones will come back for review."],
+  roundHardSaved: ["Every stroke counts. Those words will come round again."],
 };
 
 /** One of the lines, never the same one twice in a row. */
